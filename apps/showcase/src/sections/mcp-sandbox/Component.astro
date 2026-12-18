@@ -1,0 +1,27 @@
+---
+import type { z } from "zod";
+
+import { BENCHMARK_DATA } from "../../lib/benchmark-data";
+import { SHOWCASE_L0_CAPSULE_TOKENS } from "../../lib/telemetry-meta";
+import McpSandboxIsland from "./McpSandboxIsland";
+import type { schema } from "./schema";
+
+type Props = z.infer<typeof schema>;
+const { index, kicker, heading, lead } = Astro.props as Props;
+---
+
+<section id="simulator" class="vellum-dots border-b border-border bg-bg py-16 lg:py-20" data-reveal>
+	<div class="mx-auto max-w-6xl px-4 sm:px-6">
+		<div class="mb-10 max-w-2xl">
+			<p class="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-accent">
+				[{index} / {kicker}]
+			</p>
+			<h2 class="mt-2 font-display text-3xl font-bold tracking-tight text-fg sm:text-4xl">
+				{heading}
+			</h2>
+			<p class="mt-3 text-base text-muted">{lead}</p>
+		</div>
+
+		<McpSandboxIsland client:visible benchmark={BENCHMARK_DATA} l0CapsuleTokens={SHOWCASE_L0_CAPSULE_TOKENS} />
+	</div>
+</section>

@@ -14,6 +14,7 @@ import {
 	SectionSchema,
 	validateTokenOverrides,
 	type AnySectionDefinition,
+	type PresenceLease,
 	type Section,
 	type TokenMap,
 } from "@sektor/core";
@@ -22,7 +23,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSPrope
 import { createPortal } from "react-dom";
 
 import type { SektorAdminSiteConfig } from "../site-config.js";
-import { callSektor } from "./api.js";
+import { callSektor, getSektor } from "./api.js";
 import { SchemaField, TokenInspector, type JsonSchemaNode } from "./inspector.js";
 import { ADMIN_CSS } from "./styles.js";
 
@@ -123,8 +124,42 @@ export function createSectionComposer(config: SektorAdminSiteConfig): ComponentT
 		const [viewport, setViewport] = useState<Viewport>("desktop");
 		const [tab, setTab] = useState<"props" | "tokens">("props");
 		const [score, setScore] = useState<{ score: number; errors: number; message?: string } | null>(null);
+		const [leases, setLeases] = useState<PresenceLease[]>([]);
 		const selected = sections.find((section) => section.id === selectedId) ?? sections[0];
 		const definition = selected ? config.registry.definitions.get(selected.type) : undefined;
+
+		useEffect(() => {
+			let active = true;
+			const poll = () => {
+				if (typeof document !== "undefined" && document.hidden) return;
+				getSektor<{ ok: boolean; leases?: PresenceLease[] }>("presence")
+					.then((res) => {
+						if (active && Array.isArray(res.leases)) setLeases(res.leases);
+					})
+					.catch(() => undefined);
+			};
+			poll();
+			const timer = setInterval(poll, 5000);
+			const onVisibility = () => {
+				if (typeof document !== "undefined" && !document.hidden) poll();
+			};
+			if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+			return () => {
+				active = false;
+				clearInterval(timer);
+				if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+			};
+		}, []);
+
+		const leaseBySection = useMemo(() => {
+			const map = new Map<string, PresenceLease>();
+			for (const lease of leases) {
+				if (!map.has(lease.sectionId)) map.set(lease.sectionId, lease);
+			}
+			return map;
+		}, [leases]);
+
+		const pageWideLease = leaseBySection.get("*");
 
 		const commit = (next: Section[]) => onChange(next);
 		const update = (id: string, patch: (section: Section) => Section) =>
@@ -202,11 +237,19 @@ export function createSectionComposer(config: SektorAdminSiteConfig): ComponentT
 						</ul>
 					) : null}
 					<ol className="sektor-cards">
-						{sections.map((section, index) => (
-							<li key={section.id} className={section.id === selected?.id ? "active" : ""}>
-								<button type="button" className="sektor-card-main" onClick={() => setSelectedId(section.id)}>
-									<strong>{section.type}</strong> <span className="sektor-muted">#{section.id}</span>
-								</button>
+						{sections.map((section, index) => {
+							const activeLease = leaseBySection.get(section.id) ?? pageWideLease;
+							return (
+								<li key={section.id} className={section.id === selected?.id ? "active" : ""}>
+									<button type="button" className="sektor-card-main" onClick={() => setSelectedId(section.id)}>
+										<strong>{section.type}</strong> <span className="sektor-muted">#{section.id}</span>
+										{activeLease ? (
+											<span className="sektor-presence-pill" style={{ marginLeft: 6 }} title={`/${activeLease.slug} lease expires ${activeLease.expiresAt}`}>
+												<span className="sektor-presence-dot" aria-hidden="true" />
+												{activeLease.principal} ({activeLease.slug})
+											</span>
+										) : null}
+									</button>
 								<span className="sektor-card-actions">
 									<button type="button" aria-label="Move up" onClick={() => move(index, -1)}>
 										↑
@@ -230,8 +273,9 @@ export function createSectionComposer(config: SektorAdminSiteConfig): ComponentT
 										✕
 									</button>
 								</span>
-							</li>
-						))}
+								</li>
+							);
+						})}
 					</ol>
 					{selected && definition ? (
 						<section className="sektor-inspector">

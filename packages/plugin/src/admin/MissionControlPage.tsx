@@ -13,8 +13,12 @@ import type { AdapterStatus, MergeConflict, RepairPacket } from "@sektor/core";
 import type { AuditRow, ProposalRow, SessionSummary } from "../db/repository.js";
 import { formatSelfHealPrompt, type SelfHealAlert } from "../engine/self-heal.js";
 import type { RegistryDriftAlert, SectionFilePresence } from "../registry/loader.js";
+import type { SektorAdminSiteConfig } from "../site-config.js";
 import { callSektor } from "./api.js";
+import { ConnectAgentTab } from "./ConnectAgentTab.js";
+import { ReviewInboxTab } from "./ReviewInboxTab.js";
 import { ADMIN_CSS } from "./styles.js";
+import { ThemeStudioTab } from "./ThemeStudioTab.js";
 
 type Packet = RepairPacket & { status: string; prUrl: string | null; firstSeen: string; lastSeen: string };
 interface SnapshotView {
@@ -65,6 +69,9 @@ interface MissionReport {
 
 type Json = Record<string, unknown>;
 const TABS = [
+	["inbox", "Review Inbox"],
+	["theme", "Theme Studio"],
+	["connect", "Connect Agent"],
 	["health", "Health & Repair Queue"],
 	["flight", "Flight Recorder"],
 	["branches", "Branches & Previews"],
@@ -111,9 +118,9 @@ function packetPrompt(packet: RepairPacket): string {
 		.join("\n");
 }
 
-export function MissionControlPage(): ReactNode {
+export function MissionControlPage({ config }: { config?: SektorAdminSiteConfig | undefined } = {}): ReactNode {
 	const [report, setReport] = useState<MissionReport | null>(null);
-	const [tab, setTab] = useState<Tab>("health");
+	const [tab, setTab] = useState<Tab>("inbox");
 	const [error, setError] = useState<string | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [busy, setBusy] = useState<string | null>(null);
@@ -157,6 +164,10 @@ export function MissionControlPage(): ReactNode {
 				<button type="button" onClick={load} aria-label="Refresh">↻</button>
 			</div>
 			{notice ? <p role="status">{notice}</p> : null}
+
+			{tab === "inbox" ? <ReviewInboxTab config={config} onMutated={load} /> : null}
+			{tab === "theme" ? <ThemeStudioTab /> : null}
+			{tab === "connect" ? <ConnectAgentTab /> : null}
 
 			{tab === "health" ? (
 				<>
@@ -389,4 +400,10 @@ export function MissionControlPage(): ReactNode {
 			) : null}
 		</div>
 	);
+}
+
+export function createMissionControlPage(config: SektorAdminSiteConfig): () => ReactNode {
+	return function ConfiguredMissionControlPage() {
+		return <MissionControlPage config={config} />;
+	};
 }

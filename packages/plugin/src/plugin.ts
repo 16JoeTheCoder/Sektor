@@ -3,21 +3,25 @@
  * site config. `src/runtime.ts` wires it to `virtual:sektor/site` for production;
  * tests and custom hosts call it directly with explicit drivers.
  */
-import { PageDocumentSchema, errorMessage, type BlastRadiusLimits, type SektorAdapterRegistry } from "@sektor/core";
+import { PageDocumentSchema, ReviewInboxActionInputSchema, errorMessage, type BlastRadiusLimits, type SektorAdapterRegistry } from "@sektor/core";
 import { definePlugin, type PluginContext, type ResolvedPlugin, type RouteContext } from "emdash";
 import { z } from "zod";
 
 import { BriefCache, cloudflareKvStore, pluginKvStore, type DurableKv, type KvNamespaceLike } from "./cache/brief-cache.js";
 import { BrainSnapshotSchema, exportBrain, importBrain } from "./brain/sync.js";
+import { buildConnectAgentInfo } from "./connect/info.js";
 import { contentHostFromContext } from "./content/pages.js";
 import { createAdapterRegistry, type BrowserLauncher } from "./adapters/index.js";
 import { BANDIT_SCHEDULE, BANDIT_TASK, MAINTENANCE_SCHEDULE, MAINTENANCE_TASK, runBanditTick, runMaintenance } from "./cron/maintenance.js";
 import { missionControl } from "./admin/mission.js";
 import { createKyselyDriver, type SqlDriver } from "./db/driver.js";
 import { SektorRepository, type MigrationGate } from "./db/repository.js";
-import { SektorService, type MediaHost } from "./engine/service.js";
+import { SektorService, type MediaHost, type Principal } from "./engine/service.js";
+import { buildReviewInbox, executeReviewInboxAction } from "./inbox/service.js";
 import { TOOL_DEFINITIONS, invokeTool, originOf } from "./mcp/tools.js";
+import { listPresenceLeases } from "./presence/service.js";
 import type { SektorSiteConfig } from "./site-config.js";
+import { getActiveThemeState, ThemeUpdateInputSchema, updateActiveThemeState } from "./theme/service.js";
 
 import { SEKTOR_PLUGIN_ID, SEKTOR_VERSION } from "./constants.js";
 
@@ -237,6 +241,86 @@ export function createSektorPlugin(options: SektorPluginOptions): ResolvedPlugin
 				bytesOut: 0,
 			});
 			return { ok: true };
+		},
+	};
+
+	const adminPrincipal = (routeCtx: RouteContext): Principal => ({
+		id: routeCtx.user?.id ?? "admin",
+		role: routeCtx.user?.role ?? null,
+		origin: originOf(routeCtx.request, "admin"),
+	});
+
+	// Pass 3 private admin editorial routes (zero new MCP tools — 5-tool ceiling preserved).
+	routes["inbox"] = {
+		methods: ["GET"],
+		request: { body: "none" },
+		response: "json",
+		permission: "content:read_drafts",
+		handler: async (routeCtx: RouteContext) => buildReviewInbox((await serviceFor(routeCtx)).service, now),
+	};
+	routes["inbox_action"] = {
+		methods: ["POST"],
+		request: { body: "json", maxBytes: 65_536 },
+		response: "json",
+		permission: "content:edit_any",
+		handler: async (routeCtx: RouteContext) => {
+			if (routeCtx.user && routeCtx.user.role < 40) {
+				return { ok: false, code: "FORBIDDEN", message: "Editor or admin role required for Review Inbox actions." };
+			}
+			const parsed = ReviewInboxActionInputSchema.safeParse(routeCtx.input);
+			if (!parsed.success) return { ok: false, code: "BAD_REQUEST", message: parsed.error.issues.map((issue) => issue.message).join("; ") };
+			const { service } = await serviceFor(routeCtx);
+			return executeReviewInboxAction(service, parsed.data, adminPrincipal(routeCtx));
+		},
+	};
+	routes["theme"] = {
+		methods: ["GET"],
+		request: { body: "none" },
+		response: "json",
+		permission: "content:read_drafts",
+		handler: async (routeCtx: RouteContext) => {
+			const { repo } = await serviceFor(routeCtx);
+			return { ok: true, state: await getActiveThemeState(repo, options.site) };
+		},
+	};
+	routes["theme_update"] = {
+		methods: ["POST"],
+		request: { body: "json", maxBytes: 65_536 },
+		response: "json",
+		permission: "content:edit_any",
+		handler: async (routeCtx: RouteContext) => {
+			if (routeCtx.user && routeCtx.user.role < 40) {
+				return { ok: false, code: "FORBIDDEN", message: "Editor or admin role (role >= 40) required to update theme tokens." };
+			}
+			const parsed = ThemeUpdateInputSchema.safeParse(routeCtx.input);
+			if (!parsed.success) return { ok: false, code: "BAD_REQUEST", message: parsed.error.issues.map((issue) => issue.message).join("; ") };
+			const { service } = await serviceFor(routeCtx);
+			return updateActiveThemeState(service, parsed.data, adminPrincipal(routeCtx), now);
+		},
+	};
+	routes["presence"] = {
+		methods: ["GET"],
+		request: { body: "none" },
+		response: "json",
+		permission: "content:read_drafts",
+		handler: async (routeCtx: RouteContext) => {
+			const { service, repo } = await serviceFor(routeCtx);
+			return { ok: true, leases: await listPresenceLeases(repo, service.env, now) };
+		},
+	};
+	routes["connect_info"] = {
+		methods: ["GET"],
+		request: { body: "none" },
+		response: "json",
+		permission: "content:read_drafts",
+		handler: async (routeCtx: RouteContext) => {
+			let origin = "https://your-site.workers.dev";
+			try {
+				origin = new URL(routeCtx.request.url).origin;
+			} catch {
+				// fallback origin
+			}
+			return buildConnectAgentInfo(options.site, origin);
 		},
 	};
 

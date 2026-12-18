@@ -1,0 +1,11 @@
+{
+  "brand_name": "Sektor",
+  "sektor_version": "0.3.0",
+  "license_spdx": "MIT OR Apache-2.0",
+  "core_mcp_tools": 5,
+  "beacon_bytes_gz": 984,
+  "free_tier_price": "$0/mo",
+  "scale_tier_price": "$5/mo",
+  "github_repo_url": "https://github.com/16JoeTheCoder/Sektor",
+  "live_domain": "sektor.josefyang.com"
+}

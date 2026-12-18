@@ -1,0 +1,84 @@
+---
+import type { z } from "zod";
+
+import type { schema } from "./schema";
+import WaitlistFormIsland from "./WaitlistFormIsland";
+
+type Props = z.infer<typeof schema>;
+const { index, kicker, heading, lead, freePrice, scalePrice, cloudHeading } = Astro.props as Props;
+---
+
+<section id="pricing" class="bg-surface py-16 lg:py-20" data-reveal>
+	<div class="mx-auto max-w-6xl px-4 sm:px-6">
+		<div class="mb-10 max-w-2xl">
+			<p class="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-accent">
+				[{index} / {kicker}]
+			</p>
+			<h2 class="mt-2 font-display text-3xl font-bold tracking-tight text-fg sm:text-4xl">
+				{heading}
+			</h2>
+			<p class="mt-3 text-base text-muted">{lead}</p>
+		</div>
+
+		<div class="grid gap-6 lg:grid-cols-3">
+			<!-- Tier 1: Open Source Core -->
+			<article class="draft-frame flex min-w-0 flex-col justify-between p-6">
+				<div>
+					<div class="flex items-center justify-between font-mono text-xs">
+						<span class="font-bold text-accent">01 // OPEN SOURCE CORE</span>
+						<span class="rounded-xs border border-border bg-bg px-2 py-0.5 text-fg">MIT OR APACHE-2.0</span>
+					</div>
+					<p class="mt-4 font-mono text-3xl font-bold tabular-nums text-fg">{freePrice}</p>
+					<p class="mt-1 text-xs text-muted">Cloudflare Workers Free · D1 + KV + R2 + Cron</p>
+					<ul class="mt-5 space-y-2 border-t border-border pt-4 text-sm text-fg">
+						<li>• Exact 5-tool MCP gateway &amp; sub-420-token L0 brief</li>
+						<li>• APCA contrast guardrails &amp; Theme Studio</li>
+						<li>• Unified Review Inbox + Before/After diff slider</li>
+						<li>• D1 copy-on-write branches &amp; 984 B Sentinel beacon</li>
+						<li>• Local Playwright <code class="font-mono text-xs text-accent">sektor verify</code> visual oracle</li>
+					</ul>
+				</div>
+				<a href="/docs" class="draft-btn-secondary mt-6 w-full font-mono text-xs">
+					Clone Starter &amp; Deploy →
+				</a>
+			</article>
+
+			<!-- Tier 2: BYO Paid Adapters -->
+			<article class="draft-frame flex min-w-0 flex-col justify-between p-6">
+				<div>
+					<div class="flex items-center justify-between font-mono text-xs">
+						<span class="font-bold text-fg">02 // BYO PAID ADAPTERS</span>
+						<span class="rounded-xs border border-border bg-bg px-2 py-0.5 text-muted">DIRECT TO CF</span>
+					</div>
+					<p class="mt-4 font-mono text-3xl font-bold tabular-nums text-fg">{scalePrice}</p>
+					<p class="mt-1 text-xs text-muted">Paid directly to Cloudflare Workers Paid — $0 to Sektor</p>
+					<ul class="mt-5 space-y-2 border-t border-border pt-4 text-sm text-fg">
+						<li>• Durable Objects (<code class="font-mono text-xs text-accent">SEKTOR_COORDINATOR</code>) atomic leases + <code class="font-mono text-xs text-accent">/ws</code> hub</li>
+						<li>• Vectorize + Workers AI semantic memory search</li>
+						<li>• Cloudflare Browser Rendering remote oracle</li>
+						<li>• Cloudflare Workflows durable operator pipelines</li>
+						<li>• Workers Analytics Engine telemetry dual-write</li>
+					</ul>
+				</div>
+				<a href="/about" class="draft-btn-secondary mt-6 w-full font-mono text-xs">
+					Inspect Adapter Seams →
+				</a>
+			</article>
+
+			<!-- Tier 3: Sektor Cloud Waitlist -->
+			<article class="draft-frame draft-crosshair flex min-w-0 flex-col justify-between border-accent/40 p-6">
+				<div>
+					<div class="flex items-center justify-between font-mono text-xs">
+						<span class="font-bold text-accent">03 // EARLY ACCESS</span>
+						<span class="rounded-xs border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-accent">WAITLIST</span>
+					</div>
+					<h3 class="mt-4 font-display text-xl font-bold text-fg">{cloudHeading}</h3>
+					<p class="mt-1 text-xs text-muted">
+						Multi-site agency fleet dashboard, unified Review Inbox across client Workers, and scheduled visual audits.
+					</p>
+					<WaitlistFormIsland client:visible />
+				</div>
+			</article>
+		</div>
+	</div>
+</section>

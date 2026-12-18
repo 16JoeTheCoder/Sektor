@@ -1,6 +1,6 @@
 # Sektor token benchmark
 
-Tokenizer `o200k_base` (js-tiktoken) · generated 2026-12-18T02:46:01.744Z · commit `uncommitted` · Sektor 0.2.0
+Tokenizer `o200k_base` (js-tiktoken) · generated 2026-12-18T05:50:15.282Z · commit `5715648` · Sektor 0.3.0
 
 Baseline A: a fair naive 26-tool CRUD MCP. Subject B: the real `@sektor/plugin` 5-tool gateway, invoked through its private routes. Both run the same 5-step iteration on the starter's real seeded pages.
 

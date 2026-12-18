@@ -1,0 +1,136 @@
+---
+import { SEKTOR_BEACON_SOURCE } from "@sektor/plugin/edge";
+import { createPublicPageContext } from "emdash/page";
+import { EmDashBodyEnd, EmDashBodyStart, EmDashHead } from "emdash/ui";
+
+import "../styles/theme.css";
+
+interface Props {
+	title: string;
+	description?: string | null | undefined;
+	canonical?: string | null | undefined;
+	image?: string | null | undefined;
+	content?: { collection: string; id: string; slug?: string | null } | undefined;
+}
+
+const { title, description, canonical, image, content } = Astro.props;
+const currentPath = Astro.url.pathname.replace(/\/$/, "") || "/";
+const astroRef = { url: Astro.url, ...(Astro.currentLocale ? { currentLocale: Astro.currentLocale } : {}) };
+const pageCtx = createPublicPageContext({
+	Astro: astroRef,
+	kind: content ? "content" : "custom",
+	pageType: "website",
+	title,
+	pageTitle: title,
+	description: description ?? null,
+	canonical: canonical ?? null,
+	image: image ?? null,
+	...(content ? { content } : {}),
+	siteName: "Sektor",
+});
+
+const navItems = [
+	{ href: "/dashboard", idx: "01", label: "Dashboard" },
+	{ href: "/benchmarks", idx: "02", label: "Benchmarks" },
+	{ href: "/docs", idx: "03", label: "Docs" },
+	{ href: "/about", idx: "04", label: "About" },
+] as const;
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>{title}</title>
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="alternate" type="text/markdown" href={Astro.url.pathname} title="Markdown (send Accept: text/markdown)" />
+		<link rel="help" href="/llms.txt" />
+		<EmDashHead page={pageCtx} />
+	</head>
+	<body class="min-h-dvh bg-bg text-fg antialiased selection:bg-[#DBEAFE] selection:text-fg">
+		<EmDashBodyStart page={pageCtx} />
+		<div class="sektor-scroll-ruler" aria-hidden="true"></div>
+		<a
+			href="#main"
+			class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded focus:bg-accent focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-accent-fg"
+		>
+			Skip to content
+		</a>
+
+		<header class="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur-xs">
+			<nav class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6" aria-label="Primary">
+				<a href="/" class="inline-flex min-h-11 items-center gap-2.5 font-display text-lg font-bold tracking-tight text-fg">
+					<span class="inline-flex h-7 w-7 items-center justify-center rounded-xs border border-accent bg-[#EFF6FF] font-mono text-xs font-bold text-accent" aria-hidden="true">
+						SK
+					</span>
+					<span>Sektor</span>
+					<span class="hidden rounded-xs border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted sm:inline">
+						v0.3.0
+					</span>
+				</a>
+
+				<div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+					{navItems.map((item) => {
+						const active = currentPath === item.href;
+						return (
+							<a
+								href={item.href}
+								aria-current={active ? "page" : undefined}
+								class={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xs px-2.5 text-sm font-medium transition-colors ${
+									active
+										? "border border-accent/30 bg-[#EFF6FF] text-accent"
+										: "text-fg hover:text-accent"
+								}`}
+							>
+								<span class="hidden font-mono text-[11px] text-muted md:inline">{item.idx} /</span>
+								<span>{item.label}</span>
+							</a>
+						);
+					})}
+					<a
+						href="https://github.com/16JoeTheCoder/Sektor"
+						target="_blank"
+						rel="noreferrer"
+						class="hidden min-h-11 items-center justify-center rounded-xs border border-border bg-surface px-3 font-mono text-xs font-semibold text-fg transition-colors hover:border-fg hover:text-accent lg:inline-flex"
+					>
+						GitHub ↗
+					</a>
+				</div>
+			</nav>
+		</header>
+
+		<main id="main">
+			<slot />
+		</main>
+
+		<footer class="mt-20 border-t border-border bg-surface">
+			<div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
+				<div class="space-y-1">
+					<p class="font-mono text-xs uppercase tracking-[0.14em] text-muted">
+						[SEKTOR v0.3.0 · ARCHITECTURAL VELLUM · MIT OR APACHE-2.0]
+					</p>
+					<p class="text-sm text-muted">
+						Dogfooded on EmDash 1.8.0 + Astro 7.5 + Cloudflare Workers Free at <span class="font-mono text-fg">sektor.josefyang.com</span>.
+					</p>
+				</div>
+				<div class="flex flex-wrap items-center gap-3 text-sm">
+					<a href="/llms.txt" class="inline-flex min-h-11 items-center px-2 font-mono text-xs text-muted hover:text-accent">/llms.txt</a>
+					<a href="/llms-full.txt" class="inline-flex min-h-11 items-center px-2 font-mono text-xs text-muted hover:text-accent">/llms-full.txt</a>
+					<a href="/benchmarks" class="inline-flex min-h-11 items-center px-2 font-mono text-xs text-muted hover:text-accent">/benchmarks</a>
+					<a href="/docs" class="inline-flex min-h-11 items-center px-2 font-mono text-xs text-muted hover:text-accent">/docs</a>
+					<a href="https://github.com/16JoeTheCoder/Sektor" target="_blank" rel="noreferrer" class="inline-flex min-h-11 items-center px-2 font-mono text-xs text-accent hover:underline">
+						16JoeTheCoder/Sektor ↗
+					</a>
+				</div>
+			</div>
+		</footer>
+
+		<EmDashBodyEnd page={pageCtx} />
+		<script>
+			import { initMotionClock } from "../scripts/motion-clock";
+			initMotionClock();
+		</script>
+		<script is:inline set:html={SEKTOR_BEACON_SOURCE} />
+	</body>
+</html>

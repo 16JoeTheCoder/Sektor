@@ -54,6 +54,7 @@ function randomToken(): string {
 
 export class SektorSiteCoordinator {
 	private readonly sockets = new Set<WebSocketLike>();
+	private readonly activeLeases = new Map<string, LeaseRecord>();
 
 	constructor(
 		private readonly state: DurableStateLike,
@@ -64,6 +65,7 @@ export class SektorSiteCoordinator {
 	async fetch(request: Request): Promise<Response> {
 		const url = new URL(request.url);
 		if (url.pathname === "/ws") return this.upgrade(request);
+		if (url.pathname === "/leases" && request.method === "GET") return json({ ok: true, leases: await this.listLeases() });
 		if (request.method !== "POST") return json({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405);
 		const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
 		if (!body) return json({ ok: false, code: "BAD_REQUEST" }, 400);
@@ -88,6 +90,9 @@ export class SektorSiteCoordinator {
 		if (current && current.expiresAt > at) return { ok: false };
 		const lease = { token: randomToken(), expiresAt: at + Math.min(ttlMs, 300_000) };
 		await this.state.storage.put(`lease:${key}`, lease);
+		this.activeLeases.set(key, lease);
+		const index = (await this.state.storage.get<string[]>("lease_index")) ?? [];
+		if (!index.includes(key)) await this.state.storage.put("lease_index", [...index, key]);
 		return { ok: true, ...lease };
 	}
 
@@ -95,7 +100,33 @@ export class SektorSiteCoordinator {
 		const current = await this.state.storage.get<LeaseRecord>(`lease:${key}`);
 		if (!current || current.token !== token) return { ok: false };
 		await this.state.storage.delete(`lease:${key}`);
+		this.activeLeases.delete(key);
+		const index = (await this.state.storage.get<string[]>("lease_index")) ?? [];
+		if (index.includes(key)) await this.state.storage.put("lease_index", index.filter((k) => k !== key));
 		return { ok: true };
+	}
+
+	async listLeases(): Promise<Array<{ key: string; token: string; expiresAt: number }>> {
+		const at = this.now();
+		const index = (await this.state.storage.get<string[]>("lease_index")) ?? [];
+		const allKeys = new Set<string>([...index, ...this.activeLeases.keys()]);
+		const liveKeys: string[] = [];
+		const out: Array<{ key: string; token: string; expiresAt: number }> = [];
+		for (const key of allKeys) {
+			const lease = this.activeLeases.get(key) ?? (await this.state.storage.get<LeaseRecord>(`lease:${key}`));
+			if (lease && lease.expiresAt > at) {
+				this.activeLeases.set(key, lease);
+				liveKeys.push(key);
+				out.push({ key, token: lease.token, expiresAt: lease.expiresAt });
+			} else {
+				this.activeLeases.delete(key);
+				await this.state.storage.delete(`lease:${key}`);
+			}
+		}
+		if (liveKeys.length !== index.length) {
+			await this.state.storage.put("lease_index", liveKeys);
+		}
+		return out;
 	}
 
 	async reserve(reservation: BlastRadiusReservation, limits: BlastRadiusLimits): Promise<BlastRadiusDecision> {

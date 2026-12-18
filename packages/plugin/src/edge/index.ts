@@ -19,6 +19,7 @@ import { toPageDocument } from "../content/pages.js";
 import { TELEMETRY_PATH } from "../sentinel/beacon.js";
 import { ingestTelemetry, recordHttpAnomaly, type IngestDeps } from "../sentinel/ingest.js";
 import { collectionsOf, pathFor, sectionsFieldOf, type SektorSiteConfig } from "../site-config.js";
+import { injectThemeOverrides, loadActiveThemeCss } from "../theme/service.js";
 import { handleEdgeRequest, type EdgeDeps, type PublishedIndexEntry, type PublishedPage } from "./negotiate.js";
 
 export { prepareSections, type RenderableSection } from "./render.js";
@@ -284,6 +285,10 @@ export function sektorEdgeMiddleware(options: SektorEdgeOptions): MiddlewareHand
 		}
 		if ((response.status === 404 && !NOISE_404.test(path)) || response.status >= 500) {
 			await recordHttpAnomaly(await ingestDeps(), { status: response.status, path, userAgent: request.headers.get("user-agent") }).catch(() => false);
+		}
+		if (response.status >= 200 && response.status < 300 && (response.headers.get("content-type") ?? "").toLowerCase().includes("text/html")) {
+			const themeCss = await loadActiveThemeCss(await repoFor()).catch(() => "");
+			if (themeCss) response = await injectThemeOverrides(response, themeCss);
 		}
 		return finalize(response, setCookie);
 	};

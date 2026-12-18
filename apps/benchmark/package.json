@@ -1,8 +1,9 @@
 {
   "name": "@sektor/benchmark",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
+  "license": "MIT OR Apache-2.0",
   "description": "Honest o200k_base token benchmark: naive 26-tool CRUD MCP vs. the real Sektor 5-tool gateway on the starter's real pages.",
   "scripts": {
     "bench": "tsx src/bench.ts",

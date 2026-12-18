@@ -1,0 +1,34 @@
+[
+  {
+    "slug": "documentation-page",
+    "title": "Technical documentation page",
+    "description": "Structured engineering specification page using prose-grid sections.",
+    "slots": [
+      { "key": "title", "label": "Page title", "type": "string", "required": true, "maxLength": 90 },
+      { "key": "summary", "label": "Summary", "type": "text", "required": true, "maxLength": 240 }
+    ],
+    "seo": {
+      "title": "{{slot.title}} — Sektor",
+      "description": "{{slot.summary}}"
+    },
+    "sections": [
+      {
+        "type": "prose-grid",
+        "props": {
+          "index": "01",
+          "kicker": "DOCUMENTATION",
+          "heading": "{{slot.title}}",
+          "lead": "{{slot.summary}}",
+          "showBenchmarkTable": false,
+          "blocks": [
+            {
+              "tag": "SPEC",
+              "title": "Overview",
+              "body": "Author typed sections in src/sections/<type>/ and verify with sektor validate."
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

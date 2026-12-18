@@ -29,7 +29,22 @@ export interface IslandAnalysis {
 }
 
 const STATIC_IMPORT = /(?:from|import)\s*["']\.\/([\w.\-]+\.js)["']/g;
-const ADMIN_MARKERS = ["sektor-composer", "SectionComposer", "sektor-health", "sektor-mission", "Mission Control", "virtual:sektor/admin", "Copy Self-Heal Agent Prompt", "Rollback to Snapshot"];
+const ADMIN_MARKERS = [
+	"sektor-composer",
+	"SectionComposer",
+	"sektor-health",
+	"sektor-mission",
+	"Mission Control",
+	"virtual:sektor/admin",
+	"Copy Self-Heal Agent Prompt",
+	"Rollback to Snapshot",
+	"ReviewInbox",
+	"VisualDiffViewer",
+	"ThemeStudio",
+	"ConnectAgent",
+	"sektor-inbox",
+	"sektor-theme-studio",
+];
 
 function kb(bytes: number): number {
 	return Math.round((bytes / 1024) * 100) / 100;

@@ -53,6 +53,10 @@ export { SektorRepository, createSqlLockAdapter } from "./db/repository.js";
 export type { SlugIndexRow, SnapshotRow, RepairPacketRow, ExperimentRow, BranchRow, BranchEntryRow, ProposalRow } from "./db/repository.js";
 export { formatSelfHealPrompt, type SelfHealAlert, type SelfHealPacket } from "./engine/self-heal.js";
 export { PUBLISH_MIN_ROLE, type Principal, SektorService } from "./engine/service.js";
+export { buildReviewInbox, executeReviewInboxAction } from "./inbox/service.js";
+export { getActiveThemeState, updateActiveThemeState, loadActiveThemeCss, injectThemeOverrides, type ActiveThemeState } from "./theme/service.js";
+export { listPresenceLeases, acquirePresenceLease, releasePresenceLease } from "./presence/service.js";
+export { buildConnectAgentInfo } from "./connect/info.js";
 
 /**
  * Build-time EmDash plugin descriptor for `astro.config.mjs`:

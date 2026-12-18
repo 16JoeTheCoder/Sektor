@@ -1,8 +1,9 @@
 {
   "name": "@sektor/starter",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
+  "license": "MIT OR Apache-2.0",
   "description": "Cloneable Sektor reference site: Astro + EmDash + Tailwind v4 on Cloudflare Workers Free.",
   "emdash": {
     "seed": "seed/seed.json"

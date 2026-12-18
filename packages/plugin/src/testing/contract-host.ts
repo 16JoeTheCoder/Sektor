@@ -259,7 +259,7 @@ export class ContractHost {
 			this.logs.push({ level, message, ...(data === undefined ? {} : { data }) });
 		};
 		return {
-			plugin: { id: "sektor", version: "0.2.0" },
+			plugin: { id: "sektor", version: "0.3.0" },
 			storage: {},
 			kv: this.kv,
 			settings: this.kv,

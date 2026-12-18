@@ -5,7 +5,7 @@
 import adminSite from "virtual:sektor/admin";
 
 import { assertAdminConfig } from "../site-config.js";
-import { MissionControlPage } from "./MissionControlPage.js";
+import { createMissionControlPage } from "./MissionControlPage.js";
 import { createSectionComposer } from "./SectionComposer.js";
 
 const config = assertAdminConfig(adminSite);
@@ -15,5 +15,5 @@ export const fields = {
 };
 
 export const pages = {
-	"/health": MissionControlPage,
+	"/health": createMissionControlPage(config),
 };

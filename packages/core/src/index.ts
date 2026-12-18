@@ -32,3 +32,5 @@ export * from "./telemetry/causal.js";
 export * from "./sentinel/cluster.js";
 export * from "./bandits/thompson.js";
 export * from "./oracle/report.js";
+// Pass 3
+export * from "./pass3/index.js";

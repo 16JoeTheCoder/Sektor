@@ -13,15 +13,19 @@ import {
 	applyPatch,
 	buildCausalRollbackPlan,
 	createId,
+	diffDocuments,
 	hashJson,
 	utf8ByteLength,
+	validateThemePreset,
 	type CausalSnapshot,
+	type TokenMap,
 } from "@sektor/core";
 
 import type { PageRecord } from "../content/pages.js";
 import type { BranchEntryRow, SnapshotRow } from "../db/repository.js";
-import { fail, pageState, type Failure, type PageState, type Principal, type SektorService } from "../engine/service.js";
+import { fail, pageState, sessionIdFor, type Failure, type PageState, type Principal, type SektorService } from "../engine/service.js";
 import { FlightRollbackPayload, FlightSessionsPayload, type CmsMemoryArgs } from "../mcp/schemas.js";
+import { persistThemeSnapshotState, readThemeSnapshotState, type ThemeSnapshotState } from "../theme/service.js";
 
 type Result = Record<string, unknown> | Failure;
 
@@ -72,15 +76,24 @@ export function parseTargetRef(ref: string): ParsedRef | null {
 	return { branch: null, collection: ref.slice(0, index), slug: ref.slice(index + 1) };
 }
 
-interface PreparedStep {
-	ref: string;
-	parsed: ParsedRef;
-	record: PageRecord | null;
-	entry: BranchEntryRow | null;
-	current: PageState;
-	restored: PageState;
-	undone: string[];
-}
+type PreparedStep =
+	| {
+			kind: "page";
+			ref: string;
+			parsed: ParsedRef;
+			record: PageRecord | null;
+			entry: BranchEntryRow | null;
+			current: PageState;
+			restored: PageState;
+			undone: string[];
+	  }
+	| {
+			kind: "theme";
+			ref: string;
+			current: ThemeSnapshotState;
+			restored: ThemeSnapshotState;
+			undone: string[];
+	  };
 
 async function rollback(svc: SektorService, snapshotId: string, dryRun: boolean, principal: Principal): Promise<Result> {
 	const repo = svc.repository;
@@ -100,6 +113,29 @@ async function rollback(svc: SektorService, snapshotId: string, dryRun: boolean,
 
 	const prepared: PreparedStep[] = [];
 	for (const step of plan.steps) {
+		if (step.targetRef === "theme/active") {
+			const current = await readThemeSnapshotState(repo, svc.siteConfig);
+			if (hashJson(current) !== step.expectedHeadHash) {
+				return fail("ROLLBACK_CONFLICT", `${step.targetRef} changed outside the flight recorder since its last snapshot`, { targetRef: step.targetRef });
+			}
+			let restored: ThemeSnapshotState;
+			try {
+				restored = applyPatch<ThemeSnapshotState>(current, step.reverseOps, INVERSE_APPLY_LIMITS);
+			} catch (error) {
+				if (error instanceof PatchError) return fail("ROLLBACK_CORRUPT", `Reverse ops for ${step.targetRef} no longer apply: ${error.message}`);
+				throw error;
+			}
+			if (step.restoredHash !== null && hashJson(restored) !== step.restoredHash) {
+				return fail("ROLLBACK_CORRUPT", `Restored ${step.targetRef} does not match snapshot ${snapshotId}`, { targetRef: step.targetRef });
+			}
+			const tokensObj: TokenMap = restored.tokens && typeof restored.tokens === "object" ? restored.tokens : {};
+			const validation = validateThemePreset(tokensObj, svc.siteConfig.themeTokens);
+			if (!validation.ok) {
+				return fail("POLICY_REJECTED", `Restored theme fails APCA validation: ${validation.issues.map((i) => i.message).join("; ")}`);
+			}
+			prepared.push({ kind: "theme", ref: step.targetRef, current, restored: { presetId: String(restored.presetId || "custom"), tokens: tokensObj }, undone: step.undoneSnapshotIds });
+			continue;
+		}
 		const parsed = parseTargetRef(step.targetRef);
 		if (!parsed) return fail("CAUSAL_GAP", `Unrecognised snapshot target ${step.targetRef}`);
 		let record: PageRecord | null = null;
@@ -133,7 +169,7 @@ async function rollback(svc: SektorService, snapshotId: string, dryRun: boolean,
 		const gate = await svc.gate(parsed.collection, document);
 		const hard = gate.errors.filter((error) => HARD_CHECKS.has(error.check));
 		if (hard.length > 0) return fail("POLICY_REJECTED", `Restored ${step.targetRef} fails hard policy invariants`, { errors: hard.map((error) => ({ code: error.code, sectionId: error.sectionId, message: error.message })) });
-		prepared.push({ ref: step.targetRef, parsed, record, entry, current, restored, undone: step.undoneSnapshotIds });
+		prepared.push({ kind: "page", ref: step.targetRef, parsed, record, entry, current, restored, undone: step.undoneSnapshotIds });
 	}
 
 	const summary = prepared.map((step) => ({ targetRef: step.ref, undo: step.undone.length }));
@@ -142,6 +178,33 @@ async function rollback(svc: SektorService, snapshotId: string, dryRun: boolean,
 	const commitId = createId("cmt");
 	const pages: Array<Record<string, unknown>> = [];
 	for (const step of prepared) {
+		if (step.kind === "theme") {
+			const at = new Date().toISOString();
+			await persistThemeSnapshotState(repo, step.restored, principal.id, at);
+			const parent = await repo.headSnapshot("theme/active");
+			const snapshot = await repo.insertSnapshot({
+				id: createId("snp"),
+				commitId,
+				sessionId: sessionIdFor(principal, new Date()),
+				parentSnapshotId: parent?.id ?? null,
+				branchSlug: null,
+				origin: principal.origin,
+				principalId: principal.id,
+				toolName: "flight_rollback",
+				targetRef: "theme/active",
+				forwardOps: diffDocuments(step.current, step.restored),
+				reverseOps: diffDocuments(step.restored, step.current),
+				afterHash: hashJson(step.restored),
+				bytesIn: utf8ByteLength(snapshotId),
+				bytesOut: 0,
+				estTokensSaved: 0,
+				latencyMs: Date.now() - startedAt,
+				policyScore: 100,
+			});
+			await svc.briefCache.invalidate();
+			pages.push({ targetRef: step.ref, snapshotId: snapshot.id, policyScore: 100 });
+			continue;
+		}
 		const score = (await svc.gate(step.parsed.collection, { slug: step.parsed.slug, ...step.restored })).score;
 		if (step.parsed.branch && step.entry) {
 			await repo.upsertBranchEntry({

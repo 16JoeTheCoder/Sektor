@@ -9,3 +9,11 @@ export async function callSektor<T>(route: string, body: unknown = {}): Promise<
 	});
 	return parseApiResponse<T>(response, `Sektor ${route} request failed`);
 }
+
+export async function getSektor<T>(route: string): Promise<T> {
+	const response = await apiFetch(`/_emdash/api/plugins/sektor/${route}`, {
+		method: "GET",
+		headers: { "x-sektor-origin": "admin" },
+	});
+	return parseApiResponse<T>(response, `Sektor ${route} request failed`);
+}

@@ -6,7 +6,7 @@ import { errorMessage } from "@sektor/core";
 
 import type { SqlDriver } from "./driver.js";
 
-export const SEKTOR_SCHEMA_VERSION = 2;
+export const SEKTOR_SCHEMA_VERSION = 3;
 
 export const SEKTOR_TABLES = [
 	"sektor_meta",
@@ -32,6 +32,8 @@ export const SEKTOR_TABLES = [
 	"sektor_bandit_experiments",
 	"sektor_bandit_stats",
 	"sektor_proposals",
+	// Pass 3
+	"sektor_theme_state",
 ] as const;
 
 const BASE_STATEMENTS: readonly string[] = [
@@ -251,6 +253,17 @@ const PASS2_STATEMENTS: readonly string[] = [
 	)`,
 ];
 
+/** Pass 3 tables. Idempotent; never alters Pass 1 or Pass 2 tables. */
+const PASS3_STATEMENTS: readonly string[] = [
+	`CREATE TABLE IF NOT EXISTS sektor_theme_state (
+		id TEXT PRIMARY KEY DEFAULT 'active',
+		preset_id TEXT NOT NULL,
+		tokens_json TEXT NOT NULL,
+		updated_by TEXT,
+		updated_at TEXT NOT NULL
+	)`,
+];
+
 const FTS_STATEMENTS: readonly string[] = [
 	`CREATE VIRTUAL TABLE IF NOT EXISTS sektor_memory_fts USING fts5(kind UNINDEXED, ref_id UNINDEXED, scope_slug UNINDEXED, body, tokenize = 'porter unicode61')`,
 	`CREATE TRIGGER IF NOT EXISTS sektor_decisions_fts_ai AFTER INSERT ON sektor_memory_decisions BEGIN
@@ -302,6 +315,7 @@ function isMissingFts5(error: unknown): boolean {
 export async function migrateSektorSchema(driver: SqlDriver, log?: MigrationLogger): Promise<MigrationOutcome> {
 	for (const statement of BASE_STATEMENTS) await driver.run(statement);
 	for (const statement of PASS2_STATEMENTS) await driver.run(statement);
+	for (const statement of PASS3_STATEMENTS) await driver.run(statement);
 	let fts: MigrationOutcome["fts"] = "fts5";
 	try {
 		for (const statement of FTS_STATEMENTS) await driver.run(statement);

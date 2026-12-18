@@ -1,0 +1,23 @@
+[
+  {
+    "slug": "ship-copy-change",
+    "title": "Ship a verified copy edit through the 5-tool MCP loop",
+    "steps": [
+      "Call sektor__site_brief to orient within ~310 tokens.",
+      "Read L1 outline + target section schemas via sektor__cms_read.",
+      "Apply RFC 6902 delta via sektor__cms_patch with expectedRev and dryRun first.",
+      "Audit and publish via sektor__cms_verify or hand off to the Review Inbox."
+    ],
+    "updatedAt": "2026-12-18T00:00:00.000Z"
+  },
+  {
+    "slug": "update-canonical-fact",
+    "title": "Cascade a pricing or version fact across all bound pages",
+    "steps": [
+      "Call sektor__cms_memory with action update_fact and the fact key.",
+      "Inspect affected page count in the cascade report.",
+      "Run sektor__cms_verify audit on affected pages before publish."
+    ],
+    "updatedAt": "2026-12-18T00:00:00.000Z"
+  }
+]
