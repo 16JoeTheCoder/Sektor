@@ -1,0 +1,10 @@
+packages:
+  - "packages/*"
+  - "templates/*"
+  # Reserved for Pass 2 (apps/showcase, apps/benchmark) — no reconfiguration needed.
+  - "apps/*"
+
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+  - sharp

@@ -1,0 +1,55 @@
+---
+/**
+ * Renders typed sections server-side: lazy upcasting, canonical fact resolution and
+ * validated token overrides happen in prepareSections(). Ships zero admin JS.
+ */
+import type { Section } from "@sektor/core";
+import { prepareSections, type RenderableSection } from "@sektor/plugin/edge";
+import type { AstroComponentFactory } from "astro/runtime/server/index.js";
+
+import site from "../sektor/site";
+
+interface Props {
+	sections: Section[];
+	facts: Record<string, string | number | boolean>;
+	/** Bandit assignment resolved by the edge middleware before HTML streams (zero CLS). */
+	bandit?: { experimentId: string; variantId: string; sectionId: string } | null | undefined;
+}
+
+const modules = import.meta.glob<{ default: AstroComponentFactory }>("../sections/*/Component.astro", { eager: true });
+const components = new Map<string, AstroComponentFactory>();
+for (const [path, module] of Object.entries(modules)) {
+	const type = /sections\/([^/]+)\/Component\.astro$/.exec(path)?.[1];
+	if (type) components.set(type, module.default);
+}
+
+const { sections, facts, bandit } = Astro.props;
+const prepared: RenderableSection[] = prepareSections(site, sections, facts);
+const flat: RenderableSection[] = [];
+const walk = (list: RenderableSection[]) => {
+	for (const item of list) {
+		flat.push(item);
+		walk(item.children);
+	}
+};
+walk(prepared);
+const responsiveCss = flat.map((item) => item.responsiveCss).join("");
+---
+
+{responsiveCss && <style is:inline set:html={responsiveCss} />}
+{
+	flat.map((item) => {
+		const Component = components.get(item.section.type);
+		return Component ? (
+			<div
+				id={item.section.id}
+				data-section={item.section.type}
+				data-sektor-exp={bandit?.sectionId === item.section.id ? bandit.experimentId : undefined}
+				data-sektor-variant={bandit?.sectionId === item.section.id ? bandit.variantId : undefined}
+				style={item.style || undefined}
+			>
+				<Component {...item.section.props} />
+			</div>
+		) : null;
+	})
+}

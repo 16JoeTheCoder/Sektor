@@ -1,0 +1,61 @@
+---
+import type { Props as SectionProps } from "./schema";
+import SavingsCalculator from "./SavingsCalculator";
+import { computeSavings, formatTokens, formatUsd } from "./savings";
+
+type Props = SectionProps;
+const { heading, intro, ...inputs } = Astro.props;
+const scenarios = [0.25, 1, 4].map((scale) => {
+	const pagesPerMonth = Math.max(1, Math.round(inputs.pagesPerMonth * scale));
+	return { pagesPerMonth, result: computeSavings({ ...inputs, pagesPerMonth }) };
+});
+---
+
+<section class="bg-surface text-fg">
+	<div class="mx-auto max-w-6xl px-6 py-20 md:py-28">
+		<header class="max-w-2xl">
+			<h2 class="font-display text-4xl leading-tight tracking-tight text-balance">{heading}</h2>
+			{intro && <p class="mt-4 text-lg leading-relaxed text-muted">{intro}</p>}
+		</header>
+		<div class="mt-10">
+			<SavingsCalculator client:visible {...inputs} />
+		</div>
+		<div class="mt-10" data-sektor-unit-root data-unit="tokens">
+			<div class="flex items-center gap-3" role="group" aria-label="Display unit">
+				<button type="button" data-unit-option="tokens" aria-pressed="true" class="inline-flex min-h-11 min-w-11 items-center rounded-full border border-border px-4 text-sm font-semibold aria-pressed:bg-fg aria-pressed:text-bg">Tokens</button>
+				<button type="button" data-unit-option="usd" aria-pressed="false" class="inline-flex min-h-11 min-w-11 items-center rounded-full border border-border px-4 text-sm font-semibold aria-pressed:bg-fg aria-pressed:text-bg">USD</button>
+			</div>
+			<table class="mt-4 w-full text-left text-sm">
+				<caption class="sr-only">Monthly savings by volume</caption>
+				<thead>
+					<tr class="border-b border-border text-muted"><th class="py-2 font-medium">Pages / month</th><th class="py-2 font-medium">Saved per month</th></tr>
+				</thead>
+				<tbody>
+					{scenarios.map(({ pagesPerMonth, result }) => (
+						<tr class="border-b border-border">
+							<td class="py-2">{pagesPerMonth}</td>
+							<td class="py-2 font-semibold" data-tokens={formatTokens(result.savedTokens)} data-usd={formatUsd(result.savedUsd)}>{formatTokens(result.savedTokens)}</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</div>
+	</div>
+</section>
+
+<script>
+	// Zero-dependency vanilla island: swaps the static table between token and USD units.
+	for (const root of document.querySelectorAll<HTMLElement>("[data-sektor-unit-root]")) {
+		const buttons = root.querySelectorAll<HTMLButtonElement>("[data-unit-option]");
+		for (const button of buttons) {
+			button.addEventListener("click", () => {
+				const unit = button.dataset.unitOption === "usd" ? "usd" : "tokens";
+				root.dataset.unit = unit;
+				for (const other of buttons) other.setAttribute("aria-pressed", String(other === button));
+				for (const cell of root.querySelectorAll<HTMLElement>("[data-tokens]")) {
+					cell.textContent = (unit === "usd" ? cell.dataset.usd : cell.dataset.tokens) ?? "";
+				}
+			});
+		}
+	}
+</script>

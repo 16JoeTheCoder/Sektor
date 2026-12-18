@@ -1,0 +1,324 @@
+{
+  "tokenizer": "o200k_base",
+  "generatedAt": "2026-12-18T02:46:01.744Z",
+  "commit": "uncommitted",
+  "versions": {
+    "sektor": "0.2.0",
+    "node": "22.24.0"
+  },
+  "accounting": "per round trip: input = tools/list definitions (re-injected every turn) + JSON-RPC response; output = JSON-RPC request. No transcript accumulation (conservative: accumulation would penalise the larger baseline payloads further).",
+  "toolSchemaTokensPerTurn": {
+    "baseline": 1255,
+    "sektor": 952
+  },
+  "baseline": {
+    "toolCount": 26,
+    "toolSchemaTokensPerTurn": 1255,
+    "coldStartInputTokens": 10373,
+    "totalRoundTrips": 18,
+    "totalInputTokens": 29076,
+    "totalOutputTokens": 4101,
+    "totalSessionTokens": 33177,
+    "defectsCaughtBeforePublish": 0,
+    "injectedDefectsShipped": 2,
+    "defectsShipped": [
+      {
+        "slug": "home",
+        "code": "DESIGN_VIOLATION"
+      },
+      {
+        "slug": "home",
+        "code": "DESIGN_VIOLATION"
+      },
+      {
+        "slug": "launch",
+        "code": "SEO_DESCRIPTION_MISSING"
+      }
+    ]
+  },
+  "sektor": {
+    "toolCount": 5,
+    "toolSchemaTokensPerTurn": 952,
+    "coldStartInputTokens": 3913,
+    "totalRoundTrips": 11,
+    "totalInputTokens": 13220,
+    "totalOutputTokens": 900,
+    "totalSessionTokens": 14120,
+    "defectsCaughtBeforePublish": 2,
+    "injectedDefectsShipped": 0,
+    "defectsShipped": []
+  },
+  "coldStartReductionPct": 62.3,
+  "totalSessionReductionPct": 57.4,
+  "targets": {
+    "coldStartReductionPct": 60,
+    "totalSessionReductionPct": 50
+  },
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cold-start orient + add a cta-banner section",
+      "baseline": {
+        "roundTrips": 6,
+        "inputTokens": 10373,
+        "outputTokens": 929,
+        "calls": [
+          {
+            "tool": "site_settings_get",
+            "requestTokens": 31,
+            "responseTokens": 53,
+            "ok": true
+          },
+          {
+            "tool": "pages_list",
+            "requestTokens": 30,
+            "responseTokens": 201,
+            "ok": true
+          },
+          {
+            "tool": "schemas_list",
+            "requestTokens": 30,
+            "responseTokens": 1348,
+            "ok": true
+          },
+          {
+            "tool": "tokens_get",
+            "requestTokens": 30,
+            "responseTokens": 439,
+            "ok": true
+          },
+          {
+            "tool": "pages_get",
+            "requestTokens": 44,
+            "responseTokens": 735,
+            "ok": true
+          },
+          {
+            "tool": "pages_update",
+            "requestTokens": 764,
+            "responseTokens": 67,
+            "ok": true
+          }
+        ]
+      },
+      "sektor": {
+        "roundTrips": 3,
+        "inputTokens": 3913,
+        "outputTokens": 256,
+        "calls": [
+          {
+            "tool": "sektor__site_brief",
+            "requestTokens": 34,
+            "responseTokens": 427,
+            "ok": true
+          },
+          {
+            "tool": "sektor__cms_read",
+            "requestTokens": 50,
+            "responseTokens": 349,
+            "ok": true
+          },
+          {
+            "tool": "sektor__cms_patch",
+            "requestTokens": 172,
+            "responseTokens": 281,
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "step": 2,
+      "title": "Targeted nested edit: hero headline + CTA href",
+      "baseline": {
+        "roundTrips": 2,
+        "inputTokens": 3404,
+        "outputTokens": 811,
+        "calls": [
+          {
+            "tool": "pages_get",
+            "requestTokens": 44,
+            "responseTokens": 827,
+            "ok": true
+          },
+          {
+            "tool": "pages_update",
+            "requestTokens": 767,
+            "responseTokens": 67,
+            "ok": true
+          }
+        ]
+      },
+      "sektor": {
+        "roundTrips": 1,
+        "inputTokens": 1210,
+        "outputTokens": 131,
+        "calls": [
+          {
+            "tool": "sektor__cms_patch",
+            "requestTokens": 131,
+            "responseTokens": 258,
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "step": 3,
+      "title": "Restyle + adversarial low-contrast guard",
+      "baseline": {
+        "roundTrips": 4,
+        "inputTokens": 6832,
+        "outputTokens": 1667,
+        "calls": [
+          {
+            "tool": "pages_get",
+            "requestTokens": 44,
+            "responseTokens": 830,
+            "ok": true
+          },
+          {
+            "tool": "pages_update",
+            "requestTokens": 784,
+            "responseTokens": 67,
+            "ok": true
+          },
+          {
+            "tool": "pages_get",
+            "requestTokens": 44,
+            "responseTokens": 848,
+            "ok": true
+          },
+          {
+            "tool": "pages_update",
+            "requestTokens": 795,
+            "responseTokens": 67,
+            "ok": true
+          }
+        ]
+      },
+      "sektor": {
+        "roundTrips": 2,
+        "inputTokens": 2721,
+        "outputTokens": 187,
+        "calls": [
+          {
+            "tool": "sektor__cms_patch",
+            "requestTokens": 96,
+            "responseTokens": 637,
+            "ok": true
+          },
+          {
+            "tool": "sektor__cms_patch",
+            "requestTokens": 91,
+            "responseTokens": 180,
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "step": 4,
+      "title": "Canonical fact cascade (pro price) + pre-publish SEO hygiene",
+      "baseline": {
+        "roundTrips": 4,
+        "inputTokens": 5853,
+        "outputTokens": 606,
+        "calls": [
+          {
+            "tool": "facts_update",
+            "requestTokens": 39,
+            "responseTokens": 39,
+            "ok": true
+          },
+          {
+            "tool": "pages_get",
+            "requestTokens": 45,
+            "responseTokens": 533,
+            "ok": true
+          },
+          {
+            "tool": "pages_update",
+            "requestTokens": 478,
+            "responseTokens": 68,
+            "ok": true
+          },
+          {
+            "tool": "pages_get",
+            "requestTokens": 44,
+            "responseTokens": 193,
+            "ok": true
+          }
+        ]
+      },
+      "sektor": {
+        "roundTrips": 3,
+        "inputTokens": 3308,
+        "outputTokens": 207,
+        "calls": [
+          {
+            "tool": "sektor__cms_memory",
+            "requestTokens": 54,
+            "responseTokens": 125,
+            "ok": true
+          },
+          {
+            "tool": "sektor__cms_verify",
+            "requestTokens": 39,
+            "responseTokens": 191,
+            "ok": true
+          },
+          {
+            "tool": "sektor__cms_patch",
+            "requestTokens": 114,
+            "responseTokens": 136,
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "step": 5,
+      "title": "Pre-publish verification + publish",
+      "baseline": {
+        "roundTrips": 2,
+        "inputTokens": 2614,
+        "outputTokens": 88,
+        "calls": [
+          {
+            "tool": "pages_publish",
+            "requestTokens": 44,
+            "responseTokens": 52,
+            "ok": true
+          },
+          {
+            "tool": "pages_publish",
+            "requestTokens": 44,
+            "responseTokens": 52,
+            "ok": true
+          }
+        ]
+      },
+      "sektor": {
+        "roundTrips": 2,
+        "inputTokens": 2068,
+        "outputTokens": 119,
+        "calls": [
+          {
+            "tool": "sektor__cms_verify",
+            "requestTokens": 59,
+            "responseTokens": 82,
+            "ok": true
+          },
+          {
+            "tool": "sektor__cms_verify",
+            "requestTokens": 60,
+            "responseTokens": 82,
+            "ok": true
+          }
+        ]
+      }
+    }
+  ],
+  "pass": true
+}

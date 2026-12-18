@@ -1,0 +1,40 @@
+---
+import type { Props as SectionProps } from "./schema";
+
+type Props = SectionProps;
+const { heading, intro, plans, note } = Astro.props;
+---
+
+<section class="bg-bg text-fg">
+	<div class="mx-auto max-w-6xl px-6 py-20 md:py-28">
+		<header class="mx-auto max-w-2xl text-center">
+			<h2 class="font-display text-4xl leading-tight tracking-tight text-balance">{heading}</h2>
+			{intro && <p class="mt-4 text-lg leading-relaxed text-muted">{intro}</p>}
+		</header>
+		<div class:list={["mx-auto mt-12 grid max-w-4xl gap-5", plans.length > 1 && "md:grid-cols-2", plans.length > 2 && "lg:max-w-6xl lg:grid-cols-3"]}>
+			{plans.map((plan) => (
+				<article class:list={["flex flex-col rounded-card p-8", plan.highlighted ? "bg-accent text-accent-fg" : "bg-surface"]}>
+					<h3 class="text-lg font-semibold">{plan.name}</h3>
+					<p class="mt-4 flex items-baseline gap-1">
+						<span class="font-display text-5xl tracking-tight">{plan.currency}{plan.price}</span>
+						<span class:list={["text-sm", plan.highlighted ? "text-accent-fg" : "text-muted"]}>/ {plan.period}</span>
+					</p>
+					<p class:list={["mt-3 leading-relaxed", plan.highlighted ? "text-accent-fg" : "text-muted"]}>{plan.description}</p>
+					<ul class="mt-6 grid gap-2 text-sm">
+						{plan.features.map((feature) => <li class="flex gap-2"><span aria-hidden="true">✓</span>{feature}</li>)}
+					</ul>
+					<a
+						href={plan.cta.href}
+						class:list={[
+							"mt-8 inline-flex min-h-11 items-center justify-center rounded-full px-6 font-semibold",
+							plan.highlighted ? "bg-bg text-fg" : "bg-accent text-accent-fg",
+						]}
+					>
+						{plan.cta.label}
+					</a>
+				</article>
+			))}
+		</div>
+		{note && <p class="mt-8 text-center text-sm text-muted">{note}</p>}
+	</div>
+</section>

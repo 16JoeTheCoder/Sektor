@@ -1,0 +1,30 @@
+---
+import type { Props as SectionProps } from "./schema";
+
+type Props = SectionProps;
+const { eyebrow, headline, subheadline, primaryCta, secondaryCta, image, align } = Astro.props;
+const centered = align === "center";
+---
+
+<section class:list={["bg-bg text-fg", centered && "text-center"]}>
+	<div class:list={["mx-auto grid max-w-6xl gap-12 px-6 py-24 md:py-32", image && !centered && "md:grid-cols-[1.2fr_1fr] md:items-center"]}>
+		<div class:list={[centered && "mx-auto max-w-3xl"]}>
+			{eyebrow && <p class="mb-5 text-sm font-semibold tracking-[0.18em] text-accent uppercase">{eyebrow}</p>}
+			<h1 class="font-display text-5xl leading-[1.04] tracking-tight text-balance md:text-[length:var(--token-text-3xl)]">{headline}</h1>
+			{subheadline && <p class:list={["mt-6 max-w-2xl text-lg leading-relaxed text-muted text-pretty", centered && "mx-auto"]}>{subheadline}</p>}
+			<div class:list={["mt-10 flex flex-wrap gap-3", centered && "justify-center"]}>
+				<a href={primaryCta.href} data-sektor-cta="primary" class="inline-flex min-h-11 items-center rounded-full bg-accent px-6 font-semibold text-accent-fg transition-transform hover:-translate-y-0.5">
+					{primaryCta.label}
+				</a>
+				{secondaryCta && (
+					<a href={secondaryCta.href} class="inline-flex min-h-11 items-center rounded-full border border-border px-6 font-semibold text-fg hover:border-fg">
+						{secondaryCta.label}
+					</a>
+				)}
+			</div>
+		</div>
+		{image && (
+			<img src={image.src} alt={image.alt} class="aspect-[4/3] w-full rounded-card border border-border object-cover" loading="eager" decoding="async" />
+		)}
+	</div>
+</section>

@@ -1,0 +1,66 @@
+---
+import { SEKTOR_BEACON_SOURCE } from "@sektor/plugin/edge";
+import { createPublicPageContext } from "emdash/page";
+import { EmDashBodyEnd, EmDashBodyStart, EmDashHead } from "emdash/ui";
+
+import "../styles/theme.css";
+
+interface Props {
+	title: string;
+	description?: string | null | undefined;
+	canonical?: string | null | undefined;
+	image?: string | null | undefined;
+	content?: { collection: string; id: string; slug?: string | null } | undefined;
+}
+
+const { title, description, canonical, image, content } = Astro.props;
+// Narrowed: EmDash only reads `url` + `currentLocale` (kept exactOptionalPropertyTypes-safe).
+const astroRef = { url: Astro.url, ...(Astro.currentLocale ? { currentLocale: Astro.currentLocale } : {}) };
+const pageCtx = createPublicPageContext({
+	Astro: astroRef,
+	kind: content ? "content" : "custom",
+	pageType: "website",
+	title,
+	pageTitle: title,
+	description: description ?? null,
+	canonical: canonical ?? null,
+	image: image ?? null,
+	...(content ? { content } : {}),
+	siteName: "Sektor",
+});
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>{title}</title>
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="alternate" type="text/markdown" href={Astro.url.pathname} title="Markdown (send Accept: text/markdown)" />
+		<link rel="help" href="/llms.txt" />
+		<EmDashHead page={pageCtx} />
+	</head>
+	<body class="min-h-dvh bg-bg text-fg">
+		<EmDashBodyStart page={pageCtx} />
+		<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:m-3 focus:rounded-full focus:bg-fg focus:px-4 focus:py-2 focus:text-bg">Skip to content</a>
+		<header class="border-b border-border">
+			<nav class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4" aria-label="Primary">
+				<a href="/" class="inline-flex min-h-11 items-center font-display text-xl tracking-tight">Sektor</a>
+				<div class="flex gap-2 text-sm font-medium">
+					<a href="/pricing" class="inline-flex min-h-11 min-w-11 items-center justify-center px-3 hover:text-accent">Pricing</a>
+					<a href="/llms.txt" class="inline-flex min-h-11 min-w-11 items-center justify-center px-3 hover:text-accent">llms.txt</a>
+				</div>
+			</nav>
+		</header>
+		<main id="main">
+			<slot />
+		</main>
+		<footer class="border-t border-border">
+			<p class="mx-auto max-w-6xl px-6 py-8 text-sm text-muted">Built with Sektor on EmDash · Cloudflare Workers Free</p>
+		</footer>
+		<EmDashBodyEnd page={pageCtx} />
+		<!-- Sektor Edge Sentinel + bandit beacon (<= 1 KB gz, no cookies read, sendBeacon on idle/hide). -->
+		<script is:inline set:html={SEKTOR_BEACON_SOURCE} />
+	</body>
+</html>

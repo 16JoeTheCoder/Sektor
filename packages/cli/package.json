@@ -1,0 +1,36 @@
+{
+  "name": "@sektor/cli",
+  "version": "0.2.0",
+  "description": "Sektor local authoring + offline brain toolchain: validate, brain sync, init-section, verify (Playwright visual oracle), doctor.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "sektor": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@sektor/core": "workspace:*",
+    "@sektor/plugin": "workspace:*",
+    "playwright-core": "1.66.0",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "vitest": "^4.1.12"
+  }
+}
