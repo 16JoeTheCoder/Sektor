@@ -7,7 +7,7 @@ import { ApiException } from "./http";
 import { buildSeed } from "./seed";
 import { syncManifest } from "./schemas";
 
-const SCHEMA_VERSION = "1";
+const SCHEMA_VERSION = "2";
 
 /** One statement per ';' once comment lines are removed. */
 const statements = ddl.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n").split(";").map((sql) => sql.trim()).filter(Boolean);
@@ -42,24 +42,24 @@ async function seed(env: Env): Promise<void> {
   const insert = (sql: string, source: unknown[]) => env.DB.prepare(`${sql} FROM json_each(?1) WHERE ${FRESH}`).bind(JSON.stringify(source));
   const at = now();
   await env.DB.batch([
-    insert(`INSERT INTO sektor_modules (slug, id, label, icon, grp, enabled, sort_order, built_in, updated_at)
+    insert(`INSERT OR IGNORE INTO sektor_modules (slug, id, label, icon, grp, enabled, sort_order, built_in, updated_at)
       SELECT value->>'slug', value->>'id', value->>'label', value->>'icon', value->>'group', 1, value->>'sort', 1, value->>'at'`, data.modules),
-    env.DB.prepare(`INSERT INTO sektor_schemas (id, manifest, hash, updated_at) SELECT 'site', ?1, ?2, ?3 WHERE ${FRESH}`).bind(JSON.stringify(manifest), bundleHash, at),
-    insert(`INSERT INTO sektor_pages (slug, title, status, rev, draft_sections, live_sections, seo, live_seo, live_title, launch_score, sort_order, updated_at)
+    env.DB.prepare(`INSERT OR IGNORE INTO sektor_schemas (id, manifest, hash, updated_at) SELECT 'site', ?1, ?2, ?3 WHERE ${FRESH}`).bind(JSON.stringify(manifest), bundleHash, at),
+    insert(`INSERT OR IGNORE INTO sektor_pages (slug, title, status, rev, draft_sections, live_sections, seo, live_seo, live_title, launch_score, sort_order, updated_at)
       SELECT value->>'slug', value->>'title', 'published', 1, value->>'sections', value->>'sections', value->>'seo', value->>'seo', value->>'title', value->>'score', value->>'sort', value->>'at'`, data.pages),
-    insert(`INSERT INTO sektor_page_revisions (slug, rev, title, kind, author, launch_score, sections, seo, created_at)
+    insert(`INSERT OR IGNORE INTO sektor_page_revisions (slug, rev, title, kind, author, launch_score, sections, seo, created_at)
       SELECT value->>'slug', 1, value->>'title', 'seed', 'Sektor', value->>'score', value->>'sections', value->>'seo', value->>'at'`, data.pages),
-    insert(`INSERT INTO sektor_blog_posts (slug, title, excerpt, body, cover, tags, author, seo, status, rev, seo_score, reading_minutes, published_at, updated_at)
+    insert(`INSERT OR IGNORE INTO sektor_blog_posts (slug, title, excerpt, body, cover, tags, author, seo, status, rev, seo_score, reading_minutes, published_at, updated_at)
       SELECT value->>'slug', value->>'title', value->>'excerpt', value->>'body', NULL, value->>'tags', value->>'author', value->>'seo', 'published', 1, value->>'score', value->>'minutes', value->>'at', value->>'at'`, data.posts),
-    insert(`INSERT INTO sektor_facts (key, label, type, value, updated_at)
+    insert(`INSERT OR IGNORE INTO sektor_facts (key, label, type, value, updated_at)
       SELECT value->>'key', value->>'label', value->>'type', value->>'value', value->>'at'`, data.facts),
-    insert("INSERT INTO sektor_facts_refs (fact_key, page_slug) SELECT value->>'key', value->>'slug'", data.refs),
-    env.DB.prepare(`INSERT INTO sektor_theme (id, tokens, rev, updated_at) SELECT 'site', ?1, 1, ?2 WHERE ${FRESH}`).bind(data.theme, at),
-    insert(`INSERT INTO sektor_snapshots (id, target, label, author, ops, reverse_ops, changes, rev_before, rev_after, score_before, score_after, tokens_saved, sample, created_at)
+    insert("INSERT OR IGNORE INTO sektor_facts_refs (fact_key, page_slug) SELECT value->>'key', value->>'slug'", data.refs),
+    env.DB.prepare(`INSERT OR IGNORE INTO sektor_theme (id, tokens, rev, updated_at) SELECT 'site', ?1, 1, ?2 WHERE ${FRESH}`).bind(data.theme, at),
+    insert(`INSERT OR IGNORE INTO sektor_snapshots (id, target, label, author, ops, reverse_ops, changes, rev_before, rev_after, score_before, score_after, tokens_saved, sample, created_at)
       SELECT value->>'id', value->>'target', value->>'label', value->>'author', value->>'ops', value->>'reverse', value->>'changes', value->>'rev', value->>'rev', value->>'score', value->>'score', value->>'tokens', 1, value->>'at'`, data.snapshots),
-    insert(`INSERT INTO sektor_telemetry_events (day, kind, key, count, samples, tokens, sample)
+    insert(`INSERT OR IGNORE INTO sektor_telemetry_events (day, kind, key, count, samples, tokens, sample)
       SELECT value->>'day', value->>'kind', value->>'key', value->>'count', value->>'samples', value->>'tokens', 1`, data.telemetry),
-    insert("INSERT INTO sektor_meta (key, value) SELECT value->>'key', value->>'value'",
+    insert("INSERT OR IGNORE INTO sektor_meta (key, value) SELECT value->>'key', value->>'value'",
       [...data.meta, { key: "bundle_hash", value: bundleHash }, { key: "schema_version", value: SCHEMA_VERSION }]),
   ]);
 }

@@ -1,0 +1,115 @@
+---
+import Icon from "../Icon.astro";
+import { resolveFactsText, rootAttrs, textHook, type SectionProps } from "../props";
+
+type Props = SectionProps;
+const { section, facts, index, edit } = Astro.props;
+const p = section.props;
+const f = textHook(edit);
+
+const eyebrow = resolveFactsText(p.eyebrow, facts);
+const title = resolveFactsText(p.title, facts);
+const intro = resolveFactsText(p.intro, facts);
+const demoHeadline = resolveFactsText(p.demoHeadline, facts) || "Built to merge into your existing site";
+const demoButtonLabel = resolveFactsText(p.demoButtonLabel, facts) || "Inspect sektor.schema.json";
+const demoBadge = resolveFactsText(p.demoBadge, facts) || "1:1 Schema Bound";
+const Title = index === 0 ? "h1" : "h2";
+
+const idHead = `${section.id}-demo-headline`;
+const idBadge = `${section.id}-demo-badge`;
+const idButton = `${section.id}-demo-button`;
+---
+<section {...rootAttrs(section, edit)} class="band schema-preview-section" data-sektor-schema-preview="">
+  <div class="wrap">
+    <header class="section-head section-head-center">
+      {eyebrow && <p class="section-eyebrow" {...f("/eyebrow")}>{eyebrow}</p>}
+      <Title class="title" {...f("/title")}>{title}</Title>
+      {intro && <p class="intro" {...f("/intro")}>{intro}</p>}
+    </header>
+
+    <div class="schema-duo">
+      <div class="schema-code-pane">
+        <div class="pane-topbar">
+          <span class="pane-label">
+            <Icon name="Code2" size={15} />{" "}
+            <span>sektor.schema.json · live bound props</span>
+          </span>
+          <span class="pane-chip">RFC 6902 · 1:1</span>
+        </div>
+        <pre class="schema-code" data-schema-json="" aria-label="Live sektor.schema.json preview"><code><span class="code-line code-comment">// Single source of truth for admin form, MCP, and Astro SSR</span><span class="code-line">{"{"}</span><span class="code-line">  <span class="tok-key">"type"</span>: <span class="tok-str">"schema-preview"</span>,</span><span class="code-line">  <span class="tok-key">"props"</span>: {"{"}</span><span class="code-line is-highlighted" data-json-line="headline">    <span class="tok-key">"demoHeadline"</span>: <span class="tok-val" data-json-val="headline">{JSON.stringify(demoHeadline)}</span>,</span><span class="code-line" data-json-line="badge">    <span class="tok-key">"demoBadge"</span>: <span class="tok-val" data-json-val="badge">{JSON.stringify(demoBadge)}</span>,</span><span class="code-line" data-json-line="button">    <span class="tok-key">"demoButtonLabel"</span>: <span class="tok-val" data-json-val="button">{JSON.stringify(demoButtonLabel)}</span></span><span class="code-line">  {"}"}</span><span class="code-line">{"}"}</span></code></pre>
+      </div>
+
+      <div class="schema-form-pane">
+        <div class="pane-topbar">
+          <span class="pane-label">Generated admin controls</span>
+          <button type="button" class="btn-inline-reset" data-schema-reset="">
+            <Icon name="RotateCcw" size={14} />{" "}
+            <span>Reset</span>
+          </button>
+        </div>
+
+        <div class="schema-controls">
+          <div class="schema-field">
+            <label for={idHead}>
+              <span>demoHeadline · text</span>
+              <span class="field-count" data-schema-count="">{demoHeadline.length}/80</span>
+            </label>
+            <input
+              id={idHead}
+              type="text"
+              maxlength="80"
+              value={demoHeadline}
+              data-schema-input="headline"
+              {...f("/demoHeadline")}
+            />
+          </div>
+
+          <div class="schema-row-2">
+            <div class="schema-field">
+              <label for={idBadge}><span>demoBadge · text</span></label>
+              <input
+                id={idBadge}
+                type="text"
+                maxlength="48"
+                value={demoBadge}
+                data-schema-input="badge"
+                {...f("/demoBadge")}
+              />
+            </div>
+
+            <div class="schema-field">
+              <label for={idButton}><span>demoButtonLabel · text</span></label>
+              <input
+                id={idButton}
+                type="text"
+                maxlength="40"
+                value={demoButtonLabel}
+                data-schema-input="button"
+                {...f("/demoButtonLabel")}
+              />
+            </div>
+          </div>
+
+          <div class="schema-toggle-row">
+            <button
+              type="button"
+              class="schema-toggle"
+              data-schema-toggle="badge"
+              aria-pressed="true"
+            >
+              <span class="toggle-track" aria-hidden="true"><i></i></span>{" "}
+              <span>Show badge in live card</span>
+            </button>
+          </div>
+
+          <div class="schema-live-card" aria-live="polite">
+            <p class="live-card-label">Live Astro output</p>
+            <span class="live-card-badge" data-schema-preview-badge="">{demoBadge}</span>
+            <p class="live-card-headline" data-schema-preview-headline="">{demoHeadline}</p>
+            <span class="live-card-btn" data-schema-preview-button="">{demoButtonLabel}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

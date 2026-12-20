@@ -1,19 +1,41 @@
 ---
+import { apcaContrast } from "@sektor/core";
 import Actions from "../Actions.astro";
-import { hex, rootAttrs, str, textHook, type SectionProps } from "../props";
+import { hex, resolveFactsText, rootAttrs, textHook, type SectionProps } from "../props";
+
 type Props = SectionProps;
-const { section, index, edit } = Astro.props;
+const { section, facts, index, edit } = Astro.props;
 const p = section.props;
 const f = textHook(edit);
+
+const headline = resolveFactsText(p.headline, facts);
+const body = resolveFactsText(p.body, facts);
+const bgHex = hex(p.background, "");
+const useCustomBg = bgHex !== "";
+const lightTextLc = useCustomBg ? Math.abs(apcaContrast("#F4F8FF", bgHex)) : 0;
+const darkTextLc = useCustomBg ? Math.abs(apcaContrast("#070C17", bgHex)) : 0;
+const preferDarkText = useCustomBg && darkTextLc > lightTextLc;
+
+const panelStyle = useCustomBg
+  ? `--cta-bg:${bgHex};--cta-fg:${preferDarkText ? "#070C17" : "#F4F8FF"};--cta-muted:${preferDarkText ? "#273549" : "#C8D6EC"};--cta-border:${preferDarkText ? "rgba(7,12,23,0.22)" : "rgba(244,248,255,0.24)"}`
+  : undefined;
+
 const Title = index === 0 ? "h1" : "h2";
 ---
 <section {...rootAttrs(section, edit)} class="band cta">
   <div class="wrap">
-    <div class="cta-panel" style={`background-color:${hex(p.background, "var(--surface)")}`}>
-      <Title class="title cta-title" {...f("/headline")}>{str(p.headline)}</Title>
+    <div class:list={["cta-panel", { "cta-panel-custom": useCustomBg }]} style={panelStyle}>
+      <Title class="title cta-title" {...f("/headline")}>{headline}</Title>
       <div class="cta-side">
-        {str(p.body) && <p {...f("/body")}>{str(p.body)}</p>}
-        <Actions primary={p.primaryCta} secondary={p.secondaryCta} primaryPath="/primaryCta" secondaryPath="/secondaryCta" edit={edit} />
+        {body && <p {...f("/body")}>{body}</p>}
+        <Actions
+          primary={p.primaryCta}
+          secondary={p.secondaryCta}
+          primaryPath="/primaryCta"
+          secondaryPath="/secondaryCta"
+          facts={facts}
+          edit={edit}
+        />
       </div>
     </div>
   </div>

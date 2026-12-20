@@ -4,17 +4,37 @@ import { safeUrl } from "./markdown";
 /** Section props are stored as unknown JSON. These readers give every component a safe, typed view. */
 export type Json = Record<string, unknown>;
 
+const FACT_TOKEN = /\{\{\s*facts\.([a-zA-Z][a-zA-Z0-9_]{0,63})\s*\}\}/g;
+
 export const isRecord = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 export const str = (value: unknown): string => (typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : "");
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 export const records = (value: unknown): Json[] => list(value).map((item) => (isRecord(item) ? item : {}));
 export const hex = (value: unknown, fallback: string): string => (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback);
 
+/** Safely resolves any remaining `{{facts.*}}` tokens against `facts` so raw template syntax never leaks. */
+export function resolveFactsText(value: unknown, facts: Record<string, FactValue>): string {
+  const raw = str(value);
+  if (!raw || !raw.includes("{{")) return raw;
+  return raw.replace(FACT_TOKEN, (_, key: string) => {
+    const resolved = facts[key];
+    return resolved === undefined || resolved === null ? "" : String(resolved);
+  });
+}
+
+/** Resolves a brand logo fact (`logo_media_id`) into a safe image URL, or "" when unset. */
+export function resolveLogoUrl(raw: unknown): string {
+  const value = str(raw).trim();
+  if (!value) return "";
+  if (value.startsWith("/") || /^https?:\/\//i.test(value)) return safeUrl(value);
+  return `/media/${encodeURIComponent(value)}`;
+}
+
 export interface LinkValue { label: string; href: string }
-export function link(value: unknown): LinkValue | null {
+export function link(value: unknown, facts?: Record<string, FactValue>): LinkValue | null {
   if (!isRecord(value)) return null;
-  const label = str(value.label).trim();
-  const href = safeUrl(value.href);
+  const label = (facts ? resolveFactsText(value.label, facts) : str(value.label)).trim();
+  const href = safeUrl(facts ? resolveFactsText(value.href, facts) : value.href);
   return label && href ? { label, href } : null;
 }
 

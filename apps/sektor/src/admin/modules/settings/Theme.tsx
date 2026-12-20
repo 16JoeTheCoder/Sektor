@@ -32,7 +32,7 @@ function nudge(tokens: ThemeTokens, key: (typeof FG)[number]): string {
 
 function Verdict({ check }: { check: ContrastCheck }) {
   const Icon = check.pass ? Check : TriangleAlert;
-  return <div className="flex items-center justify-between gap-2 px-3 py-1.5 whitespace-nowrap"><span className="num text-xs font-semibold">Lc {Math.abs(Math.round(check.lc))}</span><span className={cx("flex items-center gap-1 text-2xs", check.pass ? "text-[#5ee0b0]" : "text-[#fbc565]")}><Icon size={12} aria-hidden />{check.pass ? "Pass" : "Fail"}, needs {check.required}</span></div>;
+  return <div className="flex items-center justify-between gap-2 px-3 py-1.5 whitespace-nowrap"><span className="num text-xs font-semibold">Lc {Math.abs(Math.round(check.lc))}</span><span className={cx("flex items-center gap-1 text-2xs", check.pass ? "text-ok" : "text-warn")}><Icon size={12} aria-hidden />{check.pass ? "Pass" : "Fail"}, needs {check.required}</span></div>;
 }
 
 function Matrix({ tokens, checks }: { tokens: ThemeTokens; checks: ContrastCheck[] }) {
@@ -127,8 +127,8 @@ export default function Theme() {
         </div>
       </Panel>
       <div className="grid min-w-0 content-start gap-4">
-        <div className={cx("top-16 z-10 flex flex-wrap items-center gap-3 rounded-xl sm:sticky border px-4 py-3", failing.length ? "border-warn/50 bg-[#1d1a1c]" : "border-line bg-card")}>
-          <p className="min-w-0 flex-1 basis-52 text-[0.8125rem]">{failing.length ? <><span className="font-semibold text-[#fbc565]">Can't save yet.</span> {failing.map((check) => check.label).join(", ")} {failing.length === 1 ? "is" : "are"} too faint.</> : <span className="flex items-center gap-2"><Badge tone="ok" icon={Check}>All pairs pass</Badge>{dirty ? "Ready to save" : ""}</span>}</p>
+        <div className={cx("top-16 z-10 flex flex-wrap items-center gap-3 rounded-xl sm:sticky border px-4 py-3", failing.length ? "border-warn/50" : "border-line bg-card")} style={failing.length ? { background: "var(--adm-warning-soft)" } : undefined}>
+          <p className="min-w-0 flex-1 basis-52 text-[0.8125rem]">{failing.length ? <><span className="font-semibold text-warn">Can't save yet.</span> {failing.map((check) => check.label).join(", ")} {failing.length === 1 ? "is" : "are"} too faint.</> : <span className="flex items-center gap-2"><Badge tone="ok" icon={Check}>All pairs pass</Badge>{dirty ? "Ready to save" : ""}</span>}</p>
           <div className="flex flex-wrap gap-2">{failing.length > 0 && <Button icon={Wand2} disabled={!editable} onClick={fix}>Fix contrast</Button>}{dirty && <Button variant="ghost" onClick={() => setTokens(theme.data?.tokens ?? DEFAULT_THEME)}>Discard</Button>}<Button variant="ghost" icon={RotateCcw} disabled={!editable} onClick={() => setTokens(DEFAULT_THEME)}>Defaults</Button>
             <Button testId="theme-save" variant="primary" busy={busy} disabled={!editable || !dirty || failing.length > 0} onClick={() => void save()}>Save theme</Button></div>
         </div>

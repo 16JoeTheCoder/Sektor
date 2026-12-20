@@ -1,6 +1,7 @@
 import { PREVIEW_PARAM, resolveSections, type FactValue, type PreviewReadyMessage, type PreviewUpdateMessage, type SectionInstance, type SectionSelectMessage } from "@sektor/core";
 import { renderMarkdown } from "./markdown";
 import { isRecord } from "./props";
+import { initSiteInteractions } from "./site-interactions";
 import { themeVars } from "./theme-vars";
 
 /** Changed leaves between two resolved values, or null when the shape itself changed. */
@@ -80,7 +81,16 @@ export function startPreview(): void {
         }
         const targets = root.querySelectorAll<HTMLElement>(`[data-f="${pointer}"]`);
         if (targets.length === 0) return false;
-        edits.push(() => { for (const target of targets) target.textContent = to; });
+        edits.push(() => {
+          for (const target of targets) {
+            if (target instanceof HTMLInputElement) {
+              target.value = to;
+              target.dispatchEvent(new Event("input", { bubbles: true }));
+            } else {
+              target.textContent = to;
+            }
+          }
+        });
       }
     }
     for (const edit of edits) edit();
@@ -109,6 +119,7 @@ export function startPreview(): void {
       else main!.insertBefore(node, at ?? null);
     }
     while (main!.children.length > next.length) main!.lastElementChild?.remove();
+    initSiteInteractions(main!);
     select(selected, false);
   }
 
@@ -128,7 +139,6 @@ export function startPreview(): void {
       if (controller.signal.aborted) return;
       applyMarkup(html);
       shown = resolveSections(message.sections, message.facts);
-      // Text typed while the request was in flight is applied on top.
       if (latest && latest !== message) update(latest, false);
     } catch {
       // Aborted or offline. The next update retries.
@@ -149,7 +159,6 @@ export function startPreview(): void {
 
   window.addEventListener("message", (event: MessageEvent<unknown>) => {
     if (event.origin !== location.origin || event.source !== window.parent) return;
-    // The first message only syncs state, so the page opens at its top.
     if (isUpdate(event.data) && event.data.slug === slug) update(event.data, latest !== null);
   });
 

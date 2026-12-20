@@ -1,58 +1,15 @@
 ---
 import type { PublicSite, Seo } from "@sektor/core";
-import Beacon from "../components/Beacon.astro";
-import PreviewBridge from "../components/PreviewBridge.astro";
-import SiteFooter from "../components/SiteFooter.astro";
-import SiteHeader from "../components/SiteHeader.astro";
-import { safeUrl } from "../components/markdown";
-import { themeAssets } from "../components/theme";
-import "../styles/public.css";
+import SiteLayout from "./SiteLayout.astro";
 
 interface Props {
   site: PublicSite;
   seo: Seo;
   type?: "website" | "article";
   publishedAt?: string | null;
-  /** Page slug when the admin preview is driving this page. */
   previewSlug?: string | null;
   draft?: boolean;
 }
-const { site, seo, type = "website", publishedAt = null, previewSlug = null, draft = false } = Astro.props;
-const { css, preload } = themeAssets(site.theme);
-const canonical = new URL(Astro.url.pathname.replace(/\/+$/, "") || "/", Astro.url.origin).href;
-const og = safeUrl(seo.ogImage);
-const ogImage = og ? new URL(og, Astro.url.origin).href : "";
-const title = seo.title || site.manifest.site.name;
-if (draft) Astro.response.headers.set("Cache-Control", "private, no-store");
+const props = Astro.props;
 ---
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    {seo.description && <meta name="description" content={seo.description} />}
-    {(seo.noindex || draft) && <meta name="robots" content="noindex" />}
-    <link rel="canonical" href={canonical} />
-    <meta property="og:site_name" content={site.manifest.site.name} />
-    <meta property="og:type" content={type} />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={seo.description} />
-    <meta property="og:url" content={canonical} />
-    {ogImage && <meta property="og:image" content={ogImage} />}
-    <meta name="twitter:card" content={ogImage ? "summary_large_image" : "summary"} />
-    {publishedAt && <meta property="article:published_time" content={publishedAt} />}
-    <meta name="theme-color" content={site.theme.canvas} />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    {preload.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin="anonymous" />)}
-    <style is:inline set:html={css}></style>
-    {!previewSlug && !draft && <Beacon />}
-  </head>
-  <body>
-    <a class="skip" href="#main">Skip to content</a>
-    <SiteHeader site={site.manifest.site} path={Astro.url.pathname} />
-    <main id="main" data-sections={previewSlug ? "" : undefined}><slot /></main>
-    <SiteFooter site={site.manifest.site} />
-    {previewSlug && <PreviewBridge slug={previewSlug} />}
-  </body>
-</html>
+<SiteLayout {...props}><slot /></SiteLayout>

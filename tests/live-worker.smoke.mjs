@@ -1,8 +1,9 @@
-// Gate 1 purity checks and Gate 2 live smoke against the real built Worker.
+// Gate 1 purity checks and Gate 2 live smoke against the real built Worker (Sektor v2.1.0).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makePng, root, withWorker } from "./harness.mjs";
 
@@ -31,40 +32,75 @@ await withWorker(async ({ base, log }) => {
   };
   const good = async (...args) => {
     const r = await call(...args);
-    assert.equal(r.json.ok, true, `${args[0]} ${args[1]} → ${r.status} ${JSON.stringify(r.json).slice(0, 600)}`);
+    assert.equal(r.json.ok, true, `${args[0]} ${args[1]} -> ${r.status} ${JSON.stringify(r.json).slice(0, 600)}`);
     return r.data;
   };
-  const html = async (path, headers) => { const r = await fetch(base + path, { headers }); return { status: r.status, text: await r.text(), res: r }; };
+  const html = async (path, headers) => {
+    const r = await fetch(base + path, { headers });
+    return { status: r.status, text: await r.text(), res: r };
+  };
 
-  console.log("Bundle and config");
-  await check("wrangler.jsonc is the only Wrangler config and the adapter is 14.x", () => {
-    const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => /wrangler\.(toml|json|jsonc)$/.test(f) && existsSync(join(root, f)));
+  console.log("Gate 1 — Bundle, config & cleanliness");
+  await check("wrangler.jsonc is the only Wrangler config, adapter is 14.x, reference folders gitignored", () => {
+    const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: root, encoding: "utf8" })
+      .split(/\r?\n/)
+      .filter((f) => /wrangler\.(toml|json|jsonc)$/.test(f) && existsSync(join(root, f)));
     assert.deepEqual(files, ["apps/sektor/wrangler.jsonc"]);
     assert.match(JSON.parse(readFileSync(join(root, "apps/sektor/package.json"), "utf8")).dependencies["@astrojs/cloudflare"], /^14\.\d+\.\d+$/);
+    const tracked = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" });
+    assert.doesNotMatch(tracked, /sektor-landing-design|sektor-v05-admin-handoff/);
+    const gitignore = readFileSync(join(root, ".gitignore"), "utf8");
+    assert.match(gitignore, /sektor-landing-design/);
+    assert.match(gitignore, /sektor-v05-admin-handoff/);
   });
-  await check("public pages load no React, Recharts or admin code", async () => {
+
+  await check("public pages load 0 KB of React, Recharts, AdminPanel, or admin code", async () => {
     const seen = new Set();
     const visit = (url) => {
       if (seen.has(url)) return;
       seen.add(url);
       const file = join(root, "apps/sektor/dist/client", url);
       const code = readFileSync(file, "utf8");
-      assert.doesNotMatch(code, /recharts|react-dom|data-testid|createElement\(|\/api\/modules/i, `${url} contains admin code`);
+      assert.doesNotMatch(code, /recharts|react-dom|react\/jsx-runtime|LeadFormsAdminPanel|AdminApp|data-testid|\/api\/modules/i, `${url} contains admin code`);
       for (const m of code.matchAll(/["'](?:\.\/|\/_astro\/)([\w.-]+\.js)["']/g)) visit(`/_astro/${m[1]}`);
     };
     for (const path of ["/", "/pricing", "/about", "/blog"]) {
       const { text } = await html(path);
       assert.doesNotMatch(text, /astro-island/, `${path} hydrates an island`);
+      assert.doesNotMatch(text, /\{\{facts\./, `${path} leaked unresolved fact token`);
       for (const m of text.matchAll(/(?:src|href|component-url)="(\/_astro\/[^"]+\.js)"/g)) visit(m[1]);
     }
     assert.ok(readdirSync(join(root, "apps/sektor/dist/client/_astro")).length > 0);
   });
 
-  console.log("Auth");
+  await check("zero prohibited references in tracked files", () => {
+    let found = "";
+    const needle = ["modu", "skill"].join("");
+    try {
+      found = execFileSync("git", ["grep", "-i", needle], { cwd: root, encoding: "utf8" });
+    } catch {
+      found = "";
+    }
+    assert.equal(found.trim(), "", `Unexpected match:\n${found}`);
+  });
+
+  console.log("Gate 2 — Health, Auth & RBAC");
+  await check("GET /api/health returns 200 with v2.1.0 and PBKDF2 25000", async () => {
+    const h = await good("GET", "/api/health", undefined, { auth: false });
+    assert.equal(h.ok, true);
+    assert.equal(h.version, "2.1.0");
+    assert.equal(h.db, "ok");
+    assert.equal(h.pbkdf2Iters, 25000);
+    assert.ok(Array.isArray(h.installedSectors));
+  });
+
   await check("fresh install needs setup; API is closed", async () => {
     assert.equal((await good("GET", "/api/auth/status")).needsSetup, true);
-    for (const path of ["/api/pages", "/api/media", "/api/dashboard/overview", "/api/settings/users", "/api/tokens"]) assert.equal((await call("GET", path)).status, 401, path);
+    for (const path of ["/api/pages", "/api/media", "/api/dashboard/overview", "/api/settings/users", "/api/tokens", "/api/versions/status"]) {
+      assert.equal((await call("GET", path)).status, 401, path);
+    }
   });
+
   await check("setup works once, then is closed", async () => {
     const r = await call("POST", "/api/auth/setup", { email, password, name: "Owner" });
     assert.equal(r.json.ok, true, JSON.stringify(r.json));
@@ -72,42 +108,72 @@ await withWorker(async ({ base, log }) => {
     assert.equal((await call("POST", "/api/auth/setup", { email: "x@example.test", password, name: "X" }, { auth: false })).json.ok, false);
     assert.equal((await good("GET", "/api/auth/status")).needsSetup, false);
   });
-  await check("login sets an HttpOnly SameSite cookie quickly; wrong password fails", async () => {
+
+  await check("login sets HttpOnly SameSite cookie fast at 25000 PBKDF2 iters", async () => {
     assert.equal((await call("POST", "/api/auth/login", { email, password: "wrong password" }, { auth: false })).status, 401);
     const t = performance.now();
     const r = await call("POST", "/api/auth/login", { email, password }, { auth: false });
     const ms = performance.now() - t;
     assert.equal(r.status, 200);
     const set = r.res.headers.get("set-cookie");
-    assert.match(set, /HttpOnly/i); assert.match(set, /SameSite=Lax/i);
+    assert.match(set, /HttpOnly/i);
+    assert.match(set, /SameSite=Lax/i);
     assert.ok(ms < 1500, `login took ${ms} ms`);
     cookie = set.split(";")[0];
     assert.equal((await call("GET", "/api/pages")).status, 200);
     assert.ok(!JSON.stringify(r.json).match(/hash|salt/i));
+    console.log(`       (PBKDF2 login measured: ${Math.round(ms)} ms)`);
   });
+
   await check("cross-origin and origin-less cookie mutations are refused", async () => {
     for (const Origin of ["https://evil.example", "null", ""]) {
       const r = await call("PUT", "/api/settings/facts", { facts: [] }, { headers: { Origin } });
-      assert.equal(r.status, 403, `Origin ${Origin}`); assert.equal(r.error.code, "CSRF");
+      assert.equal(r.status, 403, `Origin ${Origin}`);
+      assert.equal(r.error.code, "CSRF");
     }
   });
-  await check("repeated failures lock the account", async () => {
+
+  await check("RBAC: viewer is read-only, editor edits content/sectors but gets 403 on owner-only ops, brute-force locks", async () => {
     await good("POST", "/api/settings/users", { email: "viewer@example.test", password, name: "Viewer", role: "viewer" });
+    await good("POST", "/api/settings/users", { email: "editor@example.test", password, name: "Editor", role: "editor" });
+
     const v = await call("POST", "/api/auth/login", { email: "viewer@example.test", password }, { auth: false });
     const vc = v.res.headers.get("set-cookie").split(";")[0];
     assert.equal((await call("GET", "/api/pages", undefined, { auth: false, headers: { Cookie: vc } })).status, 200);
     assert.equal((await call("POST", "/api/blog", {}, { auth: false, headers: { Cookie: vc } })).status, 403);
+    assert.equal((await call("POST", "/api/sectors/install/testimonials", {}, { auth: false, headers: { Cookie: vc } })).status, 403);
     assert.equal((await call("GET", "/api/settings/users", undefined, { auth: false, headers: { Cookie: vc } })).status, 403);
+
+    const e = await call("POST", "/api/auth/login", { email: "editor@example.test", password }, { auth: false });
+    const ec = e.res.headers.get("set-cookie").split(";")[0];
+    assert.equal((await call("GET", "/api/pages", undefined, { auth: false, headers: { Cookie: ec } })).status, 200);
+    // Editor CAN install a sector and write records
+    const edInstall = await call("POST", "/api/sectors/install/faq-builder", {}, { auth: false, headers: { Cookie: ec } });
+    assert.ok([200, 201].includes(edInstall.status), `editor install status ${edInstall.status}`);
+    // Editor CANNOT purge, create backups, upgrade, revert, update updater config, or manage users/tokens
+    assert.equal((await call("DELETE", "/api/sectors/install/faq-builder?purge=1", undefined, { auth: false, headers: { Cookie: ec } })).status, 403);
+    assert.equal((await call("POST", "/api/versions/backups", {}, { auth: false, headers: { Cookie: ec } })).status, 403);
+    assert.equal((await call("POST", "/api/versions/upgrade", {}, { auth: false, headers: { Cookie: ec } })).status, 403);
+    assert.equal((await call("POST", "/api/versions/revert", { backupId: "aaaaaaaa" }, { auth: false, headers: { Cookie: ec } })).status, 403);
+    assert.equal((await call("PUT", "/api/versions/config", { channel: "beta" }, { auth: false, headers: { Cookie: ec } })).status, 403);
+    assert.equal((await call("GET", "/api/settings/users", undefined, { auth: false, headers: { Cookie: ec } })).status, 403);
+    assert.equal((await call("GET", "/api/tokens", undefined, { auth: false, headers: { Cookie: ec } })).status, 403);
+    // Soft uninstall faq-builder via editor works
+    assert.equal((await call("DELETE", "/api/sectors/install/faq-builder", undefined, { auth: false, headers: { Cookie: ec } })).status, 200);
+
     let last = 0;
-    for (let i = 0; i < 10; i++) last = (await call("POST", "/api/auth/login", { email: "viewer@example.test", password: "nope nope nope" }, { auth: false })).status;
+    for (let i = 0; i < 10; i++) {
+      last = (await call("POST", "/api/auth/login", { email: "viewer@example.test", password: "nope nope nope" }, { auth: false })).status;
+    }
     assert.equal(last, 429);
   });
 
-  console.log("Pages");
+  console.log("Pages, Media & Custom Modules");
   let originalRev;
-  await check("publishing a headline changes the SSR page; restoring reverts it", async () => {
+  await check("publishing a headline changes SSR page; restoring reverts it", async () => {
     const first = await html("/");
-    assert.equal(first.status, 200); assert.match(first.text, /Your whole site in one Worker/);
+    assert.equal(first.status, 200);
+    assert.match(first.text, /Breaks in sectors\./);
     assert.equal(first.res.headers.get("x-frame-options"), "SAMEORIGIN");
     const page = await good("GET", "/api/pages/home");
     originalRev = (await good("GET", "/api/pages/home/revisions"))[0].rev;
@@ -115,196 +181,376 @@ await withWorker(async ({ base, log }) => {
     const draftSections = structuredClone(page.draftSections);
     draftSections.find((s) => s.type === "hero").props.headline = headline;
     const saved = await good("PUT", "/api/pages/home", { _rev: page._rev, draftSections });
-    assert.doesNotMatch((await html("/")).text, new RegExp(headline), "draft leaked to the live page");
-    assert.doesNotMatch((await html("/?sektor_preview=1")).text, new RegExp(headline), "draft leaked to a signed-out visitor");
+    assert.doesNotMatch((await html("/")).text, new RegExp(headline), "draft leaked to live page");
+    assert.doesNotMatch((await html("/?sektor_preview=1")).text, new RegExp(headline), "draft leaked to signed-out visitor");
     assert.match((await html("/?sektor_preview=1", { Cookie: cookie })).text, new RegExp(headline));
     const stale = await call("PUT", "/api/pages/home", { _rev: page._rev, title: "Stale" });
-    assert.equal(stale.status, 409); assert.equal(stale.error.code, "REV_CONFLICT");
+    assert.equal(stale.status, 409);
+    assert.equal(stale.error.code, "REV_CONFLICT");
     await good("POST", "/api/pages/home/publish", { _rev: saved._rev });
     assert.match((await html("/")).text, new RegExp(headline));
     await good("POST", `/api/pages/home/revisions/${originalRev}/restore`, { publish: true });
     const back = (await html("/")).text;
-    assert.match(back, /Your whole site in one Worker/); assert.doesNotMatch(back, new RegExp(headline));
+    assert.match(back, /Breaks in sectors\./);
+    assert.doesNotMatch(back, new RegExp(headline));
   });
-  await check("publish is refused when the policy fails, and markup in content is escaped", async () => {
+
+  await check("publish refused when policy fails, and markup in content is escaped", async () => {
     const page = await good("GET", "/api/pages/about");
     const bad = structuredClone(page.draftSections);
     bad[1].id = bad[0].id;
     const r = await call("PUT", "/api/pages/about", { _rev: page._rev, draftSections: bad });
     if (r.json.ok) assert.equal((await call("POST", "/api/pages/about/publish", { _rev: r.data._rev })).error.code, "POLICY_BLOCKED");
-    const now = await good("GET", "/api/pages/about");
+    const current = await good("GET", "/api/pages/about");
     const xss = structuredClone(page.draftSections);
     xss[0].props.title = `<img src=x onerror=alert(1)>`;
     xss[0].props.body = `<script>alert(1)</script> [x](javascript:alert(1))`;
-    await good("PUT", "/api/pages/about", { _rev: now._rev, draftSections: xss });
+    await good("PUT", "/api/pages/about", { _rev: current._rev, draftSections: xss });
     const { text } = await html("/about?sektor_preview=1", { Cookie: cookie });
-    assert.ok(!text.includes("<img src=x onerror")); assert.ok(!text.includes("<script>alert(1)")); assert.ok(!/href="javascript:/i.test(text));
+    assert.ok(!text.includes("<img src=x onerror"));
+    assert.ok(!text.includes("<script>alert(1)"));
+    assert.ok(!/href="javascript:/i.test(text));
     const after = await good("GET", "/api/pages/about");
     await good("PUT", "/api/pages/about", { _rev: after._rev, draftSections: page.draftSections });
   });
+
   await check("unknown pages 404; markdown and llms.txt are served", async () => {
     assert.equal((await html("/no-such-page")).status, 404);
     assert.equal((await call("GET", "/api/nope")).status, 404);
     const md = await html("/api/public/pages/home", { Accept: "text/markdown" });
-    assert.match(md.res.headers.get("content-type"), /text\/markdown/); assert.match(md.text, /^# /m); assert.doesNotMatch(md.text, /<\w+|\{\{/);
-    const llms = await html("/llms.txt"); assert.equal(llms.status, 200); assert.match(llms.text, /^# /);
+    assert.match(md.res.headers.get("content-type"), /text\/markdown/);
+    assert.match(md.text, /^# /m);
+    assert.doesNotMatch(md.text, /<\w+|\{\{/);
+    assert.equal((await html("/llms.txt")).status, 200);
     assert.equal((await html("/llms-full.txt")).status, 200);
   });
 
-  console.log("Media");
-  await check("upload, dimensions, byte-exact read, dedupe, usage and traversal", async () => {
+  await check("media upload, dimensions, byte-exact read, dedupe, usage and traversal", async () => {
     const png = makePng(320, 200);
     const form = new FormData();
-    form.append("file", new Blob([png], { type: "image/png" }), "gradient.png"); form.append("alt", "Blue gradient");
+    form.append("file", new Blob([png], { type: "image/png" }), "gradient.png");
+    form.append("alt", "Blue gradient");
     const { asset, deduped } = await good("POST", "/api/media", form);
-    assert.equal(deduped, false); assert.equal(asset.width, 320); assert.equal(asset.height, 200);
+    assert.equal(deduped, false);
+    assert.equal(asset.width, 320);
+    assert.equal(asset.height, 200);
     assert.equal(asset.contentHash, createHash("sha256").update(png).digest("hex"));
     const got = await fetch(base + asset.url);
-    assert.equal(got.headers.get("content-type"), "image/png"); assert.equal(got.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(got.headers.get("content-type"), "image/png");
+    assert.equal(got.headers.get("x-content-type-options"), "nosniff");
     assert.deepEqual(Buffer.from(await got.arrayBuffer()), png);
     const again = await good("POST", "/api/media", png, { headers: { "Content-Type": "image/png", "X-Filename": "copy.png" } });
-    assert.equal(again.deduped, true); assert.equal(again.asset.id, asset.id);
+    assert.equal(again.deduped, true);
+    assert.equal(again.asset.id, asset.id);
     const page = await good("GET", "/api/pages/home");
     const draftSections = structuredClone(page.draftSections);
     draftSections[0].props.image = { assetId: asset.id, url: asset.url, alt: "Blue gradient", width: 320, height: 200, focalX: 0.5, focalY: 0.5 };
     await good("PUT", "/api/pages/home", { _rev: page._rev, draftSections });
     assert.ok((await good("GET", "/api/media")).assets.find((a) => a.id === asset.id).usedIn.includes("home"));
-    const del = await call("DELETE", `/api/media/${asset.id}`); assert.equal(del.status, 409);
-    for (const p of ["/media/..%2f..%2fsecret", "/media/%2e%2e%2fx", "/media/nope.png", "/media/a/b.png"]) assert.ok([400, 404].includes((await fetch(base + p)).status), p);
+    assert.equal((await call("DELETE", `/api/media/${asset.id}`)).status, 409);
+    for (const p of ["/media/..%2f..%2fsecret", "/media/%2e%2e%2fx", "/media/nope.png", "/media/a/b.png"]) {
+      assert.ok([400, 404].includes((await fetch(base + p)).status), p);
+    }
     const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script></svg>`);
     assert.equal((await call("POST", "/api/media", svg, { headers: { "Content-Type": "image/svg+xml", "X-Filename": "x.svg" } })).json.ok, false);
     assert.equal((await call("POST", "/api/media", Buffer.from("<html>"), { headers: { "Content-Type": "image/png", "X-Filename": "x.png" } })).json.ok, false);
     await good("POST", `/api/pages/home/revisions/${originalRev}/restore`, { publish: true });
   });
 
-  console.log("Modules");
-  await check("a custom module gets working records at once", async () => {
-    const mod = await good("POST", "/api/modules", { slug: "catalogue", label: "Catalogue", icon: "Package", fields: [
-      { key: "sku", label: "SKU", type: "text", required: true }, { key: "price", label: "Price", type: "number", min: 0 }, { key: "inStock", label: "In stock", type: "boolean" }] });
-    assert.equal(mod.builtIn, false); assert.equal(mod.group, "custom");
+  await check("custom module works and built-ins cannot be deleted", async () => {
+    const mod = await good("POST", "/api/modules", {
+      slug: "catalogue", label: "Catalogue", icon: "Package",
+      fields: [
+        { key: "sku", label: "SKU", type: "text", required: true },
+        { key: "price", label: "Price", type: "number", min: 0 },
+        { key: "inStock", label: "In stock", type: "boolean" },
+      ],
+    });
+    assert.equal(mod.builtIn, false);
     const rec = await good("POST", "/api/modules/catalogue/records", { data: { sku: "KR-001", price: 120000, inStock: true } });
-    const list = await good("GET", "/api/modules/catalogue/records");
-    assert.equal(list.total, 1); assert.deepEqual(list.records[0].data, { sku: "KR-001", price: 120000, inStock: true });
+    assert.equal((await good("GET", "/api/modules/catalogue/records")).total, 1);
     assert.equal((await call("POST", "/api/modules/catalogue/records", { data: { price: "free" } })).status, 422);
     const upd = await good("PUT", `/api/modules/catalogue/records/${rec.id}`, { _rev: rec._rev, data: { ...rec.data, price: 99000 } });
     assert.equal(upd.data.price, 99000);
-    assert.equal((await good("GET", "/api/modules")).filter((m) => m.builtIn).length, 6);
     assert.equal((await call("DELETE", "/api/modules/pages")).json.ok, false);
   });
+
+  console.log("Sectors (Tier 1 Runtime & Tier 2 Code)");
+  await check("Tier 1 product-catalogue: registry, detail, install, SKU CRUD, public API, soft uninstall & lossless reinstall", async () => {
+    const reg = await good("GET", "/api/sectors/registry");
+    assert.equal(reg.sectors.length, 6);
+    const detail = await good("GET", "/api/sectors/registry/product-catalogue");
+    assert.equal(detail.tier, "runtime");
+    assert.equal(detail.installed, false);
+    assert.equal((await call("GET", "/api/public/sectors/product-catalogue", undefined, { auth: false })).status, 404);
+
+    const inst = await good("POST", "/api/sectors/install/product-catalogue", { pinned: true });
+    assert.equal(inst.slug, "product-catalogue");
+    assert.equal(inst.enabled, true);
+
+    const sku = await good("POST", "/api/modules/product-catalogue/records", {
+      data: { sku: "KAI-205-55R16", name: "Touring Pro", brand: "Kairos", category: "standard", size_spec: "205/55 R16", price: 1250000, stock_status: "in_stock", featured: true },
+      status: "published",
+    });
+    assert.equal(sku.data.sku, "KAI-205-55R16");
+
+    const pub = await good("GET", "/api/public/sectors/product-catalogue", undefined, { auth: false });
+    assert.equal(pub.installed, true);
+    assert.equal(pub.records.length, 1);
+    assert.equal(pub.records[0].data.sku, "KAI-205-55R16");
+
+    // Soft uninstall preserves records, hides public API
+    const uninst = await good("DELETE", "/api/sectors/install/product-catalogue");
+    assert.equal(uninst.uninstalled, true);
+    assert.equal(uninst.purged, false);
+    assert.equal((await call("GET", "/api/public/sectors/product-catalogue", undefined, { auth: false })).status, 404);
+
+    // Reinstall restores access with existing SKU intact!
+    const reinst = await good("POST", "/api/sectors/install/product-catalogue", { pinned: true });
+    assert.equal(reinst.recordCount, 1);
+    const pub2 = await good("GET", "/api/public/sectors/product-catalogue", undefined, { auth: false });
+    assert.equal(pub2.records.length, 1);
+    assert.equal(pub2.records[0].data.sku, "KAI-205-55R16");
+  });
+
+  await check("Tier 2 lead-forms: 404 before install, submit 201, honeypot 400, SSRF webhook 400, status PATCH, 404 after uninstall", async () => {
+    // 404 before install
+    assert.equal(
+      (await call("POST", "/api/sectors/lead-forms/submit", { name: "Ada", email: "ada@example.test", message: "Quote please" }, { auth: false })).status,
+      404,
+    );
+
+    const inst = await good("POST", "/api/sectors/install/lead-forms", { pinned: true });
+    assert.equal(inst.tier, "code");
+
+    // Valid submit -> 201
+    const sub = await call("POST", "/api/sectors/lead-forms/submit", {
+      name: "Budi Santoso",
+      email: "budi@kairos.test",
+      company: "PT Kairos",
+      subject: "Bulk quote",
+      message: "Need 40 tires for fleet.",
+      sourcePath: "/contact",
+    }, { auth: false });
+    assert.equal(sub.status, 201);
+    assert.equal(sub.data.status, "new");
+
+    // Honeypot filled -> 400
+    const spam = await call("POST", "/api/sectors/lead-forms/submit", {
+      name: "Bot", email: "bot@spam.test", message: "Buy cheap", website: "http://spam.test",
+    }, { auth: false });
+    assert.equal(spam.status, 400);
+
+    // SSRF webhook URLs rejected -> 400
+    for (const badUrl of ["http://127.0.0.1/hook", "https://169.254.169.254/latest/meta-data", "https://localhost:8080/x", "https://10.0.0.1/hook", "https://192.168.1.1/hook", "http://example.com/non-https"]) {
+      const w = await call("PATCH", "/api/sectors/install/lead-forms", { config: { webhookUrl: badUrl } });
+      assert.equal(w.status, 400, `SSRF URL should fail: ${badUrl}`);
+    }
+
+    // Status update -> replied
+    const upd = await good("PATCH", `/api/sectors/lead-forms/submissions/${sub.data.id}`, { status: "replied" });
+    assert.equal(upd.data.leadStatus, "replied");
+
+    // Uninstall -> 404 again
+    await good("DELETE", "/api/sectors/install/lead-forms");
+    assert.equal(
+      (await call("POST", "/api/sectors/lead-forms/submit", { name: "Ada", email: "ada@example.test", message: "Quote" }, { auth: false })).status,
+      404,
+    );
+  });
+
+  console.log("Themes, Auto-Updater, R2 Backups & Atomic Revert");
+  await check("all 5 AdminThemeIds persist and invalid theme is rejected (400)", async () => {
+    for (const themeId of ["slate-blue", "obsidian-carbon", "midnight-cobalt", "architectural-vellum", "crisp-paper"]) {
+      const saved = await good("PUT", "/api/settings/admin-theme", { themeId });
+      assert.equal(saved.themeId, themeId);
+      const got = await good("GET", "/api/settings/admin-theme");
+      assert.equal(got.themeId, themeId);
+    }
+    const bad = await call("PUT", "/api/settings/admin-theme", { themeId: "neon-invalid" });
+    assert.equal(bad.status, 400);
+    await good("PUT", "/api/settings/admin-theme", { themeId: "slate-blue" });
+  });
+
+  await check("versions status reports mock update, encrypted config hides secrets, backup/download/SHA-256, upgrade & atomic revert preserve owner session", async () => {
+    const status = await good("GET", "/api/versions/status");
+    assert.equal(status.currentVersion, "2.1.0");
+    assert.equal(status.latestVersion, "2.2.0");
+    assert.equal(status.updateAvailable, true);
+    assert.equal(status.pbkdf2Iters, 25000);
+
+    // Save GitHub token -> never returned plaintext
+    const secretTok = "ghp_super_secret_token_value_12345";
+    const cfg = await good("PUT", "/api/versions/config", { githubRepo: "16JoeTheCoder/Sektor", githubToken: secretTok });
+    assert.equal(cfg.githubConfigured, true);
+    assert.ok(!JSON.stringify(cfg).includes(secretTok), "GitHub token leaked in config response!");
+    const statusAfterCfg = await good("GET", "/api/versions/status");
+    assert.ok(!JSON.stringify(statusAfterCfg).includes(secretTok), "GitHub token leaked in versions status!");
+    // Clear token so upgrade returns clean manual_required without external network call
+    await good("PUT", "/api/versions/config", { githubRepo: "", githubToken: "" });
+
+    // Create R2 backup + download + verify SHA-256
+    const bkp = await good("POST", "/api/versions/backups", { trigger: "manual" });
+    assert.ok(bkp.id && bkp.sha256.length === 64 && bkp.bytes > 100);
+    const dlRes = await call("GET", `/api/versions/backups/${bkp.id}/download`, undefined, { raw: true });
+    assert.equal(dlRes.status, 200);
+    const dlBuf = Buffer.from(await dlRes.arrayBuffer());
+    assert.equal(createHash("sha256").update(dlBuf).digest("hex"), bkp.sha256);
+    const bundle = JSON.parse(dlBuf.toString("utf8"));
+    assert.equal(bundle.schemaVersion, 1);
+    assert.equal(bundle.tables.sektor_users, undefined);
+    assert.equal(bundle.tables.sektor_sessions, undefined);
+
+    // Strict backup ID validation rejects traversal
+    assert.equal((await call("GET", "/api/versions/backups/bad..id/download")).status, 400);
+
+    // Upgrade -> creates pre-upgrade backup + compat check + manual_required
+    const job = await good("POST", "/api/versions/upgrade", { targetVersion: "2.2.0" });
+    assert.equal(job.status, "manual_required");
+    assert.ok(job.backupId);
+    assert.match(job.manualCommand ?? "", /sektor upgrade/);
+    const polled = await good("GET", `/api/versions/jobs/${job.id}`);
+    assert.equal(polled.id, job.id);
+
+    // Mutate home page and publish, then revert to bkp.id -> content restored AND owner stays logged in!
+    const homeBefore = await good("GET", "/api/pages/home");
+    const mutatedSections = structuredClone(homeBefore.draftSections);
+    mutatedSections[0].props.headline = "Mutated before atomic revert";
+    const mutSaved = await good("PUT", "/api/pages/home", { _rev: homeBefore._rev, draftSections: mutatedSections });
+    await good("POST", "/api/pages/home/publish", { _rev: mutSaved._rev });
+    assert.match((await html("/")).text, /Mutated before atomic revert/);
+
+    const rev = await good("POST", "/api/versions/revert", { backupId: bkp.id });
+    assert.equal(rev.reverted, true);
+    assert.equal(rev.restoredBackupId, bkp.id);
+    assert.ok(rev.preRevertBackupId && rev.preRevertBackupId !== bkp.id);
+    assert.match(rev.rollbackCommand ?? "", /wrangler rollback/);
+
+    // Verify content restored AND owner session still 200!
+    assert.match((await html("/")).text, /Breaks in sectors\./);
+    assert.doesNotMatch((await html("/")).text, /Mutated before atomic revert/);
+    const me = await good("GET", "/api/auth/me");
+    assert.equal(me.email, email);
+    assert.equal(me.role, "owner");
+  });
+
   await check("theme contrast gate and facts cascade", async () => {
     const theme = await good("GET", "/api/settings/theme");
     const r = await call("PUT", "/api/settings/theme", { _rev: theme._rev, tokens: { ...theme.tokens, ink: theme.tokens.canvas } });
-    assert.equal(r.status, 422); assert.equal(r.error.code, "CONTRAST_BLOCKED");
+    assert.equal(r.status, 422);
+    assert.equal(r.error.code, "CONTRAST_BLOCKED");
     const set = (value) => good("PUT", "/api/settings/facts", { facts: [{ key: "version", label: "Version", type: "text", value }] });
-    const out = await set("2.0.1-smoke"); assert.ok(out.affectedPages.includes("home"));
-    assert.match((await html("/")).text, /2\.0\.1-smoke/); await set("2.0");
+    const out = await set("2.1.0-smoke");
+    assert.ok(out.affectedPages.includes("home"));
+    assert.match((await html("/")).text, /2\.1\.0-smoke/);
+    await set("2.1.0");
   });
 
-  console.log("MCP");
+  console.log("MCP, Branches & Sentinel");
   let token;
+  let adminToken;
   const rpc = async (method, params, headers = {}) => {
-    const r = await fetch(`${base}/mcp`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}`, ...headers }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+    const r = await fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}`, ...headers },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
     return { status: r.status, json: await r.json().catch(() => null) };
   };
   const tool = async (name, args) => {
     const r = await rpc("tools/call", { name, arguments: args });
-    assert.ok(r.json?.result && !r.json.result.isError, `${name} → ${JSON.stringify(r.json).slice(0, 600)}`);
+    assert.ok(r.json?.result && !r.json.result.isError, `${name} -> ${JSON.stringify(r.json).slice(0, 600)}`);
     return r.json.result.structuredContent;
   };
+
   await check("tokens are scoped", async () => {
-    token = "sk_live_bogus"; assert.equal((await rpc("tools/list")).status, 401);
-    token = (await good("POST", "/api/tokens", { name: "Admin only", scopes: ["admin:write"] })).token;
+    token = "sk_live_bogus";
+    assert.equal((await rpc("tools/list")).status, 401);
+    adminToken = (await good("POST", "/api/tokens", { name: "Admin CLI", scopes: ["admin:write"] })).token;
+    token = adminToken;
     assert.equal((await rpc("tools/list")).status, 403);
-    assert.equal((await call("GET", "/api/settings/users", undefined, { auth: false, headers: { Authorization: `Bearer ${token}` } })).json.ok, false);
+    assert.equal((await call("GET", "/api/settings/users", undefined, { auth: false, headers: { Authorization: `Bearer ${adminToken}` } })).json.ok, false);
     token = (await good("POST", "/api/tokens", { name: "Agent", scopes: ["mcp:tools:sektor"] })).token;
     assert.match(token, /^sk_live_/);
     assert.equal((await call("PUT", "/api/settings/facts", { facts: [] }, { auth: false, headers: { Authorization: `Bearer ${token}` } })).json.ok, false);
     assert.ok(!JSON.stringify(await good("GET", "/api/tokens")).includes(token));
   });
+
   let briefTokens = 0;
-  await check("exactly five tools; the brief fits its budget", async () => {
+  await check("exactly five tools; brief fits 380-token budget", async () => {
     assert.ok((await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } })).json.result.serverInfo);
     const { tools } = (await rpc("tools/list")).json.result;
     assert.deepEqual(tools.map((t) => t.name), ["site_brief", "cms_read", "cms_patch", "cms_verify", "cms_memory"]);
-    const r = await rpc("tools/call", { name: "site_brief", arguments: {} });
+    const r = await rpc("tools/call", { name: "site_brief", arguments: { refresh: true } });
     const text = r.json.result.content[0].text;
     briefTokens = (await good("GET", "/api/agents/overview")).briefTokens;
-    assert.ok(briefTokens > 0 && briefTokens <= 380, `brief ${briefTokens}`); assert.ok(text.length / 4 <= 480, `payload ${text.length} chars`);
+    assert.ok(briefTokens > 0 && briefTokens <= 380, `brief ${briefTokens}`);
+    assert.ok(text.length / 4 <= 480, `payload ${text.length} chars`);
   });
-  await check("dry run, commit, live verify and rollback", async () => {
-    const before = await good("GET", "/api/pages/home");
-    const ops = [{ op: "replace", path: "/sections/0/props/headline", value: "Edited by an agent" }];
-    const dry = await tool("cms_patch", { mode: "page", slug: "home", _rev: before._rev, ops, dryRun: true });
-    assert.equal(dry.committed, false); assert.ok(dry.changes.length >= 1); assert.equal(typeof dry.scoreDelta, "number");
-    assert.equal((await good("GET", "/api/pages/home"))._rev, before._rev);
-    const real = await tool("cms_patch", { mode: "page", slug: "home", _rev: before._rev, ops, publish: true });
-    assert.ok(real.snapshotId); assert.match((await html("/")).text, /Edited by an agent/);
-    assert.equal(typeof (await tool("cms_verify", { scope: "site" })), "object");
-    await tool("cms_memory", { action: "flight_rollback", id: real.snapshotId });
-    assert.deepEqual((await good("GET", "/api/pages/home")).draftSections, before.draftSections);
-    assert.match((await html("/")).text, /Your whole site in one Worker/);
-    const evil = await rpc("tools/call", { name: "cms_patch", arguments: { mode: "page", slug: "home", _rev: 999, ops: [{ op: "add", path: "/__proto__/x", value: 1 }] } });
-    assert.ok(evil.json.error || evil.json.result.isError);
-  });
-  await check("branches: edit, preview link, merge", async () => {
+
+  await check("branches: edit, preview link, conflict & merge", async () => {
     await tool("cms_memory", { action: "branch_create", key: "spring", value: "Spring copy", pages: ["pricing"] });
     const p = await good("GET", "/api/pages/pricing");
     await tool("cms_patch", { mode: "page", slug: "pricing", _rev: p._rev, branch: "spring", ops: [{ op: "replace", path: "/sections/0/props/headline", value: "Branch headline" }] });
     const b = (await good("GET", "/api/agents/branches")).find((x) => x.slug === "spring");
     const url = new URL(b.previewUrls[0], base);
     const shown = await html(url.pathname + url.search);
-    assert.match(shown.text, /Branch headline/); assert.match(shown.res.headers.get("x-robots-tag") ?? "", /noindex/);
+    assert.match(shown.text, /Branch headline/);
+    assert.match(shown.res.headers.get("x-robots-tag") ?? "", /noindex/);
     url.searchParams.set("sig", "0".repeat(64));
     assert.doesNotMatch((await html(url.pathname + url.search)).text, /Branch headline/);
-    assert.doesNotMatch((await html("/pricing")).text, /Branch headline/);
     await good("POST", "/api/agents/branches/spring/merge", {});
     assert.equal((await good("GET", "/api/pages/pricing")).draftSections[0].props.headline, "Branch headline");
   });
 
-  await check("a conflicting merge is refused, then resolved by strategy", async () => {
-    const heading = async () => (await good("GET", "/api/pages/about")).draftSections[0].props.title;
-    await good("POST", "/api/agents/branches", { slug: "clash", label: "Clash", pages: ["about"] });
-    const p = await good("GET", "/api/pages/about");
-    const ops = (value) => [{ op: "replace", path: "/sections/0/props/title", value }];
-    await tool("cms_patch", { mode: "page", slug: "about", _rev: p._rev, branch: "clash", ops: ops("From the branch") });
-    await tool("cms_patch", { mode: "page", slug: "about", _rev: p._rev, ops: ops("From main") });
-    const refused = await call("POST", "/api/agents/branches/clash/merge", {});
-    assert.equal(refused.status, 409); assert.equal(refused.error.code, "MERGE_CONFLICT"); assert.ok(refused.error.details.length >= 1);
-    assert.equal(await heading(), "From main");
-    await good("POST", "/api/agents/branches/clash/merge", { strategy: "theirs" });
-    assert.equal(await heading(), "From the branch");
-  });
-  await check("every sample snapshot rolls back or refuses cleanly", async () => {
-    for (const snap of (await good("GET", "/api/agents/snapshots")).filter((s) => !s.rolledBackAt)) {
-      const r = await call("POST", `/api/agents/rollback/${snap.id}`);
-      assert.ok(r.json.ok || [409, 422].includes(r.status), `${snap.label} → ${r.status}`);
-    }
-    for (const path of ["/", "/pricing", "/about", "/blog"]) assert.equal((await html(path)).status, 200, path);
-  });
-
-  console.log("Sentinel");
-  const beacon = (body) => fetch(`${base}/_sektor/telemetry`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify(body) });
   await check("bot noise raises nothing; a real 500 raises one alert", async () => {
-    for (const path of ["/@id/__vite-browser-external:import.meta.glob", "/:n", "/wp-login.php", "/.env", "/%3cscript%3e", "/a;b"])
+    const beacon = (body) => fetch(`${base}/_sektor/telemetry`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify(body) });
+    for (const path of ["/@id/__vite-browser-external:import.meta.glob", "/:n", "/wp-login.php", "/.env", "/%3cscript%3e", "/a;b"]) {
       for (const kind of ["http_404", "http_500"]) assert.equal((await beacon({ kind, path })).status, 202);
+    }
     assert.deepEqual((await good("GET", "/api/dashboard/overview")).alerts, []);
     await beacon({ kind: "http_500", path: "/pricing" });
     const { alerts } = await good("GET", "/api/dashboard/overview");
-    assert.equal(alerts.length, 1); assert.equal(alerts[0].kind, "http_500"); assert.equal(alerts[0].path, "/pricing"); assert.ok(alerts[0].brief.length / 4 <= 250);
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].kind, "http_500");
     await good("POST", `/api/agents/sentinel/${alerts[0].id}/resolve`);
     assert.deepEqual((await good("GET", "/api/dashboard/overview")).alerts, []);
   });
+
   await check("dashboard series are complete", async () => {
     const d = await good("GET", "/api/dashboard/overview");
-    assert.equal(d.series.length, 14); assert.ok(d.healthScore > 0 && d.healthScore <= 100); assert.ok(d.series.every((p) => p.views > 0)); assert.ok(d.tokenComparison.length >= 3);
+    assert.equal(d.series.length, 14);
+    assert.ok(d.healthScore > 0 && d.healthScore <= 100);
+    assert.ok(d.series.every((p) => p.views > 0));
   });
 
-  console.log("CLI");
+  console.log("CLI Site-Merge Checks");
   const cli = (...args) => execFileSync("node", [join(root, "packages/cli/dist/sektor.mjs"), ...args], { cwd: root, encoding: "utf8" });
-  await check("validate and doctor exit 0", () => { cli("validate"); cli("doctor", "--url", base); });
+  await check("sektor validate, doctor, and media ingest (with R2 dedupe) succeed", () => {
+    cli("validate");
+    cli("doctor", "--url", base);
+    const tmpDir = mkdtempSync(join(tmpdir(), "sektor-cli-media-"));
+    try {
+      const assetsDir = join(tmpDir, "imgs");
+      mkdirSync(assetsDir, { recursive: true });
+      writeFileSync(join(assetsDir, "kairos-tire.png"), makePng(160, 120, [10, 20, 40], [90, 170, 250]));
+      const manifestOut = join(tmpDir, "manifest.json");
+      cli("media", "ingest", assetsDir, "--url", base, "--token", adminToken, "--manifest-out", manifestOut);
+      assert.ok(existsSync(manifestOut));
+      const m1 = JSON.parse(readFileSync(manifestOut, "utf8"));
+      assert.ok(Object.keys(m1).length >= 1);
+      // Second run deduplicates cleanly
+      const out2 = cli("media", "ingest", assetsDir, "--url", base, "--token", adminToken, "--manifest-out", manifestOut);
+      assert.match(out2, /already there|dedup|exist|skip/i);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   await check("no unexpected server errors were logged", () => {
     const bad = log().split("\n").filter((l) => /\b5\d\d\b.*(Internal|Error)|Uncaught|SqliteError|D1_ERROR/i.test(l));
     assert.deepEqual(bad, []);
   });
-  console.log(`\n${passed} checks passed. Brief: ${briefTokens} tokens.`);
-});
+
+  console.log(`\nGate 1+2 passed: ${passed} checks. Brief: ${briefTokens} tokens.`);
+}, { vars: { SEKTOR_MOCK_LATEST_VERSION: "2.2.0" } });

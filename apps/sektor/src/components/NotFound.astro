@@ -1,20 +1,35 @@
 ---
 import type { PublicSite } from "@sektor/core";
-import Public from "../layouts/Public.astro";
+import { resolveFactsText } from "./props";
+import SiteLayout from "../layouts/SiteLayout.astro";
+
 interface Props { site: PublicSite }
 const { site } = Astro.props;
+const brandName = resolveFactsText(site.facts.site_name || site.manifest.site.name, site.facts) || site.manifest.site.name;
 const pages = site.pages.slice(0, 6);
 ---
-<Public site={site} seo={{ title: `Page not found | ${site.manifest.site.name}`, description: site.manifest.site.tagline, noindex: true }}>
+<SiteLayout
+  site={site}
+  seo={{
+    title: `Page not found | ${brandName}`,
+    description: resolveFactsText(site.facts.site_tagline || site.manifest.site.tagline, site.facts),
+    noindex: true,
+  }}
+>
   <section class="hero hero-bare hero-grid">
     <div class="wrap hero-inner">
-      <div class="hero-head"><h1 class="display">Page not found</h1></div>
+      <div class="hero-head">
+        <p class="hero-eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>{" "}<span>404 · Not found</span></p>
+        <h1 class="display">Page not found</h1>
+      </div>
       <div class="hero-body">
-        <p class="lede">Nothing is published at this address. Try one of these instead.</p>
+        <p class="lede">Nothing is published at this address. Choose an active route below.</p>
         <ul class="lost-links" role="list">
-          {pages.map((page) => <li><a href={page.slug === "home" ? "/" : `/${page.slug}`}>{page.title}</a></li>)}
+          {pages.map((page) => (
+            <li><a href={page.slug === "home" ? "/" : `/${page.slug}`}>{page.title}</a></li>
+          ))}
         </ul>
       </div>
     </div>
   </section>
-</Public>
+</SiteLayout>

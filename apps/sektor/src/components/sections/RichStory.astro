@@ -1,11 +1,14 @@
 ---
 import Picture from "../Picture.astro";
 import { renderMarkdown } from "../markdown";
-import { humanize, media, rootAttrs, str, textHook, type SectionProps } from "../props";
+import { humanize, media, resolveFactsText, rootAttrs, str, textHook, type SectionProps } from "../props";
+
 type Props = SectionProps;
 const { section, facts, index, edit } = Astro.props;
 const p = section.props;
 const f = textHook(edit);
+const title = resolveFactsText(p.title, facts);
+const body = resolveFactsText(p.body, facts);
 const image = media(p.image);
 const factKey = str(p.sourceFact);
 const fact = factKey ? facts[factKey] : undefined;
@@ -16,13 +19,16 @@ const bodyHook: Record<string, string> = edit ? { "data-md": "/body", "data-md-l
 <section {...rootAttrs(section, edit)} class:list={["band", "story", { "story-first": index === 0, "story-left": p.imageSide === "left" }]}>
   <div class="wrap story-inner">
     <div class="story-side">
-      <Title class="title story-title" {...f("/title")}>{str(p.title)}</Title>
+      <Title class="title story-title" {...f("/title")}>{title}</Title>
       {image && <Picture image={image} class="story-image" />}
     </div>
     <div class="story-main">
-      <div class="prose" {...bodyHook} set:html={renderMarkdown(str(p.body), minHeading)}></div>
+      <div class="prose" {...bodyHook} set:html={renderMarkdown(body, minHeading)}></div>
       {fact !== undefined && (
-        <p class="story-fact"><span>{humanize(factKey)}</span>{" "}<strong>{String(fact)}</strong></p>
+        <p class="story-fact">
+          <span>{humanize(factKey)}</span>{" "}
+          <strong>{String(fact)}</strong>
+        </p>
       )}
     </div>
   </div>

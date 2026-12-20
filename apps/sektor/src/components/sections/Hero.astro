@@ -1,25 +1,188 @@
 ---
 import Actions from "../Actions.astro";
+import Icon from "../Icon.astro";
 import Picture from "../Picture.astro";
-import { hex, media, rootAttrs, str, textHook, type SectionProps } from "../props";
+import { hex, list, media, resolveFactsText, rootAttrs, str, textHook, type SectionProps } from "../props";
+
 type Props = SectionProps;
-const { section, index, edit } = Astro.props;
+const { section, facts, index, edit } = Astro.props;
 const p = section.props;
 const f = textHook(edit);
+
+const eyebrow = resolveFactsText(p.eyebrow, facts);
+const headline = resolveFactsText(p.headline, facts);
+const headlineAccent = resolveFactsText(p.headlineAccent, facts);
+const lede = resolveFactsText(p.lede, facts);
+const pills = list(p.pills)
+  .map((item) => resolveFactsText(item, facts).trim())
+  .filter(Boolean);
 const image = media(p.image);
-const layout = !image ? "bare" : p.layout === "stacked" ? "stacked" : "split";
+
+const rawLayout = str(p.layout);
+const layout =
+  rawLayout === "console"
+    ? "console"
+    : !image
+      ? rawLayout === "stacked"
+        ? "stacked"
+        : "bare"
+      : rawLayout === "stacked"
+        ? "stacked"
+        : "split";
+
+const showConsole = layout === "console";
+const siteBrand = resolveFactsText(facts.site_name || facts.productName || "Sektor", facts) || "Sektor";
+const briefBudget = Number(facts.briefBudget) || 380;
+const defaultPlaceholder = pills[0] || "update hero headline & publish";
 const Title = index === 0 ? "h1" : "h2";
+const promptInputId = `${section.id}-prompt`;
 ---
-<section {...rootAttrs(section, edit)} class:list={["hero", `hero-${layout}`, { "hero-grid": p.showGrid === true }]} style={`--glow:${hex(p.glow, "transparent")}`}>
+<section
+  {...rootAttrs(section, edit)}
+  class:list={["hero", `hero-${layout}`, { "hero-grid": p.showGrid !== false }]}
+  style={`--glow:${hex(p.glow, "#2563EB")}`}
+>
   <div class="wrap hero-inner">
     <div class="hero-head">
-      {str(p.eyebrow) && <p class="hero-eyebrow" {...f("/eyebrow")}>{str(p.eyebrow)}</p>}
-      <Title class="display" {...f("/headline")}>{str(p.headline)}</Title>
+      {eyebrow && (
+        <p class="hero-eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>{" "}
+          <span {...f("/eyebrow")}>{eyebrow}</span>
+        </p>
+      )}
+      <Title class="display">
+        <span {...f("/headline")}>{headline}</span>
+        {headlineAccent && (
+          <Fragment>
+            <br />
+            <span class="display-accent" {...f("/headlineAccent")}>{headlineAccent}</span>
+          </Fragment>
+        )}
+      </Title>
     </div>
+
     <div class="hero-body">
-      {str(p.lede) && <p class="lede" {...f("/lede")}>{str(p.lede)}</p>}
-      <Actions primary={p.primaryCta} secondary={p.secondaryCta} primaryPath="/primaryCta" secondaryPath="/secondaryCta" edit={edit} />
+      {lede && <p class="lede" {...f("/lede")}>{lede}</p>}
+      <Actions
+        primary={p.primaryCta}
+        secondary={p.secondaryCta}
+        primaryPath="/primaryCta"
+        secondaryPath="/secondaryCta"
+        facts={facts}
+        edit={edit}
+        align={showConsole ? "center" : "left"}
+      />
     </div>
-    {image && <div class="hero-media"><Picture image={image} eager={index === 0} /></div>}
+
+    {showConsole && (
+      <div
+        class="hero-console-shell"
+        data-sektor-hero-console=""
+        data-brief-budget={String(briefBudget)}
+        data-site-name={siteBrand}
+      >
+        <form class="prompt-bar" data-console-form="" autocomplete="off">
+          <span class="prompt-caret" aria-hidden="true">›</span>
+          <input
+            id={promptInputId}
+            data-console-input=""
+            type="text"
+            maxlength="90"
+            placeholder={defaultPlaceholder}
+            aria-label="Ask the MCP agent to update the site"
+            enterkeyhint="send"
+          />
+          <button class="btn btn-main prompt-submit" data-console-run="" type="submit">
+            <span>Run</span>
+          </button>
+        </form>
+
+        {pills.length > 0 && (
+          <div class="prompt-pills" role="group" aria-label="Sample agent commands">
+            {pills.map((pill, i) => (
+              <button class="prompt-pill" type="button" data-console-pill="">
+                <span {...f(`/pills/${i}`)}>{pill}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div class="console-grid">
+          <div class="console-pane">
+            <div class="console-head">
+              <span class="console-title">
+                <Icon name="Bot" size={15} />{" "}
+                <span>Agent stream · POST /mcp</span>
+              </span>
+              <span class="console-tokens">
+                <span>brief</span>{" "}
+                <strong data-console-tokens="">0</strong>{" "}
+                <span>/ {briefBudget} tok</span>
+              </span>
+            </div>
+            <div class="console-log" data-console-log="" aria-live="polite" aria-atomic="false">
+              <div class="console-line console-line-dim">Select a prompt pill above or enter a command to inspect the live 5-tool MCP trace.</div>
+              <div class="console-line console-line-tool">▸ <strong>site_brief</strong>() <span class="dim">→ ready · &lt;= {briefBudget} tok · 6 sectors online</span></div>
+            </div>
+            <div class="console-gates" aria-label="Safety verification gates">
+              <span class="gate-chip" data-gate="dry">dry-run diff</span>
+              <span class="gate-chip" data-gate="apca">APCA contrast</span>
+              <span class="gate-chip" data-gate="policy">policy 0–100</span>
+              <span class="gate-chip" data-gate="rb">rollback snapshot</span>
+            </div>
+          </div>
+
+          <div class="console-pane console-pane-surface">
+            <div class="console-head">
+              <span class="console-title">
+                <span class="status-dot-ok" aria-hidden="true"></span>{" "}
+                <span>Bound live surface</span>
+              </span>
+              <button class="console-undo" type="button" data-console-undo="" disabled>
+                <Icon name="RotateCcw" size={14} />{" "}
+                <span>Undo</span>
+              </button>
+            </div>
+            <div class="surface-frame">
+              <div class="surface-chrome" aria-hidden="true">
+                <span class="chrome-dots"><i></i><i></i><i></i></span>
+                <span class="chrome-url">{siteBrand.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.workers.dev</span>
+                <span class="chrome-tag">0 KB admin JS</span>
+              </div>
+              <div class="surface-body" data-console-surface="">
+                <div class="surface-hero">
+                  <span class="surface-badge" data-surface-badge="">1:1 Schema Bound</span>
+                  <p class="surface-headline" data-surface-headline="">{headline}</p>
+                  <p class="surface-sub" data-surface-sub="">Single Cloudflare Worker serving D1 pages, R2 media, and Stackable Sectors.</p>
+                  <span class="surface-cta" data-surface-cta="">Explore catalogue</span>
+                </div>
+                <div class="surface-catalogue">
+                  <p class="surface-kicker">Sector · product-catalogue</p>
+                  <div class="surface-skus" data-surface-skus="">
+                    <div class="surface-sku">
+                      <span class="surface-sku-code">SKU-01</span>
+                      <strong>Single-Worker Core</strong>
+                      <span class="surface-sku-pill">In stock</span>
+                    </div>
+                    <div class="surface-sku">
+                      <span class="surface-sku-code">SKU-02</span>
+                      <strong>Lead Forms Sector</strong>
+                      <span class="surface-sku-pill">Active</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="console-foot" data-console-hud="">6/6 sectors online · rev 2 · public site UP</div>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {!showConsole && image && (
+      <div class="hero-media">
+        <Picture image={image} eager={index === 0} />
+      </div>
+    )}
   </div>
 </section>

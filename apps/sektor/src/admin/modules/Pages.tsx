@@ -14,21 +14,21 @@ const Studio = lazy(() => import("./studio/Studio"));
 /** Small drawing of the page built from its section types, so pages can be told apart at a glance. */
 function Wireframe({ types }: { types: string[] }) {
   const shapes: Record<string, { h: number; draw: (y: number) => React.ReactNode }> = {
-    hero: { h: 34, draw: (y) => <><rect x="10" y={y + 8} width="46" height="5" rx="1.5" fill="#8fb4ee" /><rect x="10" y={y + 16} width="34" height="2.5" rx="1" fill="#3d5380" /><rect x="10" y={y + 23} width="15" height="5" rx="1.5" fill="#3b82f6" /><rect x="74" y={y + 6} width="76" height="23" rx="2.5" fill="#1d2e52" /></> },
-    "metrics-strip": { h: 16, draw: (y) => <>{[0, 1, 2, 3].map((i) => <g key={i}><rect x={10 + i * 37} y={y + 3} width="12" height="5" rx="1.5" fill="#6f8fc4" /><rect x={10 + i * 37} y={y + 10} width="24" height="2" rx="1" fill="#30446e" /></g>)}</> },
-    "feature-grid": { h: 28, draw: (y) => <>{[0, 1, 2].map((i) => <g key={i}><rect x={10 + i * 48} y={y + 4} width="44" height="20" rx="2" fill="#172443" /><rect x={14 + i * 48} y={y + 8} width="5" height="5" rx="1" fill="#3b82f6" /><rect x={14 + i * 48} y={y + 17} width="26" height="2" rx="1" fill="#3d5380" /></g>)}</> },
-    "pricing-cards": { h: 34, draw: (y) => <>{[0, 1].map((i) => <g key={i}><rect x={10 + i * 72} y={y + 4} width="68" height="26" rx="2.5" fill="#172443" stroke={i === 0 ? "#3b82f6" : "#24365a"} strokeWidth=".8" /><rect x={16 + i * 72} y={y + 9} width="14" height="6" rx="1.5" fill="#8fb4ee" /><rect x={16 + i * 72} y={y + 20} width="42" height="2" rx="1" fill="#3d5380" /></g>)}</> },
-    "cta-banner": { h: 22, draw: (y) => <><rect x="10" y={y + 3} width="140" height="16" rx="2.5" fill="#1b3469" /><rect x="17" y={y + 8} width="40" height="5" rx="1.5" fill="#9fc0f2" /><rect x="122" y={y + 8} width="20" height="6" rx="1.5" fill="#3b82f6" /></> },
-    "rich-story": { h: 34, draw: (y) => <><rect x="10" y={y + 5} width="38" height="5" rx="1.5" fill="#8fb4ee" />{[0, 1, 2, 3, 4].map((i) => <rect key={i} x="64" y={y + 5 + i * 5} width={i === 4 ? 48 : 84} height="2" rx="1" fill="#3d5380" />)}</> },
+    hero: { h: 34, draw: (y) => <><rect x="10" y={y + 8} width="46" height="5" rx="1.5" fill="var(--adm-ink)" fillOpacity="0.6" /><rect x="10" y={y + 16} width="34" height="2.5" rx="1" fill="var(--adm-muted)" fillOpacity="0.55" /><rect x="10" y={y + 23} width="15" height="5" rx="1.5" fill="var(--adm-accent)" /><rect x="74" y={y + 6} width="76" height="23" rx="2.5" fill="var(--adm-card-alt)" stroke="var(--adm-border)" strokeWidth="0.7" /></> },
+    "metrics-strip": { h: 16, draw: (y) => <>{[0, 1, 2, 3].map((i) => <g key={i}><rect x={10 + i * 37} y={y + 3} width="12" height="5" rx="1.5" fill="var(--adm-accent)" fillOpacity="0.7" /><rect x={10 + i * 37} y={y + 10} width="24" height="2" rx="1" fill="var(--adm-muted)" fillOpacity="0.45" /></g>)}</> },
+    "feature-grid": { h: 28, draw: (y) => <>{[0, 1, 2].map((i) => <g key={i}><rect x={10 + i * 48} y={y + 4} width="44" height="20" rx="2" fill="var(--adm-card-alt)" stroke="var(--adm-border)" strokeWidth="0.6" /><rect x={14 + i * 48} y={y + 8} width="5" height="5" rx="1" fill="var(--adm-accent)" /><rect x={14 + i * 48} y={y + 17} width="26" height="2" rx="1" fill="var(--adm-muted)" fillOpacity="0.5" /></g>)}</> },
+    "pricing-cards": { h: 34, draw: (y) => <>{[0, 1].map((i) => <g key={i}><rect x={10 + i * 72} y={y + 4} width="68" height="26" rx="2.5" fill="var(--adm-card-alt)" stroke={i === 0 ? "var(--adm-accent)" : "var(--adm-border)"} strokeWidth=".8" /><rect x={16 + i * 72} y={y + 9} width="14" height="6" rx="1.5" fill="var(--adm-ink)" fillOpacity="0.6" /><rect x={16 + i * 72} y={y + 20} width="42" height="2" rx="1" fill="var(--adm-muted)" fillOpacity="0.5" /></g>)}</> },
+    "cta-banner": { h: 22, draw: (y) => <><rect x="10" y={y + 3} width="140" height="16" rx="2.5" fill="var(--adm-accent-soft)" stroke="var(--adm-border)" strokeWidth="0.6" /><rect x="17" y={y + 8} width="40" height="5" rx="1.5" fill="var(--adm-ink)" fillOpacity="0.65" /><rect x="122" y={y + 8} width="20" height="6" rx="1.5" fill="var(--adm-accent)" /></> },
+    "rich-story": { h: 34, draw: (y) => <><rect x="10" y={y + 5} width="38" height="5" rx="1.5" fill="var(--adm-ink)" fillOpacity="0.6" />{[0, 1, 2, 3, 4].map((i) => <rect key={i} x="64" y={y + 5 + i * 5} width={i === 4 ? 48 : 84} height="2" rx="1" fill="var(--adm-muted)" fillOpacity="0.5" />)}</> },
   };
   let y = 10;
   const blocks = types.map((type, i) => {
-    const shape = shapes[type] ?? { h: 18, draw: (top: number) => <rect x="10" y={top + 3} width="140" height="12" rx="2" fill="#172443" /> };
+    const shape = shapes[type] ?? { h: 18, draw: (top: number) => <rect x="10" y={top + 3} width="140" height="12" rx="2" fill="var(--adm-card-alt)" /> };
     const node = <g key={`${type}-${i}`}>{shape.draw(y)}</g>;
     y += shape.h;
     return node;
   });
-  return <svg viewBox="0 0 160 92" preserveAspectRatio="xMidYMin slice" className="block h-40 w-full bg-well" aria-hidden><rect x="10" y="4" width="14" height="2.5" rx="1" fill="#5b75a8" /><rect x="132" y="4" width="18" height="2.5" rx="1" fill="#2a3d63" /><g>{blocks}</g></svg>;
+  return <svg viewBox="0 0 160 92" preserveAspectRatio="xMidYMin slice" className="block h-40 w-full bg-well" aria-hidden><rect x="10" y="4" width="14" height="2.5" rx="1" fill="var(--adm-muted)" fillOpacity="0.6" /><rect x="132" y="4" width="18" height="2.5" rx="1" fill="var(--adm-border)" /><g>{blocks}</g></svg>;
 }
 
 function NewPage({ pages, onClose }: { pages: PageSummary[]; onClose: () => void }) {
@@ -57,7 +57,7 @@ function NewPage({ pages, onClose }: { pages: PageSummary[]; onClose: () => void
         <Field label="Title" id={ids.title}><input id={ids.title} name="title" className="input" autoFocus required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} /></Field>
         <Field label="Address" id={ids.slug} error={taken ? "Another page already uses this address." : null} hint={`/${finalSlug}`}><input id={ids.slug} name="slug" className="input num" required maxLength={64} value={finalSlug} onChange={(event) => setSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))} onBlur={() => { if (slug !== null) setSlug(slugify(slug)); }} /></Field>
         <Field label="Start from" id={ids.from}><select id={ids.from} className="input" value={from} onChange={(event) => setFrom(event.target.value)}><option value="">An empty page</option>{pages.map((page) => <option key={page.slug} value={page.slug}>A copy of {page.title}</option>)}</select></Field>
-        {error && <p role="alert" className="text-[0.8125rem] text-[#fbc565]">{error}</p>}
+        {error && <p role="alert" className="text-[0.8125rem] text-warn">{error}</p>}
       </form>
     </Modal>
   );

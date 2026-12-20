@@ -9,9 +9,19 @@ export const HELP = `sektor: command line for a Sektor site
   sektor sync --url <site> --token <token>      Send the local schema to a site (--push, the default)
   sektor sync --url <site> --token <token> --pull [--file <path>]
                                                 Save the site's schema to the local file
-  sektor media ingest <dir> --url <site> --token <token>
+  sektor media ingest <dir> --url <site> --token <token> [--manifest-out <path>]
                                                 Upload every image in a folder
   sektor doctor --url <site>                    Check that a site is healthy
+  sektor sector list --url <site> --token <token>
+                                                List available and installed Sectors
+  sektor sector install <slug> --url <site> --token <token>
+                                                Install a Sector from the registry
+  sektor sector uninstall <slug> [--purge] --url <site> --token <token>
+                                                Archive (or --purge) an installed Sector
+  sektor backup --url <site> --token <token> [--out <path>]
+                                                Create an R2 D1 backup (and optionally download it)
+  sektor upgrade [--to <ver>] [--url <site> --token <token>] [--skip-backup]
+                                                Trigger a core upgrade or print safe local steps
   sektor init-module <slug> [--url --token]     Write a starter module, or create it on a site
 
 The token needs the admin:write scope. SEKTOR_URL and SEKTOR_TOKEN work in place of the flags.`;
@@ -20,7 +30,8 @@ export class CliError extends Error {}
 
 export interface Args { positional: string[]; flags: Map<string, string> }
 
-const SWITCHES = new Set(["push", "pull", "help", "version", "force"]);
+const SWITCHES = new Set(["push", "pull", "help", "version", "force", "purge", "skip-backup", "json"]);
+const VALUE_FLAGS = new Set(["url", "token", "file", "manifest-out", "to", "trigger", "out"]);
 
 export function parseArgs(argv: string[]): Args {
   const positional: string[] = [];
@@ -33,7 +44,7 @@ export function parseArgs(argv: string[]): Args {
     }
     const [name = "", inline] = arg.slice(2).split(/=(.*)/s);
     if (SWITCHES.has(name)) flags.set(name, "true");
-    else if (!["url", "token", "file"].includes(name)) throw new CliError(`Unknown option --${name}.`);
+    else if (!VALUE_FLAGS.has(name)) throw new CliError(`Unknown option --${name}.`);
     else {
       const value = inline ?? argv[++i];
       if (!value || value.startsWith("--")) throw new CliError(`--${name} needs a value.`);

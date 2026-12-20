@@ -1,0 +1,102 @@
+---
+import Icon from "../Icon.astro";
+import { records, resolveFactsText, rootAttrs, textHook, type SectionProps } from "../props";
+
+type Props = SectionProps;
+const { section, facts, index, edit } = Astro.props;
+const p = section.props;
+const f = textHook(edit);
+
+const eyebrow = resolveFactsText(p.eyebrow, facts);
+const title = resolveFactsText(p.title, facts);
+const intro = resolveFactsText(p.intro, facts);
+const footline = resolveFactsText(p.footline, facts);
+const sectors = records(p.sectors).map((item) => ({
+  slug: resolveFactsText(item.slug, facts),
+  name: resolveFactsText(item.name, facts),
+  tier: resolveFactsText(item.tier, facts),
+  summary: resolveFactsText(item.summary, facts),
+  endpoint: resolveFactsText(item.endpoint, facts),
+}));
+const Title = index === 0 ? "h1" : "h2";
+const firstEndpoint = sectors[0]?.endpoint || "/api/public/sectors/product-catalogue";
+---
+<section {...rootAttrs(section, edit)} class="band sector-showcase" data-sektor-rack="">
+  <div class="wrap">
+    <header class="section-head section-head-center">
+      {eyebrow && <p class="section-eyebrow" {...f("/eyebrow")}>{eyebrow}</p>}
+      <Title class="title" {...f("/title")}>{title}</Title>
+      {intro && <p class="intro" {...f("/intro")}>{intro}</p>}
+    </header>
+
+    <div class="rack-grid" role="group" aria-label="Stackable Sectors isolation rack">
+      {sectors.map((sector, i) => (
+        <button
+          type="button"
+          class="rack-card"
+          data-rack-card=""
+          data-slug={sector.slug}
+          data-name={sector.name}
+          data-endpoint={sector.endpoint || `/api/public/sectors/${sector.slug}`}
+          aria-pressed="false"
+        >
+          <span class="rack-card-top">
+            <span class="rack-tier" {...f(`/sectors/${i}/tier`)}>{sector.tier}</span>
+            <span class="rack-state">
+              <span class="rack-led" aria-hidden="true"></span>{" "}
+              <span data-card-state="">ONLINE</span>
+            </span>
+          </span>
+
+          <span class="rack-name" {...f(`/sectors/${i}/name`)}>{sector.name}</span>
+          <span class="rack-summary" {...f(`/sectors/${i}/summary`)}>{sector.summary}</span>
+
+          {sector.endpoint && (
+            <code class="rack-endpoint" {...f(`/sectors/${i}/endpoint`)}>{sector.endpoint}</code>
+          )}
+
+          <span class="rack-meter" aria-hidden="true">
+            <i style="--bar:0"></i>
+            <i style="--bar:1"></i>
+            <i style="--bar:2"></i>
+            <i style="--bar:3"></i>
+            <i style="--bar:4"></i>
+          </span>
+
+          <span class="rack-card-foot">
+            <span class="rack-slug">{sector.slug}</span>
+            <span class="rack-action" data-card-action="">Simulate fault</span>
+          </span>
+        </button>
+      ))}
+    </div>
+
+    <div class="isolation-bar">
+      <div class="isolation-flow" aria-label="Public traffic isolation status">
+        <span class="flow-node">Visitors</span>
+        <span class="flow-track" aria-hidden="true"></span>
+        <span class="flow-up">
+          <Icon name="ShieldCheck" size={16} />{" "}
+          <span>Public site · UP</span>
+        </span>
+      </div>
+
+      <div class="isolation-telemetry">
+        <span class="telemetry-pill">
+          <strong data-rack-online="">{sectors.length}/{sectors.length}</strong>{" "}
+          <span>sectors online</span>
+        </span>
+        <code class="telemetry-route" data-rack-endpoint="">{firstEndpoint}</code>
+        <button class="btn-inline-reset" type="button" data-rack-restore-all="" hidden>
+          <Icon name="RotateCcw" size={14} />{" "}
+          <span>Restore all</span>
+        </button>
+      </div>
+
+      <p class="isolation-status" data-rack-status="" aria-live="polite">
+        All sectors nominal. Click any sector to simulate fault isolation.
+      </p>
+      {footline && <p class="isolation-footline" {...f("/footline")}>{footline}</p>}
+    </div>
+  </div>
+</section>

@@ -654,6 +654,29 @@ export interface ApiRoutes {
   "GET /api/public/blog/:slug": { res: PublicPost };
   /** Body: one event or an array of at most 20. Always 202. */
   "POST /_sektor/telemetry": { body: TelemetryEvent | TelemetryEvent[]; res: { accepted: number; dropped: number } };
+
+  /* v2.1.0 — Health, Admin Themes, Sectors Store, Auto-Updater & Atomic Revert */
+  "GET /api/health": { res: HealthResponse };
+  "GET /api/settings/admin-theme": { res: AdminThemeState };
+  "PUT /api/settings/admin-theme": { body: AdminThemeUpdate; res: AdminThemeState };
+
+  "GET /api/sectors/registry": { res: SectorRegistryResponse };
+  "GET /api/sectors/registry/:slug": { res: SectorCatalogItem };
+  "POST /api/sectors/install/:slug": { body?: SectorInstallInput; res: InstalledSectorState };
+  "PATCH /api/sectors/install/:slug": { body: SectorPatchInput; res: InstalledSectorState };
+  "DELETE /api/sectors/install/:slug": { res: { slug: string; uninstalled: true; purged: boolean } };
+  "GET /api/public/sectors/:slug": { res: PublicSectorData };
+
+  "POST /api/sectors/lead-forms/submit": { body: LeadFormSubmitInput; res: LeadFormSubmission };
+  "PATCH /api/sectors/lead-forms/submissions/:id": { body: LeadFormStatusUpdate; res: ModuleRecord };
+
+  "GET /api/versions/status": { res: VersionsStatus };
+  "PUT /api/versions/config": { body: UpdaterConfigInput; res: UpdaterConfigStatus };
+  "POST /api/versions/backups": { body?: { trigger?: BackupTrigger }; res: BackupRecord };
+  "GET /api/versions/backups/:id/download": { res: BackupBundle };
+  "POST /api/versions/upgrade": { body?: UpgradeRequestInput; res: UpgradeJobStatus };
+  "GET /api/versions/jobs/:id": { res: UpgradeJobStatus };
+  "POST /api/versions/revert": { body: RevertRequestInput; res: RevertResult };
 }
 export type RouteKey = keyof ApiRoutes;
 export type RouteRes<K extends RouteKey> = ApiRoutes[K]["res"];
@@ -676,6 +699,8 @@ export interface PublicLoader {
   post(slug: string, options?: { draft?: boolean }): Promise<PublicPost | null>;
   /** True when the request has a valid session cookie. */
   canPreview(): Promise<boolean>;
+  /** Loads published records for an installed publicApi Sector. */
+  sector?(slug: string): Promise<PublicSectorData>;
 }
 
 /** Pure functions exported by "@sektor/core"; safe to use in the browser. */
@@ -708,3 +733,445 @@ export interface PreviewReadyMessage { type: "SEKTOR_PREVIEW_READY"; slug: strin
 export type PreviewMessage = PreviewUpdateMessage | SectionSelectMessage | PreviewReadyMessage;
 /** Public pages run in preview mode when the URL has `?sektor_preview=1` and the visitor has a session. */
 export const PREVIEW_PARAM = "sektor_preview";
+
+/* ------------------------------------------------------------------ */
+/* 13. v2.1.0 — Fixed Admin Themes (APCA-verified single source)       */
+/* ------------------------------------------------------------------ */
+
+export const ADMIN_THEME_IDS = [
+  "slate-blue",
+  "obsidian-carbon",
+  "midnight-cobalt",
+  "architectural-vellum",
+  "crisp-paper",
+] as const;
+export const adminThemeIdSchema = z.enum(ADMIN_THEME_IDS);
+export type AdminThemeId = z.infer<typeof adminThemeIdSchema>;
+
+export interface AdminThemeDef {
+  id: AdminThemeId;
+  name: string;
+  mode: "dark" | "light";
+  description: string;
+  bg: string;
+  nav: string;
+  card: string;
+  cardAlt: string;
+  border: string;
+  ink: string;
+  muted: string;
+  accent: string;
+  accentInk: string;
+  success: string;
+  warning: string;
+  danger: string;
+  charts: readonly [string, string, string, string, string];
+}
+
+export const ADMIN_THEMES: Record<AdminThemeId, AdminThemeDef> = {
+  "slate-blue": {
+    id: "slate-blue",
+    name: "Slate Blue",
+    mode: "dark",
+    description: "Deep nautical slate with crisp cobalt accents.",
+    bg: "#060A13",
+    nav: "#0C1322",
+    card: "#111B2E",
+    cardAlt: "#16233B",
+    border: "#1F3050",
+    ink: "#F1F5F9",
+    muted: "#94A3B8",
+    accent: "#3B82F6",
+    accentInk: "#FFFFFF",
+    success: "#34D399",
+    warning: "#FBBF24",
+    danger: "#F87171",
+    charts: ["#3B82F6", "#38BDF8", "#34D399", "#FBBF24", "#A78BFA"],
+  },
+  "obsidian-carbon": {
+    id: "obsidian-carbon",
+    name: "Obsidian Carbon",
+    mode: "dark",
+    description: "Neutral graphite dark room with clear sky highlights.",
+    bg: "#09090B",
+    nav: "#101013",
+    card: "#16161A",
+    cardAlt: "#1D1D23",
+    border: "#27272A",
+    ink: "#F4F4F5",
+    muted: "#A1A1AA",
+    accent: "#60A5FA",
+    accentInk: "#09090B",
+    success: "#4ADE80",
+    warning: "#FACC15",
+    danger: "#FB7185",
+    charts: ["#60A5FA", "#4ADE80", "#FACC15", "#C084FC", "#FB7185"],
+  },
+  "midnight-cobalt": {
+    id: "midnight-cobalt",
+    name: "Midnight Cobalt",
+    mode: "dark",
+    description: "High-depth indigo canvas tuned for bright telemetry.",
+    bg: "#040817",
+    nav: "#081029",
+    card: "#0E1938",
+    cardAlt: "#14224A",
+    border: "#1D2F5E",
+    ink: "#EEF4FF",
+    muted: "#95B0DB",
+    accent: "#38BDF8",
+    accentInk: "#040817",
+    success: "#2DD4BF",
+    warning: "#FBBF24",
+    danger: "#FB7185",
+    charts: ["#38BDF8", "#818CF8", "#2DD4BF", "#FBBF24", "#F472B6"],
+  },
+  "architectural-vellum": {
+    id: "architectural-vellum",
+    name: "Architectural Vellum",
+    mode: "light",
+    description: "Cool drafting-paper surface with precision navy ink.",
+    bg: "#F8FAFC",
+    nav: "#FFFFFF",
+    card: "#FFFFFF",
+    cardAlt: "#F1F5F9",
+    border: "#D8E2F0",
+    ink: "#0B1220",
+    muted: "#475569",
+    accent: "#0B43C6",
+    accentInk: "#FFFFFF",
+    success: "#047857",
+    warning: "#B45309",
+    danger: "#B91C1C",
+    charts: ["#0B43C6", "#0284C7", "#047857", "#B45309", "#7C3AED"],
+  },
+  "crisp-paper": {
+    id: "crisp-paper",
+    name: "Crisp Paper",
+    mode: "light",
+    description: "Neutral editorial daylight with high-legibility borders.",
+    bg: "#FAFAFA",
+    nav: "#FFFFFF",
+    card: "#FFFFFF",
+    cardAlt: "#F3F4F6",
+    border: "#E5E7EB",
+    ink: "#111827",
+    muted: "#4B5563",
+    accent: "#2563EB",
+    accentInk: "#FFFFFF",
+    success: "#15803D",
+    warning: "#A16207",
+    danger: "#DC2626",
+    charts: ["#2563EB", "#0891B2", "#15803D", "#D97706", "#9333EA"],
+  },
+} as const;
+
+export const DEFAULT_ADMIN_THEME: AdminThemeId = "slate-blue";
+export const adminThemeUpdateSchema = z.strictObject({ themeId: adminThemeIdSchema });
+export type AdminThemeUpdate = z.infer<typeof adminThemeUpdateSchema>;
+export interface AdminThemeState { themeId: AdminThemeId; updatedAt: string | null }
+
+/* ------------------------------------------------------------------ */
+/* 14. v2.1.0 — Tier 1 (Runtime) & Tier 2 (Code) Stackable Sectors     */
+/* ------------------------------------------------------------------ */
+
+export const SECTOR_TIERS = ["runtime", "code"] as const;
+export const sectorTierSchema = z.enum(SECTOR_TIERS);
+export type SectorTier = z.infer<typeof sectorTierSchema>;
+
+export const SECTOR_CATEGORIES = [
+  "commerce",
+  "lead-gen",
+  "location",
+  "content",
+  "seo",
+  "operations",
+] as const;
+export const sectorCategorySchema = z.enum(SECTOR_CATEGORIES);
+export type SectorCategory = z.infer<typeof sectorCategorySchema>;
+
+export const SECTOR_VIEW_MODES = ["table", "cards", "inbox"] as const;
+export const sectorViewModeSchema = z.enum(SECTOR_VIEW_MODES);
+export type SectorViewMode = z.infer<typeof sectorViewModeSchema>;
+
+export const sectorPreviewScreenSchema = z.strictObject({
+  id: z.enum(["admin-table", "record-form", "public-output", "mcp-json"]),
+  label: z.string().min(1).max(48),
+  caption: z.string().max(240),
+  sampleRecords: z.array(propsSchema).max(6).optional(),
+  publicEndpoint: z.string().max(160).optional(),
+  mcpExample: z.record(z.string(), z.unknown()).optional(),
+});
+export type SectorPreviewScreen = z.infer<typeof sectorPreviewScreenSchema>;
+
+export const sectorChangelogEntrySchema = z.strictObject({
+  version: z.string().min(1).max(32),
+  date: z.string().min(4).max(32),
+  notes: z.array(z.string().min(1).max(240)).min(1).max(12),
+});
+export type SectorChangelogEntry = z.infer<typeof sectorChangelogEntrySchema>;
+
+export const sectorManifestSchema = z.strictObject({
+  slug: slugSchema,
+  name: z.string().min(1).max(64),
+  tagline: z.string().min(1).max(140),
+  description: z.string().min(1).max(1600),
+  version: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/),
+  sektorCompat: z.string().min(1).max(48),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  tier: sectorTierSchema,
+  category: sectorCategorySchema,
+  icon: z.string().min(1).max(40),
+  author: z.string().min(1).max(80),
+  license: z.string().min(1).max(48),
+  verified: z.boolean().default(true),
+  featured: z.boolean().default(false),
+  viewMode: sectorViewModeSchema,
+  publicApi: z.boolean(),
+  fields: z.array(fieldDefSchema).min(1).max(48),
+  defaultConfig: z.record(z.string(), z.unknown()),
+  features: z.array(z.string().min(1).max(160)).min(1).max(12),
+  changelog: z.array(sectorChangelogEntrySchema).min(1).max(24),
+  previewScreens: z.array(sectorPreviewScreenSchema).min(1).max(8),
+  d1Footprint: z.string().min(1).max(120),
+  permissions: z.array(z.string().min(1).max(80)).max(12),
+  tags: z.array(z.string().min(1).max(32)).max(12),
+});
+export type SectorManifest = z.infer<typeof sectorManifestSchema>;
+
+export const sectorRegistryDocumentSchema = z.strictObject({
+  schemaVersion: z.number().int().positive(),
+  updatedAt: z.string().min(4).max(64),
+  sectors: z.array(sectorManifestSchema).max(200),
+});
+export type SectorRegistryDocument = z.infer<typeof sectorRegistryDocumentSchema>;
+
+export interface InstalledSectorState {
+  slug: string;
+  version: string;
+  tier: SectorTier;
+  enabled: boolean;
+  pinned: boolean;
+  archived: boolean;
+  config: Record<string, unknown>;
+  installedAt: string;
+  updatedAt: string;
+  recordCount: number;
+  manifest: SectorManifest;
+}
+
+export interface SectorCatalogItem extends SectorManifest {
+  installed: boolean;
+  installedState: InstalledSectorState | null;
+  compatible: boolean;
+  codeAvailable: boolean;
+}
+
+export interface SectorRegistryResponse {
+  source: "remote" | "bundled";
+  appVersion: string;
+  sectors: SectorCatalogItem[];
+  installed: InstalledSectorState[];
+}
+
+export const sectorInstallInputSchema = z.strictObject({
+  pinned: z.boolean().optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
+});
+export type SectorInstallInput = z.infer<typeof sectorInstallInputSchema>;
+
+export const sectorPatchInputSchema = z.strictObject({
+  enabled: z.boolean().optional(),
+  pinned: z.boolean().optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
+});
+export type SectorPatchInput = z.infer<typeof sectorPatchInputSchema>;
+
+export interface PublicSectorData {
+  slug: string;
+  name: string;
+  installed: boolean;
+  publicApi: boolean;
+  records: ModuleRecord[];
+}
+
+/**
+ * Injected into `createSektorApp({ codeSectors })` from `apps/sektor/src/sectors/server-registry.ts`.
+ * Typed generically so `@sektor/core` stays runtime-agnostic (zero Hono import).
+ */
+export interface CodeSectorServerDef<TApp = unknown, THelpers = unknown> {
+  slug: string;
+  tier: "code";
+  description: string;
+  registerRoutes: (app: TApp, helpers: THelpers) => void;
+}
+
+export const leadFormSubmitSchema = z.strictObject({
+  name: z.string().min(1).max(120),
+  email: z.email().max(254),
+  company: z.string().max(120).optional(),
+  phone: z.string().max(48).optional(),
+  subject: z.string().max(160).optional(),
+  message: z.string().min(1).max(4000),
+  sourcePath: z.string().max(256).optional(),
+  /** Honeypot field — must be empty or omitted. */
+  website: z.string().max(200).optional(),
+});
+export type LeadFormSubmitInput = z.infer<typeof leadFormSubmitSchema>;
+
+export interface LeadFormSubmission {
+  id: string;
+  status: "new" | "replied" | "archived";
+  createdAt: string;
+  webhookDelivered: boolean;
+}
+
+export const leadFormStatusUpdateSchema = z.strictObject({
+  status: z.enum(["new", "replied", "archived"]),
+});
+export type LeadFormStatusUpdate = z.infer<typeof leadFormStatusUpdateSchema>;
+
+/* ------------------------------------------------------------------ */
+/* 15. v2.1.0 — Auto-Updater, R2 Backups & Atomic Revert               */
+/* ------------------------------------------------------------------ */
+
+export const releaseChannelSchema = z.enum(["stable", "beta"]);
+export type ReleaseChannel = z.infer<typeof releaseChannelSchema>;
+
+export const releaseEntrySchema = z.strictObject({
+  version: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/),
+  channel: releaseChannelSchema,
+  tag: z.string().min(1).max(64),
+  releasedAt: z.string().min(4).max(64),
+  minCompatVersion: z.string().max(32).optional(),
+  breaking: z.boolean().default(false),
+  notes: z.array(z.string().min(1).max(320)).min(1).max(20),
+});
+export type ReleaseEntry = z.infer<typeof releaseEntrySchema>;
+
+export const releaseManifestSchema = z.strictObject({
+  schemaVersion: z.number().int().positive(),
+  latest: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/),
+  latestBeta: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/).optional(),
+  releases: z.array(releaseEntrySchema).min(1).max(100),
+});
+export type ReleaseManifest = z.infer<typeof releaseManifestSchema>;
+
+export const BACKUP_TRIGGERS = ["manual", "pre-upgrade", "pre-revert", "scheduled"] as const;
+export const backupTriggerSchema = z.enum(BACKUP_TRIGGERS);
+export type BackupTrigger = z.infer<typeof backupTriggerSchema>;
+
+/** Tables explicitly excluded from backup/revert to preserve active auth & sessions. */
+export const BACKUP_EXCLUDED_TABLES = ["sektor_users", "sektor_sessions", "sektor_api_tokens"] as const;
+
+export const backupBundleSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  appVersion: z.string().min(1).max(32),
+  createdAt: z.string().min(4).max(64),
+  trigger: backupTriggerSchema,
+  tables: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))),
+});
+export type BackupBundle = z.infer<typeof backupBundleSchema>;
+
+export interface BackupRecord {
+  id: string;
+  r2Key: string;
+  appVersion: string;
+  trigger: BackupTrigger;
+  sha256: string;
+  bytes: number;
+  tableCounts: Record<string, number>;
+  createdAt: string;
+  createdBy: string;
+}
+
+export const updaterConfigInputSchema = z.strictObject({
+  channel: releaseChannelSchema.optional(),
+  autoBackup: z.boolean().optional(),
+  githubRepo: z.string().max(160).optional(),
+  githubWorkflow: z.string().max(120).optional(),
+  githubToken: z.string().max(512).optional(),
+  cfAccountId: z.string().max(120).optional(),
+  cfScriptName: z.string().max(120).optional(),
+  cfToken: z.string().max(512).optional(),
+});
+export type UpdaterConfigInput = z.infer<typeof updaterConfigInputSchema>;
+
+export interface UpdaterConfigStatus {
+  channel: ReleaseChannel;
+  autoBackup: boolean;
+  githubRepo: string;
+  githubWorkflow: string;
+  githubConfigured: boolean;
+  cfAccountId: string;
+  cfScriptName: string;
+  cfConfigured: boolean;
+  encryptionKeyHardened: boolean;
+  updatedAt: string | null;
+}
+
+export const upgradeJobStepSchema = z.enum([
+  "backing_up",
+  "checking_compat",
+  "dispatching",
+  "completed",
+  "manual_required",
+  "failed",
+]);
+export type UpgradeJobStep = z.infer<typeof upgradeJobStepSchema>;
+
+export interface UpgradeJobStatus {
+  id: string;
+  fromVersion: string;
+  targetVersion: string;
+  status: UpgradeJobStep;
+  backupId: string | null;
+  message: string;
+  manualCommand?: string;
+  workflowRunUrl?: string;
+  startedAt: string;
+  updatedAt: string;
+}
+
+export const upgradeRequestSchema = z.strictObject({
+  targetVersion: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/).optional(),
+  skipBackup: z.boolean().optional(),
+});
+export type UpgradeRequestInput = z.infer<typeof upgradeRequestSchema>;
+
+export const revertRequestSchema = z.strictObject({
+  backupId: z.string().regex(/^[a-zA-Z0-9_-]{8,64}$/),
+  rollbackWorker: z.boolean().optional(),
+});
+export type RevertRequestInput = z.infer<typeof revertRequestSchema>;
+
+export interface RevertResult {
+  reverted: true;
+  restoredBackupId: string;
+  preRevertBackupId: string;
+  restoredTables: Record<string, number>;
+  workerRollbackTriggered: boolean;
+  rollbackCommand?: string;
+}
+
+export interface VersionsStatus {
+  currentVersion: string;
+  latestVersion: string;
+  latestRelease: ReleaseEntry | null;
+  updateAvailable: boolean;
+  channel: ReleaseChannel;
+  releases: ReleaseEntry[];
+  pbkdf2Iters: number;
+  lastHashMs: number | null;
+  config: UpdaterConfigStatus;
+  backups: BackupRecord[];
+  jobs: UpgradeJobStatus[];
+}
+
+export interface HealthResponse {
+  ok: true;
+  version: string;
+  db: "ok" | "error";
+  installedSectors: string[];
+  pbkdf2Iters: number;
+}

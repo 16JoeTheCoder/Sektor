@@ -1,6 +1,6 @@
 /** Assembles the Sektor API. Anything it does not own falls through to the next middleware. */
 import { Hono } from "hono";
-import { PREVIEW_PARAM } from "@sektor/core";
+import { PREVIEW_PARAM, type CodeSectorServerDef } from "@sektor/core";
 import { registerAgents } from "./agents";
 import { audited } from "./audit";
 import { bootstrapped, registerAuth, registerLogout, registerPublicAuth, requireAuth } from "./auth";
@@ -15,13 +15,23 @@ import { registerModules } from "./modules";
 import { registerPages } from "./pages";
 import { registerPublic } from "./public";
 import { registerSchemas } from "./schemas";
+import { createCodeSectorHelpers, registerPublicSectors, registerSectors } from "./sectors";
 import { registerSettings } from "./settings";
 import { deferTelemetry, recordTelemetry, registerSentinel, registerTelemetry } from "./telemetry";
+import { registerHealth, registerVersions } from "./versions";
 
 export { recordTelemetry };
 
-export function createSektorApp(): Hono<{ Bindings: Env }> {
+export interface SektorAppOptions {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  codeSectors?: CodeSectorServerDef<any, any>[];
+}
+
+export function createSektorApp(opts?: SektorAppOptions): Hono<{ Bindings: Env }> {
   const api = new Hono<AppEnv>();
+  const codeSectors = opts?.codeSectors ?? [];
+  const codeSectorSlugs = new Set(codeSectors.map((sector) => sector.slug));
+
   // Scoped to this sub-app: errors thrown by pages keep their own handling.
   api.onError((error, c) => {
     const problem = toApiException(error);
@@ -32,16 +42,26 @@ export function createSektorApp(): Hono<{ Bindings: Env }> {
   for (const path of ["/api/*", "/mcp", "/llms.txt", "/llms-full.txt"]) api.use(path, bootstrapped);
   registerMediaFiles(api);
   registerTelemetry(api);
+  registerHealth(api);
   registerPublic(api);
+  registerPublicSectors(api);
   registerMcp(api);
   registerPublicAuth(api);
   registerLogout(api);
+
+  // Tier 2 Code Sectors register their own public & authenticated routes (authenticated routes use helpers.requireAuth).
+  const codeHelpers = createCodeSectorHelpers();
+  for (const sector of codeSectors) {
+    sector.registerRoutes(api, codeHelpers);
+  }
 
   // Everything below needs a session or an admin:write token.
   api.use("/api/*", requireAuth, audited);
   registerAuth(api);
   registerDashboard(api);
   registerModules(api);
+  registerSectors(api, codeSectorSlugs);
+  registerVersions(api);
   registerPages(api);
   registerSchemas(api);
   registerMedia(api);

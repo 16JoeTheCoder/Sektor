@@ -61,9 +61,9 @@ const EDITS: SampleEdit[] = [
   { target: "page:pricing", path: "/sections/1/props/intro", before: "Both plans run the same code.", label: "Say that modules are included", daysAgo: 9 },
   { target: "page:about", path: "/sections/1/props/title", before: "Our principles", label: "Plainer principles title", daysAgo: 7 },
   { target: "theme", path: "/muted", before: "#AEBBD0", label: "Lighter muted text", daysAgo: 5 },
-  { target: "page:home", path: "/sections/3/props/headline", before: "Set it up in minutes", label: "Name the number of commands", daysAgo: 4 },
+  { target: "page:home", path: "/sections/6/props/headline", before: "Set it up in minutes", label: "Name the number of commands", daysAgo: 4 },
   { target: "blog:why-one-worker", path: "/excerpt", before: "The API, the admin, the media library and the public pages share one deployment.", label: "Fuller excerpt", daysAgo: 3 },
-  { target: "page:home", path: "/sections/2/props/title", before: "Everything a site needs", label: "Say it is in one place", daysAgo: 1 },
+  { target: "page:home", path: "/sections/5/props/title", before: "Everything a site needs", label: "Say it is in one place", daysAgo: 1 },
 ];
 
 export function buildSeed(manifest: SiteSchemaManifest, at: Date) {
@@ -94,14 +94,19 @@ export function buildSeed(manifest: SiteSchemaManifest, at: Date) {
     const entry = documents.get(edit.target);
     if (!entry) return [];
     const value = getPointer(entry.doc, edit.path);
-    const earlier = applyPatch(entry.doc, [{ op: "replace", path: edit.path, value: edit.before }]).doc;
-    const ops: JsonPatchOp[] = [{ op: "replace", path: edit.path, value }];
-    const { reverseOps } = applyPatch(earlier, ops);
-    return [{
-      id: `snap_sample${i + 1}`, target: edit.target, label: edit.label, author: "Sample agent", ops: JSON.stringify(ops), reverse: JSON.stringify(reverseOps),
-      changes: JSON.stringify(entry.diff(earlier, entry.doc)), rev: entry.rev, score: entry.score,
-      tokens: Math.max(0, estimateTokens(JSON.stringify(entry.doc)) - estimateTokens(JSON.stringify(ops))), at: stamp(edit.daysAgo, i + 1),
-    }];
+    if (value === undefined) return [];
+    try {
+      const earlier = applyPatch(entry.doc, [{ op: "replace", path: edit.path, value: edit.before }]).doc;
+      const ops: JsonPatchOp[] = [{ op: "replace", path: edit.path, value }];
+      const { reverseOps } = applyPatch(earlier, ops);
+      return [{
+        id: `snap_sample${i + 1}`, target: edit.target, label: edit.label, author: "Sample agent", ops: JSON.stringify(ops), reverse: JSON.stringify(reverseOps),
+        changes: JSON.stringify(entry.diff(earlier, entry.doc)), rev: entry.rev, score: entry.score,
+        tokens: Math.max(0, estimateTokens(JSON.stringify(entry.doc)) - estimateTokens(JSON.stringify(ops))), at: stamp(edit.daysAgo, i + 1),
+      }];
+    } catch {
+      return [];
+    }
   });
 
   return {

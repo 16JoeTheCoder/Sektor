@@ -36,11 +36,17 @@ export function Hosts() {
           <><Button onClick={() => answer(false)} autoFocus>Cancel</Button><Button variant={request.tone === "danger" ? "danger" : "primary"} onClick={() => answer(true)}>{request.confirmLabel}</Button></>
         }><p className="text-soft">{request.body}</p></Modal>
       )}
-      <div ref={tray} popover="manual" role="status" aria-live="polite" className="fixed inset-x-0 top-auto bottom-4 mx-auto my-0 w-[min(24rem,calc(100vw-2rem))] gap-2 overflow-visible border-0 bg-transparent p-0 text-ink open:grid">
+      <div
+        ref={tray}
+        popover="manual"
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed top-auto right-4 bottom-4 left-4 z-50 m-0 w-auto gap-2 overflow-visible border-0 bg-transparent p-0 text-ink open:grid sm:right-5 sm:bottom-5 sm:left-auto sm:w-96"
+      >
         {toasts.map((item) => {
           const Icon = ICONS[item.tone];
           return (
-            <div key={item.id} className="anim-rise card flex items-start gap-3 border-edge! bg-raised! py-2.5 pr-2 pl-3.5 shadow-xl shadow-black/40">
+            <div key={item.id} className="anim-rise card pointer-events-auto flex items-start gap-3 border-edge! bg-card! py-2.5 pr-2 pl-3.5" style={{ boxShadow: "var(--adm-shadow-pop)" }}>
               <Icon size={18} className={`mt-1.5 shrink-0 ${COLORS[item.tone]}`} aria-hidden />
               <p className="min-w-0 flex-1 py-1 text-[0.8125rem] leading-5 break-words">{item.text}</p>
               <IconButton label="Dismiss" icon={X} onClick={() => setToasts((list) => list.filter((entry) => entry.id !== item.id))} />

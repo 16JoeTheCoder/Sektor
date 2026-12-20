@@ -45,9 +45,8 @@ export function Ring({ value, size = 44, stroke = 4, label, children, color }: {
   return (
     <span className="relative inline-grid shrink-0 place-items-center" style={{ width: size, height: size }} role="img" aria-label={label}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#22335600" strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#223356" strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color ?? (scoreTone(clamped) === "ok" ? "#10b981" : "#f59e0b")} strokeWidth={stroke} strokeLinecap="round"
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--adm-border)" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color ?? (scoreTone(clamped) === "ok" ? "var(--adm-success)" : "var(--adm-warning)")} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={length} strokeDashoffset={length * (1 - clamped / 100)} style={{ transition: "stroke-dashoffset .6s cubic-bezier(.25,1,.5,1)" }} />
       </svg>
       <span className="num absolute inset-0 grid place-items-center text-xs font-semibold" aria-hidden>{children ?? Math.round(clamped)}</span>
@@ -101,8 +100,8 @@ interface OverlayProps { title: string; onClose: () => void; children: ReactNode
 export function Modal({ title, onClose, children, footer, testId, width = "32rem", description }: OverlayProps) {
   const id = useId();
   return (
-    <dialog {...useDialog(onClose)} aria-labelledby={id} data-testid={testId} style={{ "--w": width } as CSSProperties}
-      className="anim-rise m-auto max-h-[calc(100dvh-2rem)] w-[min(var(--w),calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-xl border border-line bg-card p-0 text-ink shadow-2xl shadow-black/50 backdrop:bg-[#03060c]/75">
+    <dialog {...useDialog(onClose)} aria-labelledby={id} data-testid={testId} style={{ "--w": width, boxShadow: "var(--adm-shadow-pop)" } as CSSProperties}
+      className="anim-rise m-auto max-h-[calc(100dvh-2rem)] w-[min(var(--w),calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-xl border border-line bg-card p-0 text-ink">
       <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
         <header className="flex items-start gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0 flex-1">
@@ -120,8 +119,8 @@ export function Modal({ title, onClose, children, footer, testId, width = "32rem
 export function SlideOver({ title, onClose, children, footer, testId, width = "27rem" }: OverlayProps) {
   const id = useId();
   return (
-    <dialog {...useDialog(onClose)} aria-labelledby={id} data-testid={testId} style={{ "--w": width } as CSSProperties}
-      className="anim-left my-0 mr-0 ml-auto h-dvh max-h-none w-[min(var(--w),100vw)] max-w-none overflow-hidden border-0 border-l border-line bg-card p-0 text-ink shadow-2xl shadow-black/50 backdrop:bg-[#03060c]/70">
+    <dialog {...useDialog(onClose)} aria-labelledby={id} data-testid={testId} style={{ "--w": width, boxShadow: "var(--adm-shadow-pop)" } as CSSProperties}
+      className="anim-left my-0 mr-0 ml-auto h-dvh max-h-none w-[min(var(--w),100vw)] max-w-none overflow-hidden border-0 border-l border-line bg-card p-0 text-ink">
       <div className="flex h-full flex-col">
         <header className="flex items-center gap-4 border-b border-line px-5 py-3.5">
           <h2 id={id} className="min-w-0 flex-1 truncate font-display text-base font-semibold tracking-tight">{title}</h2>
@@ -186,7 +185,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     <div role="group" aria-label={label} className="inline-flex shrink-0 rounded-lg border border-line bg-well p-0.5">
       {options.map(({ value: option, label: text, icon: Icon, testId, iconOnly }) => (
         <button key={option} type="button" aria-pressed={value === option} aria-label={iconOnly ? text : undefined} title={iconOnly ? text : undefined} data-testid={testId} onClick={() => onChange(option)}
-          className={cx("inline-flex min-h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors pointer-coarse:min-h-9", value === option ? "bg-[#22345a] text-ink" : "text-dim hover:text-ink")}>
+          className={cx("inline-flex min-h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors pointer-coarse:min-h-9", value === option ? "bg-accent text-accent-ink" : "text-dim hover:text-ink")}>
           {Icon && <Icon size={15} aria-hidden />}{!iconOnly && text}
         </button>
       ))}
@@ -198,7 +197,7 @@ export function Field({ label, hint, error, children, id, trailing }: { label: s
     <div className="grid min-w-0 gap-1.5">
       <div className="flex min-h-5 items-center justify-between gap-2"><label className="label" htmlFor={id}>{label}</label>{trailing}</div>
       {children}
-      {error ? <p className="flex items-center gap-1.5 text-xs text-[#fbc565]" role="alert"><TriangleAlert size={13} aria-hidden />{error}</p> : hint ? <p className="text-xs text-dim">{hint}</p> : null}
+      {error ? <p className="flex items-center gap-1.5 text-xs text-warn" role="alert"><TriangleAlert size={13} aria-hidden />{error}</p> : hint ? <p className="text-xs text-dim">{hint}</p> : null}
     </div>
   );
 }
@@ -218,7 +217,7 @@ export function CharBar({ length, min, max, label }: { length: number; min: numb
   const good = length >= min && length <= max;
   return (
     <div className="grid gap-1" role="img" aria-label={`${label}: ${length} characters, ${min} to ${max} recommended`}>
-      <div className="relative h-1 overflow-hidden rounded-full bg-[#223356]"><div className={cx("h-full rounded-full transition-[width]", good ? "bg-ok" : "bg-warn")} style={{ width: `${Math.min(100, (length / max) * 100)}%` }} /></div>
+      <div className="relative h-1 overflow-hidden rounded-full bg-raised"><div className={cx("h-full rounded-full transition-[width]", good ? "bg-ok" : "bg-warn")} style={{ width: `${Math.min(100, (length / max) * 100)}%` }} /></div>
       <div className="flex justify-between text-xs text-dim"><span>{good ? "Good length" : length < min ? "Too short" : "Too long"}</span><span className="num">{length} of {min} to {max}</span></div>
     </div>
   );
@@ -233,7 +232,7 @@ export function JsonView({ value, className, testId }: { value: unknown; classNa
     <pre tabIndex={0} data-testid={testId} className={cx("well overflow-auto p-3.5 font-mono whitespace-pre-wrap [overflow-wrap:anywhere] text-xs leading-5 text-dim", className)}>
       {parts.map((part, i) => {
         if (i % 2 === 0) return part;
-        const color = part.startsWith('"') ? (/:$/.test(part) ? "text-[#8fc2ff]" : "text-[#7ddfbe]") : /^[tfn]/.test(part) ? "text-[#c4b0ff]" : "text-[#fbc565]";
+        const color = part.startsWith('"') ? (/:$/.test(part) ? "text-accent" : "text-ok") : /^[tfn]/.test(part) ? "text-ink font-medium" : "text-warn";
         return <span key={i} className={color}>{part}</span>;
       })}
     </pre>
@@ -265,7 +264,7 @@ export function JsonEditor({ value, onChange, label, rows = 12, testId }: { valu
             setError(cause instanceof Error ? cause.message : "This is not valid JSON.");
           }
         }} />
-      {error && <p role="alert" className="text-xs text-[#fbc565]">{error}</p>}
+      {error && <p role="alert" className="text-xs text-warn">{error}</p>}
     </div>
   );
 }

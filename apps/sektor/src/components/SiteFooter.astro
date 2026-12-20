@@ -1,19 +1,56 @@
 ---
-import type { PublicSite } from "@sektor/core";
+import type { FactValue, PublicSite } from "@sektor/core";
 import { safeUrl } from "./markdown";
-interface Props { site: PublicSite["manifest"]["site"] }
-const { site } = Astro.props;
+import { resolveFactsText } from "./props";
+
+interface Props {
+  site: PublicSite["manifest"]["site"];
+  facts?: Record<string, FactValue>;
+  brandName?: string;
+  brandTagline?: string;
+  logoUrl?: string;
+}
+
+const { site, facts = {}, brandName, brandTagline, logoUrl = "" } = Astro.props;
+const displayBrand = brandName || resolveFactsText(facts.site_name || site.name, facts) || site.name;
+const displayTagline = brandTagline || resolveFactsText(facts.site_tagline || site.tagline, facts) || site.tagline;
+const footerNote = resolveFactsText(site.footer.note, facts);
+const version = resolveFactsText(facts.version, facts);
 ---
 <footer class="site-footer">
   <div class="wrap footer-inner">
     <div class="footer-lead">
-      <p class="footer-name">{site.name}</p>
-      <p class="footer-tagline">{site.tagline}</p>
+      <p class="footer-name">
+        {logoUrl ? (
+          <img class="wordmark-logo" src={logoUrl} alt="" width="22" height="22" decoding="async" />
+        ) : (
+          <span class="wordmark-mark" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+          </span>
+        )}{" "}
+        <span>{displayBrand}</span>
+        {version && <Fragment>{" "}<span class="footer-version">v{version}</span></Fragment>}
+      </p>
+      <p class="footer-tagline">{displayTagline}</p>
     </div>
     <nav class="footer-links" aria-label="Footer">
-      <ul role="list">{site.nav.map((item) => <li><a href={safeUrl(item.href) || "/"}>{item.label}</a></li>)}</ul>
-      <ul role="list">{site.footer.links.map((item) => <li><a href={safeUrl(item.href) || "/"}>{item.label}</a></li>)}</ul>
+      <ul role="list">
+        {site.nav.map((item) => (
+          <li><a href={safeUrl(resolveFactsText(item.href, facts)) || "/"}>{resolveFactsText(item.label, facts)}</a></li>
+        ))}
+      </ul>
+      <ul role="list">
+        {site.footer.links.map((item) => {
+          const href = safeUrl(resolveFactsText(item.href, facts)) || "/";
+          const external = /^https?:\/\//i.test(href);
+          return (
+            <li>
+              <a href={href} rel={external ? "noopener noreferrer" : undefined}>{resolveFactsText(item.label, facts)}</a>
+            </li>
+          );
+        })}
+      </ul>
     </nav>
-    <p class="footer-note">{site.footer.note}</p>
+    <p class="footer-note">{footerNote}</p>
   </div>
 </footer>

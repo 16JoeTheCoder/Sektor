@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "latest": "2.1.0",
+  "latestBeta": "2.1.0",
+  "releases": [
+    {
+      "version": "2.1.0",
+      "channel": "stable",
+      "tag": "v2.1.0",
+      "releasedAt": "2026-12-20T00:00:00Z",
+      "minCompatVersion": "2.0.0",
+      "breaking": false,
+      "notes": [
+        "Tier 1 (Runtime) and Tier 2 (Code) Stackable Sectors Engine with repo-hosted registry/sectors.json and Steam-style Sectors Store.",
+        "Low-friction Auto-Updater with Settings -> Versions, R2 backups, path-scoped GitHub Actions core upgrades, and atomic D1 content revert.",
+        "Five fixed APCA-checked Admin Themes (Slate Blue, Obsidian Carbon, Midnight Cobalt, Architectural Vellum, Crisp Paper) and elevated public landing architecture.",
+        "Hardened PBKDF2 default (25,000 iterations) with transparent down-rehash for Workers Free CPU headroom, strict owner/editor/viewer RBAC, and verified 5-tool MCP workflow."
+      ]
+    },
+    {
+      "version": "2.0.0",
+      "channel": "stable",
+      "tag": "v2.0.0",
+      "releasedAt": "2026-12-10T00:00:00Z",
+      "minCompatVersion": "2.0.0",
+      "breaking": true,
+      "notes": [
+        "Unified single-Worker architecture: Hono API/MCP, Astro 7 SSR, React 19 Admin, D1/KV/R2.",
+        "1:1 sektor.schema.json binding with live preview iframe, APCA contrast gate, and launch policy checks.",
+        "5-tool MCP server (site_brief, cms_read, cms_patch, cms_verify, cms_memory) within 380-token L0 budget."
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "channel": "stable",
+      "tag": "v0.4.0",
+      "releasedAt": "2026-11-15T00:00:00Z",
+      "minCompatVersion": "0.4.0",
+      "breaking": false,
+      "notes": [
+        "Legacy plugin-architecture milestone superseded by Sektor v2.0 single-Worker core."
+      ]
+    }
+  ]
+}

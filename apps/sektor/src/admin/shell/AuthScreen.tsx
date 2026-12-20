@@ -15,18 +15,18 @@ function Schematic() {
   ];
   return (
     <svg viewBox="0 0 640 372" className="w-full" aria-hidden>
-      <rect x="20" y="16" width="420" height="340" rx="10" fill="#0a1222" stroke="#24365a" />
-      <path d="M20 40h420" stroke="#24365a" /><circle cx="36" cy="28" r="3" fill="#314670" /><circle cx="47" cy="28" r="3" fill="#314670" /><circle cx="58" cy="28" r="3" fill="#314670" />
+      <rect x="20" y="16" width="420" height="340" rx="10" fill="var(--adm-card)" stroke="var(--adm-border)" />
+      <path d="M20 40h420" stroke="var(--adm-border)" /><circle cx="36" cy="28" r="3" fill="var(--adm-edge)" /><circle cx="47" cy="28" r="3" fill="var(--adm-edge)" /><circle cx="58" cy="28" r="3" fill="var(--adm-edge)" />
       {rows.map((row, i) => {
         const y = 66 + i * 48;
         const mid = row.y + row.h / 2;
         return (
           <g key={row.label}>
-            <rect x={row.x} y={row.y} width={row.w} height={row.h} rx="4" fill={i === 2 ? "#2563eb" : "#15203a"} stroke={i === 2 ? "#3b82f6" : "#314670"} />
-            <path d={`M${row.x + row.w} ${mid}C${Math.max(row.x + row.w + 60, 440)} ${mid} 440 ${y + 13} 482 ${y + 13}`} fill="none" stroke="#3b82f6" strokeOpacity=".55" />
-            <circle cx={row.x + row.w} cy={mid} r="2.5" fill="#38bdf8" />
-            <rect x="482" y={y} width="140" height="26" rx="6" fill="#0e1628" stroke="#24365a" />
-            <text x="494" y={y + 17} fill="#b3c1db" fontSize="11" fontFamily="var(--font-sans)">{row.label}</text>
+            <rect x={row.x} y={row.y} width={row.w} height={row.h} rx="4" fill={i === 2 ? "var(--adm-accent)" : "var(--adm-card-alt)"} stroke={i === 2 ? "var(--adm-accent)" : "var(--adm-border)"} />
+            <path d={`M${row.x + row.w} ${mid}C${Math.max(row.x + row.w + 60, 440)} ${mid} 440 ${y + 13} 482 ${y + 13}`} fill="none" stroke="var(--adm-accent)" strokeOpacity=".6" />
+            <circle cx={row.x + row.w} cy={mid} r="2.5" fill="var(--adm-accent)" />
+            <rect x="482" y={y} width="140" height="26" rx="6" fill="var(--adm-card)" stroke="var(--adm-border)" />
+            <text x="494" y={y + 17} fill="var(--adm-ink)" fontSize="11" fontFamily="var(--font-sans)">{row.label}</text>
           </g>
         );
       })}
@@ -78,9 +78,9 @@ export function AuthScreen({ mode, onDone, onAlreadySetUp }: { mode: "setup" | "
                   value={password} onChange={(event) => setPassword(event.target.value)} aria-describedby={error ? ids.error : undefined} />
                 <IconButton label={visible ? "Hide password" : "Show password"} icon={visible ? EyeOff : Eye} onClick={() => setVisible(!visible)} className="absolute top-1/2 right-1 -translate-y-1/2" />
               </div>
-              {setup && <p className={cx("num text-xs", password.length >= GOOD_LENGTH ? "text-[#5ee0b0]" : "text-dim")}>{password.length >= GOOD_LENGTH ? "Long enough" : `${password.length} of ${GOOD_LENGTH} characters`}</p>}
+              {setup && <p className={cx("num text-xs", password.length >= GOOD_LENGTH ? "text-ok" : "text-dim")}>{password.length >= GOOD_LENGTH ? "Long enough" : `${password.length} of ${GOOD_LENGTH} characters`}</p>}
             </div>
-            {error && <p id={ids.error} role="alert" className="flex items-start gap-2 text-[0.8125rem] text-[#fbc565]"><TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />{error}</p>}
+            {error && <p id={ids.error} role="alert" className="flex items-start gap-2 text-[0.8125rem] text-warn"><TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />{error}</p>}
             <Button type="submit" variant="primary" busy={busy} className="min-h-11 w-full text-sm!">{setup ? "Create account" : "Sign in"}</Button>
           </form>
         </div>

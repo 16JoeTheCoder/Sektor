@@ -1,22 +1,28 @@
 ---
-import { records, rootAttrs, str, textHook, type SectionProps } from "../props";
+import { records, resolveFactsText, rootAttrs, textHook, type SectionProps } from "../props";
+
 type Props = SectionProps;
-const { section, index, edit } = Astro.props;
+const { section, facts, index, edit } = Astro.props;
 const p = section.props;
 const f = textHook(edit);
-const metrics = records(p.metrics);
+const title = resolveFactsText(p.title, facts);
+const metrics = records(p.metrics).map((metric) => ({
+  value: resolveFactsText(metric.value, facts),
+  unit: resolveFactsText(metric.unit, facts),
+  label: resolveFactsText(metric.label, facts),
+}));
 const Title = index === 0 ? "h1" : "h2";
 ---
 <section {...rootAttrs(section, edit)} class:list={["band", "metrics", p.tone === "surface" && "tone-surface"]}>
   <div class="wrap">
-    {str(p.title) && <Title class="metrics-title" {...f("/title")}>{str(p.title)}</Title>}
+    {title && <Title class="metrics-title" {...f("/title")}>{title}</Title>}
     <dl class="metrics-row" style={`--n:${Math.max(1, metrics.length)}`}>
       {metrics.map((metric, i) => (
         <div class="metric">
-          <dt {...f(`/metrics/${i}/label`)}>{str(metric.label)}</dt>
+          <dt {...f(`/metrics/${i}/label`)}>{metric.label}</dt>
           <dd>
-            <span class="metric-value" {...f(`/metrics/${i}/value`)}>{str(metric.value)}</span>
-            {str(metric.unit) && <Fragment>{" "}<span class="metric-unit" {...f(`/metrics/${i}/unit`)}>{str(metric.unit)}</span></Fragment>}
+            <span class="metric-value" {...f(`/metrics/${i}/value`)}>{metric.value}</span>
+            {metric.unit && <Fragment>{" "}<span class="metric-unit" {...f(`/metrics/${i}/unit`)}>{metric.unit}</span></Fragment>}
           </dd>
         </div>
       ))}

@@ -9,6 +9,7 @@ import { reply, type AppEnv } from "./http";
 import { TOOL_DEFINITIONS, toolListTokens } from "./mcp-tools";
 import { listModules, MODULES_SQL, toModule } from "./modules";
 import { listPages } from "./pages";
+import { listInstalledSectors } from "./sectors";
 import { SAMPLE_PREFIX } from "./seed";
 import { OPEN_PACKETS_SQL, toPacket } from "./telemetry";
 
@@ -74,6 +75,60 @@ function compareTasks(pages: { slug: string; content: PageContent }[]): Dashboar
   });
 }
 
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  "admin_theme.update": "Updated admin theme",
+  "versions.backup.create": "Created R2 backup",
+  "versions.config": "Updated updater settings",
+  "versions.config.update": "Updated updater settings",
+  "versions.upgrade": "Started core upgrade",
+  "versions.upgrade.start": "Started core upgrade",
+  "versions.revert": "Reverted site from backup",
+  "sector.install": "Installed a Sector",
+  "sector.patch": "Updated Sector settings",
+  "sector.update": "Updated Sector settings",
+  "sector.uninstall": "Uninstalled a Sector",
+  "sector.purge": "Purged a Sector",
+  "lead_forms.status": "Updated lead status",
+  "page.create": "Created a page",
+  "page.save": "Saved page draft",
+  "page.publish": "Published a page",
+  "page.delete": "Deleted a page",
+  "page.restore": "Restored page revision",
+  "theme.update": "Updated site theme",
+  "facts.update": "Updated site facts",
+  "token.create": "Created API token",
+  "token.revoke": "Revoked API token",
+  "user.create": "Added team member",
+  "user.password": "Reset member password",
+  "user.delete": "Removed team member",
+  "module.create": "Created a module",
+  "module.update": "Updated module settings",
+  "module.delete": "Deleted a module",
+  "module.reorder": "Reordered sidebar modules",
+  "record.create": "Created a record",
+  "record.save": "Updated a record",
+  "record.delete": "Deleted a record",
+  "schema.sync": "Synced site schema",
+  "snapshot.rollback": "Rolled back agent edit",
+  "branch.create": "Created content branch",
+  "branch.merge": "Merged content branch",
+  "branch.discard": "Discarded content branch",
+  "cms_patch": "Applied MCP patch",
+  "cms_memory.update_fact": "Updated fact via MCP",
+  "cms_memory.flight_rollback": "Rolled back via MCP",
+  "cms_memory.write_decision": "Recorded decision via MCP",
+};
+
+function formatAuditAction(action: string): string {
+  const mapped = AUDIT_ACTION_LABELS[action];
+  if (mapped) return mapped;
+  if (/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i.test(action) || /^[a-z0-9]+_[a-z0-9_]+$/i.test(action)) {
+    const words = action.replace(/[._]+/g, " ").trim();
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : action;
+  }
+  return action;
+}
+
 async function dashboardOverview(env: Env): Promise<DashboardOverview> {
   const days = lastDays();
   const [telemetry, modules, pages, media, posts, packets, audit, samples] = await env.DB.batch([
@@ -94,7 +149,10 @@ async function dashboardOverview(env: Env): Promise<DashboardOverview> {
   const files = rows<{ created_at: string; bytes: number }>(media);
   const alerts = rows<Parameters<typeof toPacket>[0]>(packets).map(toPacket);
   const contrast = checkTheme(ctx.theme.tokens);
-  const recent = rows<DashboardOverview["recent"][number]>(audit);
+  const recent = rows<DashboardOverview["recent"][number]>(audit).map((entry) => ({
+    ...entry,
+    action: formatAuditAction(entry.action),
+  }));
   const custom = rows<Parameters<typeof toModule>[0]>(modules).map(toModule).filter((module) => !module.builtIn);
   const week = (pick: (point: DayPoint) => number, combine: (values: number[]) => number) =>
     deltaPct(combine(series.slice(-7).map(pick)), combine(series.slice(0, 7).map(pick)));
@@ -134,15 +192,36 @@ export async function siteBrief(env: Env, ctx: SiteContext, refresh = false): Pr
     const cached = await env.KV.get(key).catch(() => null);
     if (cached) return cached;
   }
-  const [pages, modules, counts] = await Promise.all([
-    listPages(env), listModules(env),
+  const [pages, modules, installedSectors, counts] = await Promise.all([
+    listPages(env), listModules(env), listInstalledSectors(env, false),
     env.DB.prepare(`SELECT (SELECT COUNT(*) FROM sektor_blog_posts) AS posts, (SELECT COUNT(*) FROM sektor_media) AS media,
       (SELECT json_group_array(slug) FROM sektor_branches WHERE status = 'open') AS branches`).first<{ posts: number; media: number; branches: string }>(),
   ]);
-  const brief = compileBrief({
+  let brief = compileBrief({
     name: ctx.manifest.site.name, tagline: ctx.manifest.site.tagline, pages, sectionTypes: ctx.manifest.sections.map((section) => section.type), facts: ctx.factMap,
     modules: modules satisfies ModuleManifest[], posts: counts?.posts ?? 0, media: counts?.media ?? 0, themeRev: ctx.theme.rev, openBranches: parse(counts?.branches ?? "[]"),
   });
+  const activeSectors = installedSectors.filter((sector) => sector.enabled);
+  if (activeSectors.length > 0) {
+    const parts = activeSectors.map((sector) => `${sector.slug}(${sector.tier === "code" ? "code" : "rt"},${sector.recordCount})`);
+    const fullLine = `\nSectors: ${parts.join(", ")}`;
+    if (estimateTokens(brief + fullLine) <= BRIEF_TOKEN_BUDGET) {
+      brief += fullLine;
+    } else {
+      // Trim to guarantee L0 strictly stays <= BRIEF_TOKEN_BUDGET (380 tokens).
+      const fitted: string[] = [];
+      for (const part of parts) {
+        const candidate = `\nSectors: ${[...fitted, part].join(", ")}`;
+        if (estimateTokens(brief + candidate) > BRIEF_TOKEN_BUDGET) break;
+        fitted.push(part);
+      }
+      if (fitted.length > 0) {
+        const suffix = fitted.length < parts.length ? `, +${parts.length - fitted.length}` : "";
+        const line = `\nSectors: ${fitted.join(", ")}${suffix}`;
+        if (estimateTokens(brief + line) <= BRIEF_TOKEN_BUDGET) brief += line;
+      }
+    }
+  }
   // Free accounts get 1,000 KV writes a day. Losing one only means compiling the brief again.
   await env.KV.put(key, brief, { expirationTtl: 86_400 }).catch((error: unknown) => console.warn("brief cache", error));
   return brief;

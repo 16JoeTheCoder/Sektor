@@ -2,11 +2,12 @@ import { cf } from "@astrojs/cloudflare/hono";
 import { astro } from "astro/hono";
 import type { MiddlewareHandler } from "hono";
 import { createSektorApp, maintenance, recordTelemetry } from "./server/app";
+import { CODE_SECTORS_SERVER } from "./sectors/server-registry";
 
 type AppEnv = { Bindings: Env };
 
 /** Owns /api/*, /mcp, /media/*, /llms*.txt and /_sektor/*. Everything else falls through to Astro. */
-const app = createSektorApp();
+const app = createSektorApp({ codeSectors: CODE_SECTORS_SERVER });
 
 app.use(async (c, next) => {
   await next();

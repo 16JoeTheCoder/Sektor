@@ -2,9 +2,10 @@
 /** Renders section types that were added to the schema without a dedicated component, so no content is ever lost. */
 import Actions from "../Actions.astro";
 import Picture from "../Picture.astro";
-import { isRecord, link, list, media, records, rootAttrs, str, textHook, type SectionProps } from "../props";
+import { isRecord, link, list, media, records, resolveFactsText, rootAttrs, str, textHook, type SectionProps } from "../props";
+
 type Props = SectionProps;
-const { section, index, edit } = Astro.props;
+const { section, facts, index, edit } = Astro.props;
 const f = textHook(edit);
 const entries = Object.entries(section.props);
 const titleKey = ["title", "headline", "name"].find((key) => str(section.props[key]));
@@ -12,23 +13,35 @@ const Title = index === 0 ? "h1" : "h2";
 ---
 <section {...rootAttrs(section, edit)} class="band generic">
   <div class="wrap">
-    {titleKey && <header class="section-head"><Title class="title" {...f(`/${titleKey}`)}>{str(section.props[titleKey])}</Title></header>}
+    {titleKey && (
+      <header class="section-head">
+        <Title class="title" {...f(`/${titleKey}`)}>{resolveFactsText(section.props[titleKey], facts)}</Title>
+      </header>
+    )}
     {entries.filter(([key]) => key !== titleKey).map(([key, value]) => {
       const image = media(value);
       if (image) return <Picture image={image} class="story-image" />;
-      if (link(value)) return <Actions primary={value} primaryPath={`/${key}`} edit={edit} />;
+      if (link(value, facts)) return <Actions primary={value} primaryPath={`/${key}`} facts={facts} edit={edit} />;
       if (Array.isArray(value)) return (
         <ul class="feature-list cols-3" role="list">
           {value.some(isRecord)
             ? records(value).map((item, i) => (
                 <li class="feature">
-                  {Object.entries(item).filter(([, entry]) => typeof entry === "string" && entry !== "").map(([field, entry]) => <p {...f(`/${key}/${i}/${field}`)}>{str(entry)}</p>)}
+                  {Object.entries(item)
+                    .filter(([, entry]) => typeof entry === "string" && entry !== "")
+                    .map(([field, entry]) => (
+                      <p {...f(`/${key}/${i}/${field}`)}>{resolveFactsText(entry, facts)}</p>
+                    ))}
                 </li>
               ))
-            : list(value).map((item, i) => <li class="feature"><p {...f(`/${key}/${i}`)}>{str(item)}</p></li>)}
+            : list(value).map((item, i) => (
+                <li class="feature"><p {...f(`/${key}/${i}`)}>{resolveFactsText(item, facts)}</p></li>
+              ))}
         </ul>
       );
-      return typeof value === "string" && value !== "" && !/^#[0-9a-f]{6}$/i.test(value) ? <p class="intro" {...f(`/${key}`)}>{value}</p> : null;
+      return typeof value === "string" && value !== "" && !/^#[0-9a-f]{6}$/i.test(value) ? (
+        <p class="intro" {...f(`/${key}`)}>{resolveFactsText(value, facts)}</p>
+      ) : null;
     })}
   </div>
 </section>

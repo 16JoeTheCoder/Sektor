@@ -2,7 +2,7 @@
 import type { Hono } from "hono";
 import {
   hydrateDefaults, llmsFull, llmsIndex, pageToMarkdown, postToMarkdown, resolveSections, resolveSeo, resolveText,
-  type AuthUser, type PageContent, type PublicLoader, type PublicPage, type PublicPost, type PublicSite, type SectionInstance,
+  type AuthUser, type PageContent, type PublicLoader, type PublicPage, type PublicPost, type PublicSectorData, type PublicSite, type SectionInstance,
 } from "@sektor/core";
 import { sessionUser } from "./auth";
 import { toPost } from "./blog";
@@ -11,6 +11,7 @@ import { branchPreview } from "./branches";
 import { loadContext, type PageRow, type PostRow, type SiteContext } from "./db";
 import { ApiException, notFound, reply, type AppContext, type AppEnv } from "./http";
 import { draftOf, liveOf } from "./pages";
+import { loadPublicSectorData } from "./sectors";
 
 /** Fills missing fields, applies facts and drops sections whose type no longer exists. */
 function present(ctx: SiteContext, slug: string, content: PageContent, updatedAt: string, draft: boolean): PublicPage {
@@ -74,8 +75,12 @@ function createLoader(env: Env, request: Request): Loader {
       const visible = row.status === "published" || (options?.draft === true && (await user()) !== null);
       return visible ? toPublicPost(row) : null;
     },
+    sector: (slug) => once<PublicSectorData>(`sector ${slug}`, () => loadPublicSectorData(env, slug)),
   };
 }
+
+/** Loads published records for an installed publicApi Sector directly in Astro SSR. */
+export const loadPublicSector = (env: Env, slug: string): Promise<PublicSectorData> => loadPublicSectorData(env, slug);
 
 export const createPublicLoader = (env: Env, request: Request): PublicLoader => createLoader(env, request);
 

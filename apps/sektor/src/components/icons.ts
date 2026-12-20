@@ -10,9 +10,13 @@ export const ICONS: Readonly<Record<string, string>> = {
   Rocket: "<path d='M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5'></path><path d='M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09'></path><path d='M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z'></path><path d='M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05'></path>",
   Layers: "<path d='M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z'></path><path d='M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12'></path><path d='M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17'></path>",
   Terminal: "<path d='M12 19h8'></path><path d='m4 17 6-6-6-6'></path>",
+  Blocks: "<rect width='7' height='7' x='14' y='3' rx='1'></rect><path d='M10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3'></path>",
+  Code2: "<path d='m18 16 4-4-4-4'></path><path d='m6 8-4 4 4 4'></path><path d='m14.5 4-5 16'></path>",
   Menu: "<path d='M4 5h16'></path><path d='M4 12h16'></path><path d='M4 19h16'></path>",
   X: "<path d='M18 6 6 18'></path><path d='m6 6 12 12'></path>",
   ArrowRight: "<path d='M5 12h14'></path><path d='m12 5 7 7-7 7'></path>",
   ArrowUpRight: "<path d='M7 7h10v10'></path><path d='M7 17 17 7'></path>",
+  ArrowLeft: "<path d='M19 12H5'></path><path d='m12 19-7-7 7-7'></path>",
   Check: "<path d='M20 6 9 17l-5-5'></path>",
+  RotateCcw: "<path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'></path><path d='M3 3v5h5'></path>",
 };

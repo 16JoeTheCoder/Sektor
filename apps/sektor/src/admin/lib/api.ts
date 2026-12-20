@@ -1,4 +1,4 @@
-import type { ApiResponse, ErrorCode, MediaAsset, RouteBody, RouteKey, RouteRes } from "@sektor/core";
+import type { ApiResponse, ApiRoutes, ErrorCode, MediaAsset, RouteKey, RouteRes } from "@sektor/core";
 
 export class ApiFailure extends Error {
   constructor(readonly code: ErrorCode | "OFFLINE", message: string, readonly details?: unknown) {
@@ -7,11 +7,22 @@ export class ApiFailure extends Error {
   }
 }
 
+type HasRequiredBody<K extends RouteKey> = ApiRoutes[K] extends { body: infer _ } ? true : false;
+type HasBodyProp<K extends RouteKey> = "body" extends keyof ApiRoutes[K] ? true : false;
+type OptionalBody<K extends RouteKey> = ApiRoutes[K] extends { body?: infer B } ? B : undefined;
+
+type BodyOption<K extends RouteKey> =
+  HasBodyProp<K> extends false
+    ? { body?: undefined }
+    : HasRequiredBody<K> extends true
+      ? { body: ApiRoutes[K] extends { body: infer B } ? B : never }
+      : { body?: OptionalBody<K> };
+
 type Options<K extends RouteKey> = {
   params?: Record<string, string | number>;
   query?: Record<string, string | number | undefined>;
   signal?: AbortSignal;
-} & (RouteBody<K> extends undefined ? { body?: undefined } : { body: RouteBody<K> });
+} & BodyOption<K>;
 
 export const SIGNED_OUT_EVENT = "sektor:signed-out";
 const signedOut = () => window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
@@ -30,7 +41,7 @@ function unwrap<T>(payload: ApiResponse<T> | null, status: number): T {
 }
 
 /** The one typed client for every REST route. Throws ApiFailure with the server's code and details. */
-export async function api<K extends RouteKey>(key: K, ...rest: RouteBody<K> extends undefined ? [options?: Options<K>] : [options: Options<K>]): Promise<RouteRes<K>> {
+export async function api<K extends RouteKey>(key: K, ...rest: HasRequiredBody<K> extends true ? [options: Options<K>] : [options?: Options<K>]): Promise<RouteRes<K>> {
   const options = rest[0];
   const [method = "GET", template = ""] = key.split(" ");
   let response: Response;

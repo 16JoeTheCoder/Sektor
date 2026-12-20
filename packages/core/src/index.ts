@@ -13,6 +13,8 @@ export * from "./media";
 export * from "./sentinel";
 export * from "./brief";
 export * from "./branch";
+export * from "./sectors";
+export * from "./versions";
 
 /** Compile-time proof that the module exports match the frozen CoreEngine contract. */
 export const core = {

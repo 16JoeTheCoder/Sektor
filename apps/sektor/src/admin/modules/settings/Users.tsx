@@ -30,8 +30,8 @@ function AddUser({ onClose, onAdded }: { onClose: () => void; onAdded: (user: Au
         <Field label="Name" id={ids.name}><input id={ids.name} name="name" className="input" autoFocus required maxLength={80} autoComplete="off" /></Field>
         <Field label="Email" id={ids.email}><input id={ids.email} name="email" type="email" className="input" required maxLength={254} autoComplete="off" /></Field>
         <Field label="Password" id={ids.password} hint="At least 10 characters. Share it with them directly."><input id={ids.password} name="password" type="password" className="input" required minLength={10} maxLength={200} autoComplete="new-password" /></Field>
-        <fieldset className="grid gap-2"><legend className="label mb-1.5">Role</legend>{ROLES.map((item) => <label key={item.value} className="well flex items-center gap-3 px-3 py-2.5 has-checked:border-blue has-checked:bg-[#10203f]"><input type="radio" name="role" value={item.value} checked={role === item.value} onChange={() => setRole(item.value)} className="accent-blue" /><span><span className="block text-[0.8125rem] font-medium">{item.label}</span><span className="text-xs text-soft">{item.detail}</span></span></label>)}</fieldset>
-        {error && <p role="alert" className="text-[0.8125rem] text-[#fbc565]">{error}</p>}
+        <fieldset className="grid gap-2"><legend className="label mb-1.5">Role</legend>{ROLES.map((item) => <label key={item.value} className="well flex items-center gap-3 px-3 py-2.5 has-checked:border-accent has-checked:bg-raised"><input type="radio" name="role" value={item.value} checked={role === item.value} onChange={() => setRole(item.value)} className="accent-accent" /><span><span className="block text-[0.8125rem] font-medium">{item.label}</span><span className="text-xs text-soft">{item.detail}</span></span></label>)}</fieldset>
+        {error && <p role="alert" className="text-[0.8125rem] text-warn">{error}</p>}
       </form>
     </Modal>
   );
@@ -71,7 +71,7 @@ export default function Users() {
       <ul className="card divide-y divide-line">
         {users.data.map((user) => (
           <li key={user.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#1a2b50] font-semibold" aria-hidden>{user.name.slice(0, 1).toUpperCase()}</span>
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-raised font-semibold text-ink" aria-hidden>{user.name.slice(0, 1).toUpperCase()}</span>
             <div className="min-w-0 flex-1 basis-40"><p className="truncate font-medium">{user.name}{user.id === me.id && <span className="ml-2 text-xs font-normal text-dim">You</span>}</p><p className="truncate text-xs text-soft">{user.email}</p></div>
             <span className="flex justify-end sm:w-20 sm:justify-start"><Badge tone={user.role === "owner" ? "info" : "plain"}>{ROLES.find((role) => role.value === user.role)?.label}</Badge></span>
             <p className="flex-1 text-xs max-sm:pl-13 sm:w-40 sm:flex-none text-soft">{user.lastLoginAt ? `Signed in ${timeAgo(user.lastLoginAt).toLowerCase()}` : "Never signed in"}</p>

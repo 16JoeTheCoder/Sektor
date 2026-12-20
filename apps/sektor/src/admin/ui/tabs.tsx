@@ -19,7 +19,7 @@ export function TabBar({ tabs, value, onChange, label }: { tabs: readonly { id: 
     list.current?.querySelector<HTMLElement>(`#tab-${next.id}`)?.focus();
   };
   return (
-    <div ref={list} role="tablist" aria-label={label} onKeyDown={onKey} className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
+    <div ref={list} role="tablist" aria-label={label} onKeyDown={onKey} className="mb-6 flex flex-wrap gap-x-1 gap-y-1 border-b border-line">
       {tabs.map((tab) => (
         <button key={tab.id} id={`tab-${tab.id}`} data-testid={`tab-${tab.id}`} type="button" role="tab" aria-selected={tab.id === value} tabIndex={tab.id === value ? 0 : -1} onClick={() => onChange(tab.id)}
           className={cx("-mb-px min-h-10 shrink-0 border-b-2 px-3.5 text-[0.8125rem] font-medium transition-colors focus-visible:outline-offset-[-2px]", tab.id === value ? "border-blue text-ink" : "border-transparent text-soft hover:text-ink")}>{tab.label}</button>

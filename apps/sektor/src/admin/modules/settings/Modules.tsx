@@ -25,7 +25,7 @@ function ConfigEditor({ module, onSaved }: { module: ModuleManifest; onSaved: (m
   return (
     <div className="grid gap-3 border-t border-line p-4">
       <JsonEditor label={`${module.label} configuration`} rows={8} value={module.config} onChange={(next) => setValue(typeof next === "object" && next !== null && !Array.isArray(next) ? (next as Record<string, unknown>) : null)} />
-      {value === null && <p role="alert" className="text-xs text-[#fbc565]">The configuration must be a JSON object.</p>}
+      {value === null && <p role="alert" className="text-xs text-warn">The configuration must be a JSON object.</p>}
       <Button variant="primary" className="justify-self-end" busy={busy} disabled={!value} onClick={() => void save()}>Save configuration</Button>
     </div>
   );

@@ -25,21 +25,27 @@ const toUser = (row: Omit<UserRow, "pw_hash" | "pw_salt" | "pw_iters">): AuthUse
 
 const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 
-/** Workers refuses more than 100,000 PBKDF2 iterations, so the setting is clamped. */
+/** Workers refuses more than 100,000 PBKDF2 iterations, so the setting is clamped. Default 25,000 fits Workers Free CPU. */
 export function iterations(env: Env): number {
   const wanted = Number.parseInt(env.SEKTOR_PBKDF2_ITERS ?? "", 10);
-  return Math.min(100_000, Math.max(10_000, Number.isFinite(wanted) ? wanted : 60_000));
+  return Math.min(100_000, Math.max(10_000, Number.isFinite(wanted) ? wanted : 25_000));
 }
 
-async function derive(password: string, salt: Uint8Array<ArrayBuffer>, iters: number): Promise<Uint8Array> {
+async function deriveTimed(password: string, salt: Uint8Array<ArrayBuffer>, iters: number): Promise<{ bytes: Uint8Array; ms: number }> {
+  const started = Date.now();
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password.normalize("NFKC")), "PBKDF2", false, ["deriveBits"]);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iters }, key, 256));
+  const bytes = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iters }, key, 256));
+  return { bytes, ms: Math.max(0, Date.now() - started) };
 }
+
+const recordHashMsStatement = (env: Env, ms: number) =>
+  env.DB.prepare("INSERT INTO sektor_meta (key, value) VALUES ('last_hash_ms', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(String(Math.round(ms)));
 
 async function hashPassword(env: Env, password: string) {
   const salt = randomBytes(16);
   const iters = iterations(env);
-  return { hash: toBase64(await derive(password, salt, iters)), salt: toBase64(salt), iters };
+  const { bytes, ms } = await deriveTimed(password, salt, iters);
+  return { hash: toBase64(bytes), salt: toBase64(salt), iters, ms };
 }
 
 const DUMMY = { hash: toBase64(new Uint8Array(32)), salt: toBase64(new Uint8Array(16)) };
@@ -110,16 +116,26 @@ export async function authenticate(c: AppContext, scope: TokenScope): Promise<Pr
 }
 
 /** Addresses outside this list are 404 for everyone, signed in or not. */
-const KNOWN_API = /^\/api\/(?:auth|tokens|dashboard|modules|pages|schemas|media|blog|settings|agents|public)(?:\/|$)/;
+const KNOWN_API = /^\/api\/(?:auth|tokens|dashboard|modules|pages|schemas|media|blog|settings|agents|public|sectors|versions|health)(?:\/|$)/;
+
+/** Endpoints restricted exclusively to signed-in owner sessions (never tokens, editors, or viewers). */
+const SESSION_OWNER_ONLY = /^\/api\/(?:tokens|settings\/users)(?:\/|$)/;
+
+/** Endpoints restricted to owners (or admin:write CLI tokens); editors and viewers receive 403 FORBIDDEN. */
+const ROLE_OWNER_ONLY = /^\/api\/versions\/(?:config|backups|upgrade|revert)(?:\/|$)/;
 
 /** Guards every /api route registered after it. */
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!KNOWN_API.test(c.req.path)) throw new ApiException("NOT_FOUND", "There is no such endpoint.");
   const principal = await authenticate(c, "admin:write");
   const { path, method } = c.req;
-  const ownerOnly = /^\/api\/(?:tokens|settings\/users)(?:\/|$)/.test(path);
-  if (ownerOnly && (principal.kind === "token" || principal.role !== "owner")) {
+  if (SESSION_OWNER_ONLY.test(path) && (principal.kind === "token" || principal.role !== "owner")) {
     throw new ApiException("FORBIDDEN", "Only a signed-in owner can manage users and tokens.");
+  }
+  const isSectorPurge = method === "DELETE" && /^\/api\/sectors\/install\/[^/]+$/.test(path)
+    && (c.req.query("purge") === "1" || c.req.query("purge") === "true");
+  if ((ROLE_OWNER_ONLY.test(path) || isSectorPurge) && principal.kind === "user" && principal.role !== "owner") {
+    throw new ApiException("FORBIDDEN", "Only an owner can perform this operation.");
   }
   if (isMutation(method) && principal.role === "viewer") throw new ApiException("FORBIDDEN", "Viewers can look but not change anything.");
   c.set("principal", principal);
@@ -142,13 +158,16 @@ export function registerPublicAuth(app: Hono<AppEnv>): void {
     const done = new ApiException("SETUP_DONE", "This site already has an owner. Sign in instead.");
     if (await c.env.DB.prepare("SELECT 1 AS found FROM sektor_users LIMIT 1").first()) throw done;
     const body = await readBody(c, setupSchema, 8192);
-    const { hash, salt, iters } = await hashPassword(c.env, body.password);
+    const { hash, salt, iters, ms } = await hashPassword(c.env, body.password);
     const user: AuthUser = { id: newId("usr"), email: body.email.toLowerCase(), name: body.name, role: "owner", createdAt: now(), lastLoginAt: now() };
     // The emptiness check runs inside the insert, so two simultaneous setups cannot both win.
-    const result = await c.env.DB.prepare(
-      "INSERT INTO sektor_users (id, email, name, role, pw_hash, pw_salt, pw_iters, created_at, last_login_at) SELECT ?1, ?2, ?3, 'owner', ?4, ?5, ?6, ?7, ?7 WHERE NOT EXISTS (SELECT 1 FROM sektor_users)",
-    ).bind(user.id, user.email, user.name, hash, salt, iters, user.createdAt).run();
-    if (result.meta.changes !== 1) throw done;
+    const [result] = await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO sektor_users (id, email, name, role, pw_hash, pw_salt, pw_iters, created_at, last_login_at) SELECT ?1, ?2, ?3, 'owner', ?4, ?5, ?6, ?7, ?7 WHERE NOT EXISTS (SELECT 1 FROM sektor_users)",
+      ).bind(user.id, user.email, user.name, hash, salt, iters, user.createdAt),
+      recordHashMsStatement(c.env, ms),
+    ]);
+    if (result?.meta.changes !== 1) throw done;
     await startSession(c, user.id);
     return reply(c, "POST /api/auth/setup", user, 201);
   });
@@ -166,10 +185,28 @@ export function registerPublicAuth(app: Hono<AppEnv>): void {
     ).bind(body.email, at, MAX_FAILURES, new Date(Date.now() + LOCK_MS).toISOString()).first<UserRow>();
     const known = row ?? (await c.env.DB.prepare("SELECT 1 AS found FROM sektor_users WHERE email = ?1").bind(body.email).first());
     if (known && !row) throw new ApiException("RATE_LIMITED", "Too many attempts. Wait a minute, then try again.");
-    const stored = row ? { hash: row.pw_hash, salt: row.pw_salt, iters: row.pw_iters } : { ...DUMMY, iters: iterations(c.env) };
-    const matches = constantTimeEqual(await derive(body.password, fromBase64(stored.salt), stored.iters), fromBase64(stored.hash));
+    const configuredIters = iterations(c.env);
+    const stored = row ? { hash: row.pw_hash, salt: row.pw_salt, iters: row.pw_iters } : { ...DUMMY, iters: configuredIters };
+    const derived = await deriveTimed(body.password, fromBase64(stored.salt), stored.iters);
+    const matches = constantTimeEqual(derived.bytes, fromBase64(stored.hash));
     if (!row || !matches) throw new ApiException("UNAUTHORIZED", "That email and password do not match.");
-    await c.env.DB.prepare("UPDATE sektor_users SET failed_logins = 0, locked_until = NULL, last_login_at = ?1 WHERE id = ?2").bind(at, row.id).run();
+    let lastHashMs = derived.ms;
+    if (row.pw_iters > configuredIters) {
+      // Transparently down-rehash legacy high-iteration passwords to fit Workers Free CPU headroom.
+      const rehashed = await hashPassword(c.env, body.password);
+      lastHashMs = rehashed.ms;
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          "UPDATE sektor_users SET pw_hash = ?1, pw_salt = ?2, pw_iters = ?3, failed_logins = 0, locked_until = NULL, last_login_at = ?4 WHERE id = ?5",
+        ).bind(rehashed.hash, rehashed.salt, rehashed.iters, at, row.id),
+        recordHashMsStatement(c.env, lastHashMs),
+      ]);
+    } else {
+      await c.env.DB.batch([
+        c.env.DB.prepare("UPDATE sektor_users SET failed_logins = 0, locked_until = NULL, last_login_at = ?1 WHERE id = ?2").bind(at, row.id),
+        recordHashMsStatement(c.env, lastHashMs),
+      ]);
+    }
     await startSession(c, row.id);
     return reply(c, "POST /api/auth/login", { ...toUser(row), lastLoginAt: at });
   });

@@ -2,11 +2,11 @@
 import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import type { Hono } from "hono";
 import {
-  applyPatch, checkFact, checkTheme, deepEqual, diffJson, diffTheme, factsUpdateSchema, themeUpdateSchema,
-  type FactRecord, type FactSeed, type FactValue, type FieldChange, type JsonPatchOp, type ThemeState, type ThemeTokens,
+  ADMIN_THEMES, adminThemeIdSchema, adminThemeUpdateSchema, applyPatch, checkFact, checkTheme, DEFAULT_ADMIN_THEME, deepEqual, diffJson, diffTheme, factsUpdateSchema, themeUpdateSchema,
+  type AdminThemeId, type FactRecord, type FactSeed, type FactValue, type FieldChange, type JsonPatchOp, type ThemeState, type ThemeTokens,
 } from "@sektor/core";
 import { bumpVersion, guard, loadContext, now, rows, type SiteContext } from "./db";
-import { ApiException, defer, readBody, reply, type AppEnv } from "./http";
+import { ApiException, defer, readBody, readJson, reply, type AppEnv } from "./http";
 import { assertRev, rescorePages } from "./pages";
 import { snapshotStatement } from "./snapshots";
 
@@ -138,5 +138,28 @@ export function registerSettings(app: Hono<AppEnv>): void {
     if (result.affectedPages.length) await rescorePages(c.env, result.ctx, result.affectedPages);
     c.set("audit", { action: "facts.update", target: "facts", keys: { facts: body.facts, remove: body.remove } });
     return reply(c, "PUT /api/settings/facts", { facts: toFactRecords(result.ctx, result.refs), affectedPages: result.affectedPages });
+  });
+
+  app.get("/api/settings/admin-theme", async (c) => {
+    const row = await c.env.DB.prepare("SELECT theme_id, updated_at FROM sektor_admin_prefs WHERE id = 'default'")
+      .first<{ theme_id: string; updated_at: string }>();
+    const parsed = row ? adminThemeIdSchema.safeParse(row.theme_id) : null;
+    const themeId: AdminThemeId = parsed?.success ? parsed.data : DEFAULT_ADMIN_THEME;
+    return reply(c, "GET /api/settings/admin-theme", { themeId, updatedAt: row?.updated_at ?? null });
+  });
+
+  app.put("/api/settings/admin-theme", async (c) => {
+    const raw = await readJson(c.req.raw, 4096);
+    const parsed = adminThemeUpdateSchema.safeParse(raw);
+    if (!parsed.success || !Object.hasOwn(ADMIN_THEMES, parsed.data.themeId)) {
+      throw new ApiException("BAD_REQUEST", "Unknown admin theme.");
+    }
+    const { themeId } = parsed.data;
+    const at = now();
+    await c.env.DB.prepare(
+      "INSERT INTO sektor_admin_prefs (id, theme_id, updated_at) VALUES ('default', ?1, ?2) ON CONFLICT (id) DO UPDATE SET theme_id = excluded.theme_id, updated_at = excluded.updated_at",
+    ).bind(themeId, at).run();
+    c.set("audit", { action: "admin_theme.update", target: "admin_theme", keys: { themeId } });
+    return reply(c, "PUT /api/settings/admin-theme", { themeId, updatedAt: at });
   });
 }

@@ -9,7 +9,7 @@
   "workers_dev": true,
   "assets": { "directory": "./dist/client", "binding": "ASSETS" },
   "observability": { "enabled": true },
-  "vars": { "SEKTOR_PBKDF2_ITERS": "60000" },
+  "vars": { "SEKTOR_PBKDF2_ITERS": "25000" },
   "d1_databases": [{ "binding": "DB", "database_name": "sektor-v2" }],
   "kv_namespaces": [{ "binding": "KV" }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "sektor-v2-media" }],

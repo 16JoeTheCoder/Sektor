@@ -59,7 +59,7 @@ function Frame({ def, pointer, id, children, onInsert, trailing, counter }: Cont
     <Field label={def.label} id={id} error={form.errors[pointer]} hint={def.help}
       trailing={<span className="flex items-center gap-1.5">{counter}{trailing}{canBind && !bound && <IconButton label={`Use a fact in ${def.label}`} icon={Variable} className="-my-1.5 size-7!" aria-expanded={open} onClick={() => setOpen(!open)} />}</span>}>
       {bound ? (
-        <div className="flex min-h-9.5 items-center gap-2 rounded-lg border border-blue/50 bg-[#10203f] py-1 pr-1 pl-3" data-testid={`field-${pointer}`}>
+        <div className="flex min-h-9.5 items-center gap-2 rounded-lg border border-accent/50 py-1 pr-1 pl-3" style={{ background: "var(--adm-accent-soft)" }} data-testid={`field-${pointer}`}>
           <Variable size={15} className="shrink-0 text-sky" aria-hidden />
           <span className="min-w-0 flex-1 truncate text-[0.8125rem]">{fact?.label ?? bound}{fact && <span className="num ml-2 text-soft">{preview(fact.value, 40)}</span>}</span>
           {canBind && <Button size="sm" variant="ghost" icon={Link2Off} onClick={unbind}>Unlink</Button>}
@@ -95,7 +95,7 @@ function TextControl({ def, pointer }: ControlProps) {
     "aria-invalid": form.errors[pointer] !== undefined, "aria-required": def.required, onChange: (event: { target: { value: string } }) => set(event.target.value),
   };
   return (
-    <Frame def={def} pointer={pointer} id={id} onInsert={insert} counter={near && <span className={cx("num text-2xs", current.length > (def.max ?? 0) ? "text-[#fbc565]" : "text-dim")}>{current.length}/{def.max}</span>}>
+    <Frame def={def} pointer={pointer} id={id} onInsert={insert} counter={near && <span className={cx("num text-2xs", current.length > (def.max ?? 0) ? "text-warn" : "text-dim")}>{current.length}/{def.max}</span>}>
       {long ? <textarea {...shared} rows={def.type === "markdown" ? 14 : Math.min(8, Math.max(3, Math.ceil(current.length / 46)))} /> : <input {...shared} type="text" inputMode={def.type === "url" ? "url" : undefined} spellCheck={def.type !== "url"} />}
     </Frame>
   );
@@ -137,7 +137,7 @@ function SelectControl({ def, pointer }: ControlProps) {
     return (
       <Field label={def.label} hint={def.help} error={form.errors[pointer]}>
         <div role="group" aria-label={def.label} data-testid={`field-${pointer}`} className="well flex gap-0.5 p-0.5">
-          {options.map((option) => <button key={option.value} type="button" disabled={form.disabled} aria-pressed={current === option.value} onClick={() => set(option.value)} className={cx("min-h-8 min-w-0 flex-1 rounded-md px-2 text-[0.8125rem] font-medium transition-colors", current === option.value ? "bg-[#22345a] text-ink" : "text-dim hover:text-ink")}>{option.label}</button>)}
+          {options.map((option) => <button key={option.value} type="button" disabled={form.disabled} aria-pressed={current === option.value} onClick={() => set(option.value)} className={cx("min-h-8 min-w-0 flex-1 rounded-md px-2 text-[0.8125rem] font-medium transition-colors", current === option.value ? "bg-accent text-accent-ink" : "text-dim hover:text-ink")}>{option.label}</button>)}
         </div>
       </Field>
     );
@@ -212,7 +212,7 @@ function MediaControl({ def, pointer }: ControlProps) {
       ) : (
         <button type="button" disabled={form.disabled} onClick={() => setPicking(true)} className="flex min-h-20 items-center justify-center gap-2.5 rounded-lg border border-dashed border-edge text-[0.8125rem] font-medium text-soft transition-colors hover:border-blue hover:text-ink disabled:opacity-50"><ImagePlus size={18} aria-hidden />Choose an image</button>
       )}
-      {form.errors[pointer] && <p role="alert" className="text-xs text-[#fbc565]">{form.errors[pointer]}</p>}
+      {form.errors[pointer] && <p role="alert" className="text-xs text-warn">{form.errors[pointer]}</p>}
       {picking && <MediaPicker onClose={() => setPicking(false)} onPick={(next) => { set({ ...next, alt: next.alt || text(current.alt) }); setPicking(false); }} />}
     </div>
   );
@@ -286,7 +286,7 @@ function ArrayControl({ def, pointer }: ControlProps) {
           }}
         </SortableList>
       )}
-      {form.errors[pointer] && <p role="alert" className="text-xs text-[#fbc565]">{form.errors[pointer]}</p>}
+      {form.errors[pointer] && <p role="alert" className="text-xs text-warn">{form.errors[pointer]}</p>}
       <Button size="sm" icon={Plus} disabled={form.disabled || full} onClick={add} className="justify-self-start">{full ? `${plural(def.max ?? 0, "item")} at most` : `Add ${singular.toLowerCase()}`}</Button>
     </div>
   );

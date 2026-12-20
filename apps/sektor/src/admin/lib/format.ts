@@ -23,6 +23,11 @@ export function timeAgo(iso: string | null): string {
   return relative.format(-Math.max(1, Math.round(seconds / chosen[1])), chosen[0]);
 }
 export const formatDateTime = (iso: string) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+export const formatDate = (iso: string) => {
+  const date = new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date);
+};
 export const formatDay = (day: string) => new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 
 export const slugify = (text: string) =>

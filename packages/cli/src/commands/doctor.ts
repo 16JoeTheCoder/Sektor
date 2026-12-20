@@ -1,4 +1,4 @@
-import { checkTheme, type ApiResponse, type AuthStatus, type PublicPage, type PublicSite } from "@sektor/core";
+import { checkTheme, type ApiResponse, type AuthStatus, type HealthResponse, type PublicPage, type PublicSite } from "@sektor/core";
 import { fail, pass, siteUrl, warn, type Args } from "../cli";
 
 /** Read-only checks against a running site. Needs no token. */
@@ -27,6 +27,11 @@ export async function doctor(args: Args): Promise<number> {
   };
 
   console.log(`Checking ${origin}\n`);
+  await check("Health check", async () => {
+    const health = await data<HealthResponse>("/api/health");
+    expect(health.ok && health.db === "ok", `database status is "${health.db}"`);
+    return `v${health.version}, DB ok, PBKDF2 ${health.pbkdf2Iters} iters, ${health.installedSectors.length} active sectors`;
+  });
   await check("API and database", async () => {
     const status = await data<AuthStatus>("/api/auth/status");
     if (status.needsSetup) warn("No owner yet. Open /admin now and create one before someone else does.");

@@ -27,3 +27,11 @@ CREATE INDEX IF NOT EXISTS idx_sektor_records_module ON sektor_module_records (m
 CREATE INDEX IF NOT EXISTS idx_sektor_snapshots_created ON sektor_snapshots (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sektor_audit_at ON sektor_audit_log (at DESC);
 CREATE INDEX IF NOT EXISTS idx_sektor_sessions_expiry ON sektor_sessions (expires_at);
+-- Sektor v2.1.0 additions: Sectors installs, R2 backups, updater config, upgrade jobs, admin prefs.
+CREATE TABLE IF NOT EXISTS sektor_sector_installs (slug TEXT PRIMARY KEY, version TEXT NOT NULL, tier TEXT NOT NULL CHECK (tier IN ('runtime','code')), enabled INTEGER NOT NULL DEFAULT 1, pinned INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0, manifest TEXT NOT NULL, config TEXT NOT NULL DEFAULT '{}', installed_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sektor_backups (id TEXT PRIMARY KEY, r2_key TEXT NOT NULL UNIQUE, app_version TEXT NOT NULL, trigger TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, table_counts TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, created_by TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sektor_updater_config (id TEXT PRIMARY KEY, channel TEXT NOT NULL DEFAULT 'stable', auto_backup INTEGER NOT NULL DEFAULT 1, github_repo TEXT NOT NULL DEFAULT '', github_workflow TEXT NOT NULL DEFAULT 'sektor-upgrade.yml', github_token_enc TEXT NOT NULL DEFAULT '', cf_account_id TEXT NOT NULL DEFAULT '', cf_script_name TEXT NOT NULL DEFAULT '', cf_token_enc TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sektor_upgrade_jobs (id TEXT PRIMARY KEY, from_version TEXT NOT NULL, target_version TEXT NOT NULL, status TEXT NOT NULL, backup_id TEXT, message TEXT NOT NULL DEFAULT '', manual_command TEXT, workflow_run_url TEXT, started_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sektor_admin_prefs (id TEXT PRIMARY KEY, theme_id TEXT NOT NULL DEFAULT 'slate-blue', updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_sektor_backups_created ON sektor_backups (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sektor_upgrade_jobs_started ON sektor_upgrade_jobs (started_at DESC);

@@ -4,7 +4,7 @@ import "../../styles/admin.css";
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 <!doctype html>
-<html lang="en">
+<html lang="en" data-admin-theme="slate-blue">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -13,6 +13,17 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Sektor admin</title>
+    <script is:inline>
+      (function () {
+        try {
+          var valid = ["slate-blue", "obsidian-carbon", "midnight-cobalt", "architectural-vellum", "crisp-paper"];
+          var stored = localStorage.getItem("sektor.admin.theme");
+          if (stored && valid.indexOf(stored) !== -1) {
+            document.documentElement.dataset.adminTheme = stored;
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="admin">

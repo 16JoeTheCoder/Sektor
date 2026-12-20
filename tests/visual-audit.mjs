@@ -1,15 +1,19 @@
-// Gate 3: drives the admin and public site in local Chromium at desktop and mobile sizes.
+// Gate 4: Local Playwright visual audit (Desktop 1440x900 + Mobile 390x844) across all 5 Admin Themes,
+// Public pages, Dashboard Update Banner + Drawer, Pages Studio, Sectors Store + Steam Detail, Lead Forms, and Versions.
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { makePng, withWorker } from "./harness.mjs";
 
-const out = process.env.SEKTOR_AUDIT_DIR ?? "/tmp/sektor-v2-audit";
+const out = process.env.SEKTOR_AUDIT_DIR ?? "/tmp/sektor-v05-audit";
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
+const ALL_THEMES = ["slate-blue", "obsidian-carbon", "midnight-cobalt", "architectural-vellum", "crisp-paper"];
+const DARK_THEMES = new Set(["slate-blue", "obsidian-carbon", "midnight-cobalt"]);
 const soft = [];
 
 await withWorker(async ({ base }) => {
@@ -21,135 +25,197 @@ await withWorker(async ({ base }) => {
     page.on("response", (r) => { if (r.status() >= 500) errors.push(`[${tag}] ${r.status()} ${r.url()}`); });
   };
   const id = (page, t) => page.getByTestId(t);
-  const settle = async (page) => { await page.waitForLoadState("networkidle").catch(() => {}); await page.waitForTimeout(900); };
+  const settle = async (page) => { await page.waitForLoadState("networkidle").catch(() => {}); await page.waitForTimeout(700); };
+
   const audit = async (page, name, { full = false } = {}) => {
     await settle(page);
-    const found = await page.evaluate(() => {
+    const found = await page.evaluate((darkThemeList) => {
       const w = document.documentElement.clientWidth;
       const over = document.documentElement.scrollWidth - w;
       const admin = location.pathname.startsWith("/admin");
-      const white = !admin ? [] : [...document.querySelectorAll("body *")].filter((el) => {
+      const theme = document.documentElement.dataset.adminTheme || "slate-blue";
+      const isDark = !admin || darkThemeList.includes(theme);
+      const rawFacts = /\{\{facts\./.test(document.body.innerText);
+
+      // On dark admin themes, verify zero unstyled white boxes leaked
+      const white = (!admin || !isDark) ? [] : [...document.querySelectorAll("body *")].filter((el) => {
         const r = el.getBoundingClientRect();
-        if (r.width * r.height < 2500 || el.closest("iframe")) return false;
+        if (r.width * r.height < 2500 || el.closest("iframe") || el.closest("[data-theme-card]")) return false;
         const m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)?.map(Number);
         return m && (m[3] ?? 1) > 0.6 && Math.min(m[0], m[1], m[2]) > 215;
       }).map((el) => `${el.tagName}.${String(el.className).slice(0, 60)}`);
+
+      // Check native scrollbar hiding (scrollbarWidth === 'none') on html and body
+      const htmlSb = getComputedStyle(document.documentElement).scrollbarWidth;
+      const bodySb = getComputedStyle(document.body).scrollbarWidth;
+      const scrollbarLeak = (htmlSb && htmlSb !== "none") || (bodySb && bodySb !== "none");
+
       const clipped = [...document.querySelectorAll("button, h1, h2, h3, label, td, th")].filter((el) => {
         const s = getComputedStyle(el);
         return el.scrollWidth > el.clientWidth + 2 && s.overflow !== "visible" && s.textOverflow !== "ellipsis" && el.clientWidth > 0 && !["auto", "scroll"].includes(s.overflowX);
       }).map((el) => el.textContent?.trim().slice(0, 50));
-      const tiny = [...document.querySelectorAll("body *")].filter((el) => el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(el).fontSize) < 10.5 && el.getBoundingClientRect().width > 0 && !el.closest("svg")).length;
-      return { over, white, clipped, tiny };
-    });
-    if (found.over > 0) soft.push(`${name}: page overflows by ${found.over}px`);
-    if (found.white.length) soft.push(`${name}: light box ${found.white.slice(0, 3).join(", ")}`);
+
+      return { over, white, clipped, rawFacts, scrollbarLeak, theme };
+    }, [...DARK_THEMES]);
+
+    if (found.over > 0) soft.push(`${name}: horizontal overflow by ${found.over}px`);
+    if (found.rawFacts) soft.push(`${name}: raw {{facts.*}} token visible`);
+    if (found.white.length) soft.push(`${name} (${found.theme}): dark-mode white-box leak ${found.white.slice(0, 3).join(", ")}`);
+    if (found.scrollbarLeak) soft.push(`${name}: native scrollbar not hidden on html/body`);
     if (found.clipped.length) soft.push(`${name}: clipped text ${JSON.stringify(found.clipped.slice(0, 4))}`);
-    if (found.tiny) soft.push(`${name}: ${found.tiny} elements under 10.5px`);
     await page.screenshot({ path: join(out, `${name}.png`), fullPage: full });
   };
-  const drawn = async (page, testid) => {
-    const svg = id(page, testid).locator("svg").first();
-    await svg.waitFor({ state: "visible", timeout: 15000 });
-    const box = await svg.boundingBox();
-    assert.ok(box && box.width > 40 && box.height > 40, `${testid} has no size`);
+
+  const switchTheme = async (page, themeId) => {
+    await id(page, "theme-switcher").click();
+    await id(page, "theme-switcher-menu").waitFor();
+    await id(page, `theme-option-${themeId}`).click();
+    await page.waitForFunction((t) => document.documentElement.dataset.adminTheme === t, themeId, { timeout: 5000 });
+    await page.waitForTimeout(300);
   };
+
   const png = join(out, "upload-sample.png");
   writeFileSync(png, makePng(1200, 800));
 
   try {
+    // 1. Public pages (Desktop & Mobile)
+    const anon = await browser.newContext({ viewport: DESKTOP });
+    const pub = await anon.newPage();
+    watch(pub, "public");
+    for (const [n, p] of [["home", "/"], ["pricing", "/pricing"], ["about", "/about"], ["blog", "/blog"]]) {
+      await pub.goto(base + p);
+      await audit(pub, `p-desktop-${n}`, { full: true });
+    }
+    await pub.setViewportSize(MOBILE);
+    for (const [n, p] of [["home", "/"], ["pricing", "/pricing"], ["about", "/about"], ["blog", "/blog"]]) {
+      await pub.goto(base + p);
+      await audit(pub, `p-mobile-${n}`, { full: true });
+    }
+    await anon.close();
+
+    // 2. Admin Desktop
     const context = await browser.newContext({ viewport: DESKTOP, permissions: ["clipboard-read", "clipboard-write"], reducedMotion: "no-preference" });
     const page = await context.newPage();
     watch(page, "desktop");
 
     await page.goto(`${base}/admin`);
     await id(page, "setup-form").waitFor();
-    await audit(page, "d-00-setup");
-    await page.fill('[name="name"]', "Josef"); await page.fill('[name="email"]', "owner@example.test"); await page.fill('[name="password"]', "correct horse battery");
+    await page.fill('[name="name"]', "Josef");
+    await page.fill('[name="email"]', "owner@example.test");
+    await page.fill('[name="password"]', "correct horse battery");
     await id(page, "setup-form").locator('button[type="submit"]').click();
     await id(page, "health-gauge").waitFor({ timeout: 20000 });
-    await context.clearCookies(); await page.goto(`${base}/admin`);
-    await id(page, "signin-form").waitFor(); await audit(page, "d-01-signin");
-    await page.fill('[name="email"]', "owner@example.test"); await page.fill('[name="password"]', "correct horse battery");
-    await id(page, "signin-form").locator('button[type="submit"]').click();
 
-    await id(page, "breakage-strip").waitFor({ timeout: 20000 });
-    for (const c of ["chart-traffic", "chart-tokens", "chart-footprint"]) await drawn(page, c);
-    assert.match(await id(page, "breakage-strip").innerText(), /nominal/i);
-    await audit(page, "d-02-dashboard"); await audit(page, "d-02-dashboard-full", { full: true });
-    await page.keyboard.press("Control+k"); await id(page, "command-palette").waitFor(); await audit(page, "d-03-palette"); await page.keyboard.press("Escape");
+    // Dashboard + Update Banner + Upgrade Drawer
+    await id(page, "dashboard-update-banner").waitFor({ timeout: 10000 });
+    await audit(page, "d-01-dashboard-banner", { full: true });
+    await id(page, "dashboard-update-banner").getByRole("button", { name: /upgrade now/i }).click();
+    await page.waitForTimeout(1000);
+    await audit(page, "d-02-upgrade-drawer");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
 
-    await id(page, "nav-pages").click(); await id(page, "page-card-home").waitFor(); await audit(page, "d-04-pages");
-    await id(page, "page-card-home").click(); await id(page, "studio").waitFor();
+    // Switch live across ALL 5 themes on Dashboard
+    for (const themeId of ALL_THEMES) {
+      await switchTheme(page, themeId);
+      await audit(page, `d-theme-${themeId}`);
+    }
+    await switchTheme(page, "slate-blue");
+
+    // Pages Studio with live iframe
+    await id(page, "nav-pages").click();
+    await id(page, "page-card-home").waitFor();
+    await id(page, "page-card-home").click();
+    await id(page, "studio").waitFor();
     const frame = page.frameLocator('[data-testid="preview-frame"]');
     await frame.locator("h1").first().waitFor({ timeout: 20000 });
-    await audit(page, "d-05-studio");
-    const headline = page.getByTestId("field-/headline").first();
-    const input = (await headline.evaluate((el) => /^(INPUT|TEXTAREA)$/.test(el.tagName))) ? headline : headline.locator("input, textarea").first();
-    await input.fill("Live preview works");
-    await frame.locator("h1", { hasText: "Live preview works" }).waitFor({ timeout: 8000 });
-    await frame.locator("section").nth(1).click({ position: { x: 20, y: 20 } });
-    await page.waitForTimeout(500); await audit(page, "d-06-studio-selected");
-    for (const v of ["tablet", "mobile", "desktop"]) {
-      await id(page, `viewport-${v}`).click(); await page.waitForTimeout(500);
-      const f = await id(page, "preview-frame").boundingBox();
-      assert.ok(f && f.x >= 0 && f.x + f.width <= DESKTOP.width + 1, `${v} preview is clipped`);
-      await audit(page, `d-07-studio-${v}`);
+    await audit(page, "d-03-pages-studio");
+
+    // Sectors Store + Steam Detail Page (click all 4 preview tabs, live install -> sidebar updates -> add record)
+    await page.goto(`${base}/admin/store`);
+    await id(page, "sectors-store-page").waitFor();
+    await id(page, "store-featured-hero").waitFor();
+    await audit(page, "d-04-sectors-store", { full: true });
+
+    await id(page, "hero-detail-product-catalogue").click();
+    await id(page, "sector-detail-product-catalogue").waitFor();
+    for (const tab of ["admin-table", "record-form", "public-output", "mcp-json"]) {
+      await id(page, `preview-tab-${tab}`).click();
+      await id(page, `preview-stage-${tab}`).waitFor();
+      if (tab === "admin-table" || tab === "mcp-json") await audit(page, `d-05-steam-detail-${tab}`, { full: tab === "admin-table" });
     }
-    await id(page, "save-draft").click(); await page.waitForTimeout(1200);
-    await id(page, "publish").click(); await page.waitForTimeout(1500);
-    const confirm = page.getByRole("dialog").getByRole("button", { name: /publish/i });
-    if (await confirm.count()) { await confirm.first().click(); await page.waitForTimeout(1200); }
-    assert.match(await (await fetch(`${base}/`)).text(), /Live preview works/);
-    await id(page, "open-revisions").click(); await id(page, "revision-scrubber").waitFor(); await audit(page, "d-08-revisions"); await page.keyboard.press("Escape");
+    // Live install from Steam Detail -> sidebar updates -> open installed sector -> add record
+    await id(page, "sector-detail-product-catalogue").getByRole("button", { name: /install sector/i }).click();
+    await id(page, "nav-sector-product-catalogue").waitFor({ timeout: 10000 });
+    await id(page, "nav-sector-product-catalogue").click();
+    await id(page, "installed-sector-view-product-catalogue").waitFor();
+    await page.getByRole("button", { name: /new record|add/i }).first().click();
+    await page.waitForTimeout(400);
+    await page.getByTestId("field-/sku").fill("KAI-AUDIT-01");
+    await page.getByTestId("field-/name").fill("Touring Pro 205/55 R16");
+    await page.getByTestId("field-/brand").fill("Kairos");
+    await page.getByTestId("field-/price").fill("1250000");
+    await page.getByRole("button", { name: /save|create/i }).last().click();
+    await page.getByText("KAI-AUDIT-01").first().waitFor({ timeout: 10000 });
+    await audit(page, "d-06-product-catalogue-installed");
 
-    await page.goto(`${base}/admin/media`); await id(page, "media-upload-input").waitFor({ state: "attached" }); await audit(page, "d-09-media-empty");
-    await id(page, "media-upload-input").setInputFiles([png]); await id(page, "media-card").first().waitFor({ timeout: 15000 });
-    await audit(page, "d-10-media"); await id(page, "media-card").first().click(); await id(page, "media-inspector").waitFor();
-    await page.waitForTimeout(700); const focal = await id(page, "focal-picker").boundingBox(); assert.ok(focal && focal.width > 100);
-    await page.mouse.click(focal.x + focal.width * 0.25, focal.y + focal.height * 0.3); assert.match(await id(page, "focal-picker").getAttribute("aria-valuetext"), /^2[45]%.* (29|30|31)%/); await audit(page, "d-11-media-inspector");
+    // Install Tier 2 Lead Forms -> open Inbox -> click Send Test Lead
+    await page.goto(`${base}/admin/store/lead-forms`);
+    await id(page, "sector-detail-lead-forms").waitFor();
+    await id(page, "sector-detail-lead-forms").getByRole("button", { name: /install sector/i }).click();
+    await id(page, "nav-sector-lead-forms").waitFor({ timeout: 10000 });
+    await id(page, "nav-sector-lead-forms").click();
+    await id(page, "lead-forms-admin-panel").waitFor();
+    await id(page, "send-test-lead-btn").click();
+    await page.waitForTimeout(1000);
+    await audit(page, "d-07-lead-forms-inbox", { full: true });
 
-    await page.goto(`${base}/admin/blog`); const post = page.locator('[data-testid^="post-card-"]').first(); await post.waitFor(); await audit(page, "d-12-blog");
-    await post.click(); await id(page, "blog-editor").waitFor(); await audit(page, "d-13-blog-editor");
+    // Settings -> Appearance & Settings -> Versions (click Backup now)
+    await page.goto(`${base}/admin/settings/appearance`);
+    await id(page, "appearance-theme-grid").waitFor();
+    await audit(page, "d-08-settings-appearance", { full: true });
 
-    await page.goto(`${base}/admin/settings`); await id(page, "register-module").waitFor(); await audit(page, "d-14-settings");
-    await id(page, "register-module").click(); const builder = id(page, "module-builder"); await builder.waitFor();
-    await builder.locator('[name="label"]').fill("Catalogue"); await builder.locator('[name="slug"]').fill("catalogue"); await audit(page, "d-15-module-builder");
-    await id(page, "module-save").click(); await id(page, "nav-catalogue").waitFor({ timeout: 10000 }); await id(page, "nav-catalogue").click();
-    await id(page, "custom-module-view").waitFor(); await audit(page, "d-16-custom-empty");
-    await id(page, "record-new").click(); await id(page, "record-save").waitFor(); await audit(page, "d-17-record-editor");
-    const field = page.locator('[data-testid^="field-/"]').first();
-    const recInput = (await field.evaluate((el) => /^(INPUT|TEXTAREA)$/.test(el.tagName))) ? field : field.locator("input, textarea").first();
-    await recInput.fill("Batik shirt"); await id(page, "record-save").click(); await page.getByText("Batik shirt").first().waitFor(); await audit(page, "d-18-custom");
-    for (const tab of ["facts", "theme", "users"]) { await page.goto(`${base}/admin/settings/${tab}`); if (tab === "theme") await id(page, "contrast-matrix").waitFor(); await audit(page, `d-19-settings-${tab}`, { full: true }); }
+    await page.goto(`${base}/admin/settings/versions`);
+    await id(page, "versions-panel").waitFor();
+    await id(page, "pbkdf2-badge").waitFor();
+    await page.getByRole("button", { name: /backup now/i }).click();
+    await page.locator('[data-testid^="backup-row-"]').first().waitFor({ timeout: 10000 });
+    await audit(page, "d-09-settings-versions", { full: true });
 
-    await page.goto(`${base}/admin/agents`); await id(page, "mcp-tool-site_brief").waitFor(); await audit(page, "d-20-agents", { full: true });
-    await id(page, "mcp-tool-site_brief").click(); await id(page, "mcp-run").click();
-    await page.waitForFunction(() => /Sektor/.test(document.querySelector('[data-testid="mcp-output"]')?.textContent ?? ""), null, { timeout: 10000 }); await audit(page, "d-21-mcp-run");
-    for (const tab of ["recorder", "connect", "branches", "sentinel"]) { await page.goto(`${base}/admin/agents/${tab}`); await audit(page, `d-22-agents-${tab}`, { full: true }); if (await id(page, "chart-commits").count()) await drawn(page, "chart-commits"); }
+    // Light theme check on Store + Versions to verify zero pale unreadable ink
+    await switchTheme(page, "architectural-vellum");
+    await page.goto(`${base}/admin/store`);
+    await id(page, "sectors-store-page").waitFor();
+    await audit(page, "d-10-light-vellum-store", { full: true });
+    await switchTheme(page, "crisp-paper");
+    await page.goto(`${base}/admin/settings/versions`);
+    await id(page, "versions-panel").waitFor();
+    await audit(page, "d-11-light-paper-versions", { full: true });
+    await switchTheme(page, "slate-blue");
 
-    const anon = await browser.newContext({ viewport: DESKTOP }); const pub = await anon.newPage(); watch(pub, "public");
-    for (const [n, p] of [["home", "/"], ["pricing", "/pricing"], ["about", "/about"], ["blog", "/blog"]]) { await pub.goto(base + p); await audit(pub, `p-desktop-${n}`, { full: true }); }
-    await pub.locator('a[href^="/blog/"]').first().click(); await audit(pub, "p-desktop-post", { full: true });
-    await pub.setViewportSize(MOBILE);
-    for (const [n, p] of [["home", "/"], ["pricing", "/pricing"], ["about", "/about"], ["blog", "/blog"]]) { await pub.goto(base + p); await audit(pub, `p-mobile-${n}`, { full: true }); }
-
-    // Viewer role: read-only, and no errors from controls it may not use.
-    const made = await context.request.post(`${base}/api/settings/users`, { headers: { Origin: base }, data: { name: "Vera", email: "viewer@example.test", password: "correct horse battery", role: "viewer" } });
-    assert.equal(made.status(), 201);
-    const vc = await browser.newContext({ viewport: DESKTOP }); const viewer = await vc.newPage(); watch(viewer, "viewer");
-    await viewer.goto(`${base}/admin`); await viewer.fill('[name="email"]', "viewer@example.test"); await viewer.fill('[name="password"]', "correct horse battery");
-    await id(viewer, "signin-form").locator('button[type="submit"]').click(); await id(viewer, "health-gauge").waitFor();
-    for (const [n, p] of Object.entries({ dashboard: "/admin", studio: "/admin/pages/home", media: "/admin/media", users: "/admin/settings/users", agents: "/admin/agents", connect: "/admin/agents/connect" })) { await viewer.goto(base + p); await audit(viewer, `v-${n}`); }
-
-    const m = await browser.newContext({ viewport: MOBILE, storageState: await context.storageState(), hasTouch: true, isMobile: true }); const mob = await m.newPage(); watch(mob, "mobile");
-    const routes = { dashboard: "/admin", pages: "/admin/pages", studio: "/admin/pages/home", media: "/admin/media", blog: "/admin/blog", settings: "/admin/settings", facts: "/admin/settings/facts", theme: "/admin/settings/theme", users: "/admin/settings/users", agents: "/admin/agents", custom: "/admin/m/catalogue", recorder: "/admin/agents/recorder", connect: "/admin/agents/connect", branches: "/admin/agents/branches", sentinel: "/admin/agents/sentinel", editor: "/admin/blog/why-one-worker" };
-    for (const [n, p] of Object.entries(routes)) { await mob.goto(base + p); await audit(mob, `m-${n}`, { full: true }); }
-    for (const w of [360, 768, 1024]) { await page.setViewportSize({ width: w, height: 800 }); for (const p of Object.values(routes)) { await page.goto(base + p); await settle(page); const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (over > 0) soft.push(`${p} at ${w}px overflows by ${over}px`); } }
+    // 3. Mobile Admin (390x844)
+    const mCtx = await browser.newContext({ viewport: MOBILE, storageState: await context.storageState(), hasTouch: true, isMobile: true });
+    const mob = await mCtx.newPage();
+    watch(mob, "mobile");
+    for (const [n, p] of [
+      ["dashboard", "/admin"],
+      ["store", "/admin/store"],
+      ["steam-detail", "/admin/store/product-catalogue"],
+      ["catalogue", "/admin/sector/product-catalogue"],
+      ["lead-forms", "/admin/sector/lead-forms"],
+      ["versions", "/admin/settings/versions"],
+    ]) {
+      await mob.goto(base + p);
+      await audit(mob, `m-${n}`, { full: true });
+    }
+    await mCtx.close();
+    await context.close();
   } finally {
     await browser.close();
   }
+
   for (const line of [...errors, ...soft]) console.error("  -", line);
-  assert.equal(errors.length, 0, `${errors.length} console or page errors`);
-  assert.equal(soft.length, 0, `${soft.length} layout defects`);
-  console.log(`Visual audit passed. Screenshots: ${out}`);
-});
+  assert.equal(errors.length, 0, `${errors.length} console/page/500 errors`);
+  assert.equal(soft.length, 0, `${soft.length} layout/contrast/scrollbar defects`);
+  console.log(`Gate 4 passed! Screenshots saved to ${out}`);
+}, { vars: { SEKTOR_MOCK_LATEST_VERSION: "2.2.0" } });

@@ -2,6 +2,7 @@
 import { env } from "cloudflare:workers";
 import NotFound from "../components/NotFound.astro";
 import { createPublicLoader } from "../server/public";
+
 const site = await createPublicLoader(env, Astro.request).site();
 Astro.response.status = 404;
 ---

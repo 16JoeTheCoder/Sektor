@@ -2,7 +2,7 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 import {
-  checkTheme, estimateTokens, factValueSchema, BRIEF_TOKEN_BUDGET, isPlainObject, keySchema, MCP_TOOLS, mcpInputs, pageToMarkdown, postToMarkdown, resolveSections, resolveSeo, slugSchema,
+  APP_VERSION, checkTheme, estimateTokens, factValueSchema, BRIEF_TOKEN_BUDGET, isPlainObject, keySchema, MCP_TOOLS, mcpInputs, pageToMarkdown, postToMarkdown, resolveSections, resolveSeo, slugSchema,
   type McpToolName,
 } from "@sektor/core";
 import { writeAudit } from "./audit";
@@ -271,7 +271,7 @@ async function handle(c: AppContext): Promise<Response> {
       return result(c, id, {
         protocolVersion: typeof wanted === "string" && PROTOCOLS.includes(wanted) ? wanted : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "sektor", title: "Sektor", version: "2.0.0" },
+        serverInfo: { name: "sektor", title: "Sektor", version: APP_VERSION },
         instructions: "Start with site_brief. Read before you patch, send the _rev you read, and finish with cms_verify.",
       });
     }

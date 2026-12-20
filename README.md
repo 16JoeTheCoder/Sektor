@@ -1,22 +1,35 @@
-# Sektor
+# Sektor v2.1.0
 
-A complete CMS in one Cloudflare Worker. The public site, admin, media library, REST API and a five-tool MCP server ship as a single deploy that fits the Workers Free plan.
+A complete, production-hardened CMS in **one Cloudflare Worker**. The public Astro 7 site, React 19 admin, Stackable Sectors Store, R2 backups, path-scoped auto-updater, media library, REST API, and a fixed five-tool MCP server ship as a single deploy that fits the Cloudflare Workers Free plan.
 
-![The Sektor page studio: variable controls beside a live page preview](apps/sektor/public/images/studio.png)
+## Architecture
 
-## How it fits together
-
-| Path | What it holds |
+| Path | Responsibility |
 |---|---|
-| `packages/core` | Contracts, field validation, JSON Patch, APCA contrast, launch score, image parsing, noise filter, branch merge. Pure TypeScript. |
-| `packages/cli` | The `sektor` command |
-| `apps/sektor` | The Worker: Hono for the API, MCP and media, Astro 7 for public pages, React 19 for the admin |
+| `packages/core` | Pure TypeScript contracts, field validation, JSON Patch, APCA contrast, launch policy, Sector manifest & SHA-256 verification, semver/backup validation. |
+| `packages/cli` | `sektor` CLI (`validate`, `doctor`, `sync`, `media ingest`, `sector`, `backup`, `upgrade`). |
+| `apps/sektor` | Single Cloudflare Worker: Hono 5 API/MCP/media, Astro 7 SSR public site (0 KB React/Admin JS), React 19 admin (`/admin`), D1/KV/R2 via `wrangler.jsonc`. |
+| `registry/sectors.json` | Bundled Stackable Sectors catalog (Tier 1 Runtime & Tier 2 Code Sectors) with canonical SHA-256 digests. |
+| `sektor.core-files.json` | Core-vs-site upgrade boundary protecting site-owned pages, schema, styles, and custom Sectors during `.github/workflows/sektor-upgrade.yml`. |
 
-Every section on a page declares its fields in `apps/sektor/sektor.schema.json`. The public page reads those fields and the admin builds its form from the same list, so the two stay in step.
+## Stackable Sectors (Tier 1 Runtime + Tier 2 Code)
 
-## Run it locally
+Install Sectors from `/admin/store` (with Steam-style detail pages and live 4-tab previews) or via CLI:
 
-You need Node.js 22.23 or newer. Nothing is sent to Cloudflare.
+- **Tier 1 Runtime Sectors (instant D1 activation, 0 ms redeploy):** `product-catalogue`, `dealer-locator`, `testimonials`, `faq-builder`, `seo-pack` — with public read-only JSON feeds at `/api/public/sectors/:slug` and direct Astro SSR access via `loadPublicSector(env, slug)`.
+- **Tier 2 Code Sectors:** `lead-forms` — activates `POST /api/sectors/lead-forms/submit` (honeypot guard, sliding-window rate limit, HTTPS-only SSRF-protected webhooks) plus a dedicated Submission Inbox in `/admin/sector/lead-forms`.
+
+## 5 Fixed APCA-Verified Admin Themes
+
+Switch live from the top bar or **Settings → Appearance** across three dark rooms and two daylight surfaces: `slate-blue`, `obsidian-carbon`, `midnight-cobalt`, `architectural-vellum`, and `crisp-paper`.
+
+## Auto-Updater, R2 Backups & Atomic Revert
+
+Open **Settings → Versions** to snapshot D1 content/sector tables to R2 (with SHA-256 verification, never touching `sektor_users` or `sektor_sessions`), trigger path-scoped core upgrades via GitHub Actions, or revert atomically in one click while staying signed in.
+
+## Run Locally
+
+Requires Node.js 22.23+ and Corepack (`pnpm`).
 
 ```bash
 corepack pnpm install
@@ -24,66 +37,38 @@ corepack pnpm -r build
 corepack pnpm --filter @sektor/app run preview
 ```
 
-Open `http://localhost:8787/admin` and create the owner account. The first start fills the database with a sample site and 14 days of sample telemetry, which the dashboard labels as such.
+Open `http://localhost:8787/admin` to create the owner account. Default PBKDF2 is `25000` iterations (`SEKTOR_PBKDF2_ITERS` in `apps/sektor/wrangler.jsonc`) with transparent down-rehash on login.
 
-## Deploy it
+## Deploy
 
 ```bash
 corepack pnpm install
 corepack pnpm -r build
-cd apps/sektor && npx wrangler login
-npx wrangler deploy --domain your-site.example
+corepack pnpm --filter @sektor/app exec wrangler login
+corepack pnpm --filter @sektor/app exec wrangler deploy --domain your-site.example
 ```
 
-Wrangler creates the D1 database, KV namespace and R2 bucket on the first deploy. R2 must be enabled once in the Cloudflare dashboard.
+For merging Sektor v2.1.0 into an existing production site (such as `kairosjakarta.com`), see [`MERGE_GUIDE.md`](MERGE_GUIDE.md).
 
-Open `/admin` **as soon as the deploy finishes**: the first person to reach it creates the owner account.
+## 5-Tool MCP Server (`/mcp`)
 
-## Modules
+Create a `mcp:tools:sektor` Bearer token under **Agents → Connect**. Exactly 5 tools are exposed within a `<= 380` token `site_brief` budget:
 
-Dashboard, Pages, Media, Blog, Settings and Agents are built in. To add your own, use Settings, then Register custom module, or call the API:
+- `site_brief` — site map, facts, and installed Sectors summary
+- `cms_read` — read a page, section schema, theme, facts, blog post, or Sector records
+- `cms_patch` — RFC 6902 JSON Patch with `_rev` lock, `dryRun`, APCA gate, and `mode: "record"`
+- `cms_verify` — launch readiness & contrast audit
+- `cms_memory` — decisions, canonical fact cascade, branches, and `flight_rollback`
 
-```bash
-curl -X POST https://your-site.example/api/modules \
-  -H "Authorization: Bearer $SEKTOR_TOKEN" -H "Content-Type: application/json" \
-  -d '{"slug":"catalogue","label":"Catalogue","icon":"Package","fields":[{"key":"sku","label":"SKU","type":"text","required":true}]}'
-```
-
-It appears in the sidebar at once, with search, table and card views, and validated entries at `/api/modules/catalogue/records`.
-
-## Connect an agent
-
-Create a token with the `mcp:tools:sektor` scope in Agents, then Connect. The server is at `/mcp`.
-
-| Tool | Use |
-|---|---|
-| `site_brief` | The whole site in at most 380 tokens |
-| `cms_read` | Read one page, post, record or setting |
-| `cms_patch` | Change content with JSON Patch. Supports dry runs and branches. |
-| `cms_verify` | Score the site, a page or the theme |
-| `cms_memory` | Decisions, facts, branches, history and rollback |
-
-Each committed edit is recorded with the steps to reverse it.
-
-## Command line
-
-```bash
-node packages/cli/dist/sektor.mjs validate
-node packages/cli/dist/sektor.mjs doctor --url https://your-site.example
-```
-
-`sync`, `media ingest` and `init-module` are also there. Run the command with no arguments for help.
-
-## Checks
+## Verification Suite
 
 ```bash
 corepack pnpm -r typecheck
 corepack pnpm run test:live
+corepack pnpm run test:mcp
 corepack pnpm run test:visual
 ```
 
-`test:live` boots the built Worker and exercises auth, publishing, media, modules, MCP and the noise filter. `test:visual` walks the admin and the public site in a local Chromium at desktop and mobile sizes.
-
 ## License
 
-MIT or Apache 2.0, whichever you prefer. The EmDash-based version is preserved at the `v0.4.0-archive` tag.
+Dual-licensed under `MIT OR Apache-2.0`.

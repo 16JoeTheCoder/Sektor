@@ -3,7 +3,7 @@ import { PREVIEW_PARAM } from "@sektor/core";
 import { env } from "cloudflare:workers";
 import NotFound from "../components/NotFound.astro";
 import SectionList from "../components/SectionList.astro";
-import Public from "../layouts/Public.astro";
+import SiteLayout from "../layouts/SiteLayout.astro";
 import { createPublicLoader } from "../server/public";
 
 const loader = createPublicLoader(env, Astro.request);
@@ -12,7 +12,9 @@ const [site, page] = await Promise.all([loader.site(), loader.page("home", { dra
 if (!page) Astro.response.status = 404;
 ---
 {page ? (
-  <Public site={site} seo={page.seo} previewSlug={preview ? "home" : null} draft={page.draft || preview}>
+  <SiteLayout site={site} seo={page.seo} previewSlug={preview ? "home" : null} draft={page.draft || preview}>
     <SectionList sections={page.sections} facts={site.facts} edit={preview} />
-  </Public>
-) : <NotFound site={site} />}
+  </SiteLayout>
+) : (
+  <NotFound site={site} />
+)}
