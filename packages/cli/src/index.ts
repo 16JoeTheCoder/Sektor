@@ -1,11 +1,47 @@
-export { runValidate, formatValidateReport, type ValidateOptions, type ValidateReport, type SectionReport } from "./commands/validate.js";
-export { runBrainSync, formatBrainReport, readBrainDir, writeBrainDir, type BrainSyncOptions, type BrainSyncReport } from "./commands/brain.js";
-export { initSection, sectionTemplates, type InitSectionResult } from "./commands/init-section.js";
-export { analyseIslands, type IslandAnalysis, type IslandReport } from "./lib/islands.js";
-export { runVerify, formatVerifyReport, type VerifyOptions, type VerifyReport } from "./commands/verify.js";
-export { runDoctor, formatDoctorReport, type DoctorCheck, type DoctorOptions, type DoctorReport } from "./commands/doctor.js";
-export { runMediaIngest, formatMediaIngestReport, type MediaIngestOptions, type MediaIngestReport, type MediaIngestItem, type MediaSkippedItem } from "./commands/media.js";
-export { runSync, formatSyncReport, type SyncCommandOptions, type SyncCommandReport } from "./commands/sync.js";
-export { runDeployPreflight, formatDeployPreflightReport, type DeployPreflightOptions, type DeployPreflightReport, type PreflightCheck } from "./commands/deploy.js";
-export { runAdopt, formatAdoptReport, type AdoptOptions, type AdoptReport } from "./commands/adopt.js";
-export { startPreview, freePort, type PreviewServer } from "./lib/preview.js";
+#!/usr/bin/env node
+/** The `sektor` command. Exit code 0 means success, 1 means something needs attention. */
+import { CliError, fail, HELP, parseArgs } from "./cli";
+import { doctor } from "./commands/doctor";
+import { initModule } from "./commands/init-module";
+import { ingest } from "./commands/media";
+import { sync } from "./commands/sync";
+import { validateManifest } from "./commands/validate";
+
+async function main(argv: string[]): Promise<number> {
+  const args = parseArgs(argv);
+  const [command, ...rest] = args.positional;
+  if (args.flags.has("version")) {
+    console.log("2.0.0");
+    return 0;
+  }
+  if (!command || command === "help" || args.flags.has("help")) {
+    console.log(HELP);
+    return 0;
+  }
+  switch (command) {
+    case "validate":
+      return validateManifest(rest[0]);
+    case "sync":
+      return sync(args);
+    case "media":
+      if (rest[0] !== "ingest") throw new CliError("Use: sektor media ingest <dir> --url <site> --token <token>");
+      return ingest(rest[1], args);
+    case "doctor":
+      return doctor(args);
+    case "init-module":
+      return initModule(rest[0], args);
+    default:
+      throw new CliError(`Unknown command "${command}".\n\n${HELP}`);
+  }
+}
+
+main(process.argv.slice(2)).then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (error: unknown) => {
+    if (error instanceof CliError) fail(error.message);
+    else fail(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  },
+);

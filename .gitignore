@@ -1,6 +1,5 @@
 node_modules/
 dist/
-.turbo/
 .astro/
 .wrangler/
 *.db
@@ -10,11 +9,7 @@ dist/
 !.env.example
 .DS_Store
 coverage/
-.data/
-.emdash/migrations.json
-uploads/
 .dev.vars
 .dev.vars.*
 .cloudflare/
-node_modules/.sektor-parity/
 *.tgz

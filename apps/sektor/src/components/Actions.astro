@@ -1,0 +1,14 @@
+---
+import { link, textHook } from "./props";
+interface Props { primary: unknown; secondary?: unknown; primaryPath: string; secondaryPath?: string; edit: boolean }
+const { primary, secondary, primaryPath, secondaryPath = "", edit } = Astro.props;
+const main = link(primary);
+const second = link(secondary);
+const f = textHook(edit);
+---
+{(main || second) && (
+  <div class="actions">
+    {main && <a class="btn btn-main" href={main.href}><span {...f(`${primaryPath}/label`)}>{main.label}</span></a>}
+    {second && <a class="btn btn-quiet" href={second.href}><span {...f(`${secondaryPath}/label`)}>{second.label}</span></a>}
+  </div>
+)}

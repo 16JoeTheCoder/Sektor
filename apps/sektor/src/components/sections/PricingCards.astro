@@ -1,0 +1,41 @@
+---
+import Icon from "../Icon.astro";
+import { link, list, records, rootAttrs, str, textHook, type SectionProps } from "../props";
+type Props = SectionProps;
+const { section, index, edit } = Astro.props;
+const p = section.props;
+const f = textHook(edit);
+const plans = records(p.plans);
+const Title = index === 0 ? "h1" : "h2";
+const Sub = index === 0 ? "h2" : "h3";
+---
+<section {...rootAttrs(section, edit)} class="band pricing">
+  <div class="wrap">
+    <header class="section-head">
+      <Title class="title" {...f("/title")}>{str(p.title)}</Title>
+      {str(p.intro) && <p class="intro" {...f("/intro")}>{str(p.intro)}</p>}
+    </header>
+    <ul class="plans" role="list" style={`--n:${Math.max(1, plans.length)}`}>
+      {plans.map((plan, i) => {
+        const cta = link(plan.cta);
+        return (
+          <li class:list={["plan", { "plan-main": plan.highlighted === true }]}>
+            <Sub class="plan-name" {...f(`/plans/${i}/name`)}>{str(plan.name)}</Sub>
+            <p class="plan-price">
+              <span class="plan-amount" {...f(`/plans/${i}/price`)}>{str(plan.price)}</span>
+              {str(plan.period) && <Fragment>{" "}<span class="plan-period" {...f(`/plans/${i}/period`)}>{str(plan.period)}</span></Fragment>}
+            </p>
+            {str(plan.summary) && <p class="plan-summary" {...f(`/plans/${i}/summary`)}>{str(plan.summary)}</p>}
+            <ul class="plan-lines" role="list">
+              {list(plan.features).map((line, j) => (
+                <li><Icon name="Check" size={18} /><span {...f(`/plans/${i}/features/${j}`)}>{str(line)}</span></li>
+              ))}
+            </ul>
+            {cta && <a class:list={["btn", plan.highlighted === true ? "btn-main" : "btn-quiet"]} href={cta.href}><span {...f(`/plans/${i}/cta/label`)}>{cta.label}</span></a>}
+          </li>
+        );
+      })}
+    </ul>
+    {str(p.footnote) && <p class="footnote" {...f("/footnote")}>{str(p.footnote)}</p>}
+  </div>
+</section>

@@ -1,0 +1,20 @@
+---
+import Actions from "../Actions.astro";
+import { hex, rootAttrs, str, textHook, type SectionProps } from "../props";
+type Props = SectionProps;
+const { section, index, edit } = Astro.props;
+const p = section.props;
+const f = textHook(edit);
+const Title = index === 0 ? "h1" : "h2";
+---
+<section {...rootAttrs(section, edit)} class="band cta">
+  <div class="wrap">
+    <div class="cta-panel" style={`background-color:${hex(p.background, "var(--surface)")}`}>
+      <Title class="title cta-title" {...f("/headline")}>{str(p.headline)}</Title>
+      <div class="cta-side">
+        {str(p.body) && <p {...f("/body")}>{str(p.body)}</p>}
+        <Actions primary={p.primaryCta} secondary={p.secondaryCta} primaryPath="/primaryCta" secondaryPath="/secondaryCta" edit={edit} />
+      </div>
+    </div>
+  </div>
+</section>

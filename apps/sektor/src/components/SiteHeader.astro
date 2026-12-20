@@ -1,0 +1,30 @@
+---
+import type { PublicSite } from "@sektor/core";
+import Icon from "./Icon.astro";
+import { safeUrl } from "./markdown";
+interface Props { site: PublicSite["manifest"]["site"]; path: string }
+const { site, path } = Astro.props;
+const clean = path.replace(/\/+$/, "") || "/";
+const nav = site.nav.map((item) => ({ label: item.label, href: safeUrl(item.href) || "/" }));
+const current = (href: string) => href === clean || (href !== "/" && clean.startsWith(`${href}/`));
+---
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="wordmark" href="/">{site.name}</a>
+    <nav class="nav-wide" aria-label="Main">
+      {nav.map((item) => <a href={item.href} aria-current={current(item.href) ? "page" : undefined}>{item.label}</a>)}
+    </nav>
+    <a class="btn btn-quiet header-cta" href={safeUrl(site.navCta.href) || "/"}>{site.navCta.label}</a>
+    <button class="menu-button" type="button" popovertarget="site-menu" aria-label="Open menu"><Icon name="Menu" size={22} /></button>
+  </div>
+  <div class="menu" id="site-menu" popover="auto">
+    <div class="menu-top">
+      <a class="wordmark" href="/">{site.name}</a>
+      <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="hide" aria-label="Close menu"><Icon name="X" size={22} /></button>
+    </div>
+    <nav aria-label="Mobile">
+      {nav.map((item) => <a href={item.href} aria-current={current(item.href) ? "page" : undefined}>{item.label}</a>)}
+    </nav>
+    <a class="btn btn-main" href={safeUrl(site.navCta.href) || "/"}>{site.navCta.label}</a>
+  </div>
+</header>

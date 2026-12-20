@@ -1,0 +1,25 @@
+---
+import Actions from "../Actions.astro";
+import Picture from "../Picture.astro";
+import { hex, media, rootAttrs, str, textHook, type SectionProps } from "../props";
+type Props = SectionProps;
+const { section, index, edit } = Astro.props;
+const p = section.props;
+const f = textHook(edit);
+const image = media(p.image);
+const layout = !image ? "bare" : p.layout === "stacked" ? "stacked" : "split";
+const Title = index === 0 ? "h1" : "h2";
+---
+<section {...rootAttrs(section, edit)} class:list={["hero", `hero-${layout}`, { "hero-grid": p.showGrid === true }]} style={`--glow:${hex(p.glow, "transparent")}`}>
+  <div class="wrap hero-inner">
+    <div class="hero-head">
+      {str(p.eyebrow) && <p class="hero-eyebrow" {...f("/eyebrow")}>{str(p.eyebrow)}</p>}
+      <Title class="display" {...f("/headline")}>{str(p.headline)}</Title>
+    </div>
+    <div class="hero-body">
+      {str(p.lede) && <p class="lede" {...f("/lede")}>{str(p.lede)}</p>}
+      <Actions primary={p.primaryCta} secondary={p.secondaryCta} primaryPath="/primaryCta" secondaryPath="/secondaryCta" edit={edit} />
+    </div>
+    {image && <div class="hero-media"><Picture image={image} eager={index === 0} /></div>}
+  </div>
+</section>

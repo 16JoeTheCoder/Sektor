@@ -1,0 +1,19 @@
+---
+import type { PublicSite } from "@sektor/core";
+import { safeUrl } from "./markdown";
+interface Props { site: PublicSite["manifest"]["site"] }
+const { site } = Astro.props;
+---
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-lead">
+      <p class="footer-name">{site.name}</p>
+      <p class="footer-tagline">{site.tagline}</p>
+    </div>
+    <nav class="footer-links" aria-label="Footer">
+      <ul role="list">{site.nav.map((item) => <li><a href={safeUrl(item.href) || "/"}>{item.label}</a></li>)}</ul>
+      <ul role="list">{site.footer.links.map((item) => <li><a href={safeUrl(item.href) || "/"}>{item.label}</a></li>)}</ul>
+    </nav>
+    <p class="footer-note">{site.footer.note}</p>
+  </div>
+</footer>

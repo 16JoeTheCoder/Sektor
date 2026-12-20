@@ -1,0 +1,25 @@
+---
+import { records, rootAttrs, str, textHook, type SectionProps } from "../props";
+type Props = SectionProps;
+const { section, index, edit } = Astro.props;
+const p = section.props;
+const f = textHook(edit);
+const metrics = records(p.metrics);
+const Title = index === 0 ? "h1" : "h2";
+---
+<section {...rootAttrs(section, edit)} class:list={["band", "metrics", p.tone === "surface" && "tone-surface"]}>
+  <div class="wrap">
+    {str(p.title) && <Title class="metrics-title" {...f("/title")}>{str(p.title)}</Title>}
+    <dl class="metrics-row" style={`--n:${Math.max(1, metrics.length)}`}>
+      {metrics.map((metric, i) => (
+        <div class="metric">
+          <dt {...f(`/metrics/${i}/label`)}>{str(metric.label)}</dt>
+          <dd>
+            <span class="metric-value" {...f(`/metrics/${i}/value`)}>{str(metric.value)}</span>
+            {str(metric.unit) && <Fragment>{" "}<span class="metric-unit" {...f(`/metrics/${i}/unit`)}>{str(metric.unit)}</span></Fragment>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+</section>

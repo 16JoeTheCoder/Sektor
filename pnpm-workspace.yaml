@@ -1,8 +1,7 @@
 packages:
-  - "packages/*"
-  - "templates/*"
-  # Reserved for Pass 2 (apps/showcase, apps/benchmark) — no reconfiguration needed.
-  - "apps/*"
+  - "packages/core"
+  - "packages/cli"
+  - "apps/sektor"
 
 onlyBuiltDependencies:
   - esbuild

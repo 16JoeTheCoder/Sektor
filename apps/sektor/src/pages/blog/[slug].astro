@@ -1,0 +1,49 @@
+---
+import { PREVIEW_PARAM } from "@sektor/core";
+import { env } from "cloudflare:workers";
+import NotFound from "../../components/NotFound.astro";
+import Picture from "../../components/Picture.astro";
+import { renderMarkdown } from "../../components/markdown";
+import { formatDate, media } from "../../components/props";
+import Public from "../../layouts/Public.astro";
+import { createPublicLoader } from "../../server/public";
+
+const slug = Astro.params.slug ?? "";
+const loader = createPublicLoader(env, Astro.request);
+const preview = Astro.url.searchParams.get(PREVIEW_PARAM) === "1" && (await loader.canPreview());
+const [site, post, posts] = await Promise.all([loader.site(), loader.post(slug, { draft: preview }), loader.posts()]);
+if (!post) Astro.response.status = 404;
+const cover = post ? media(post.cover) : null;
+const more = posts.filter((item) => item.slug !== slug).slice(0, 2);
+const seo = post ? { ...post.seo, title: post.seo.title || post.title, description: post.seo.description || post.excerpt, ogImage: post.seo.ogImage || cover?.url } : null;
+---
+{post && seo ? (
+  <Public site={site} seo={seo} type="article" publishedAt={post.publishedAt} draft={preview}>
+    <article class="post">
+      <header class="wrap post-head">
+        <h1 class="display post-title">{post.title}</h1>
+        <p class="lede">{post.excerpt}</p>
+        <p class="meta">
+          {post.author && <span>{post.author}</span>}{" "}
+          {post.publishedAt && <time datetime={post.publishedAt}>{formatDate(post.publishedAt)}</time>}{" "}
+          <span>{post.readingMinutes} min read</span>
+        </p>
+      </header>
+      {cover && <div class="wrap"><Picture image={cover} eager class="post-cover" /></div>}
+      <div class="wrap post-body">
+        <div class="prose" set:html={renderMarkdown(post.body)}></div>
+        {post.tags.length > 0 && <ul class="tags" role="list">{post.tags.map((tag) => <li>{tag}</li>)}</ul>}
+      </div>
+    </article>
+    {more.length > 0 && (
+      <nav class="wrap more" aria-label="More posts">
+        {more.map((item) => (
+          <a href={`/blog/${item.slug}`}>
+            <span class="meta">{formatDate(item.publishedAt)}</span>
+            <strong>{item.title}</strong>
+          </a>
+        ))}
+      </nav>
+    )}
+  </Public>
+) : <NotFound site={site} />}

@@ -1,39 +1,26 @@
 # Contributing to Sektor
 
-Thank you for contributing to Sektor (`https://github.com/16JoeTheCoder/Sektor`).
+Unless you say otherwise, any contribution you submit is dual-licensed under **MIT OR Apache-2.0**, with no extra terms.
 
-## Dual License for Contributions
+## Setup
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in Sektor is dual-licensed under **MIT OR Apache-2.0** (matching `LICENSE-MIT` and `LICENSE-APACHE`), without any additional terms or conditions.
-
-## Workspace Setup
-
-Sektor uses `pnpm` via Corepack and requires Node.js `>= 22.23`:
+Sektor needs Node.js 22.23 or newer and pnpm through Corepack.
 
 ```bash
 corepack pnpm install
 corepack pnpm -r typecheck
-corepack pnpm -r test
 corepack pnpm -r build
+corepack pnpm run test:live
+corepack pnpm run test:visual
 ```
 
-## Architectural Rules
+`test:visual` needs Chromium once: `corepack pnpm exec playwright install chromium`.
 
-1. **Exact 5-Tool MCP Ceiling:** Never add a 6th MCP tool. Extend capabilities through existing `action` / `mode` parameters or private `/_emdash/admin` routes.
-2. **Keep Core Engine Pure `MIT OR Apache-2.0`:** Never add `gsap` or any non-OSI-licensed package to `@sektor/core`, `@sektor/plugin`, `@sektor/cli`, or `@sektor/starter`.
-3. **Pinned Cloudflare Adapter:** Keep `@astrojs/cloudflare` pinned to `14.x` (`14.4.11`) and use `wrangler.jsonc` exclusively (no `wrangler.toml`).
-4. **5-File Section Convention:** Every section under `src/sections/<type>/` must include `schema.ts`, `Component.astro`, `Preview.tsx`, `defaults.ts`, and `migrate.ts` with full TypeScript parity.
-5. **EmDash Hook-Bypass Discipline:** Any direct plugin SQL write via `getDb()` must explicitly refresh `sektor_facts_refs`, `sektor_slug_index`, and invalidate the KV `L0` brief cache.
+## Rules
 
-## Required Pre-PR Verification Gates
-
-```bash
-corepack pnpm -r typecheck
-corepack pnpm -r build
-corepack pnpm -r test
-corepack pnpm --filter @sektor/starter exec sektor validate --json
-corepack pnpm --filter @sektor/starter exec sektor doctor --json
-corepack pnpm --filter @sektor/showcase exec sektor validate --json
-corepack pnpm --filter @sektor/showcase exec sektor doctor --json
-corepack pnpm --filter @sektor/benchmark run bench
-```
+1. **Five MCP tools.** Extend an existing tool's `mode`, `target` or `action` instead of adding a sixth.
+2. **One contract.** Types and Zod schemas live in `packages/core/src/contracts.ts`. The server, admin, public site and CLI all import from it.
+3. **Permissive dependencies only.** No package under a custom or restricted license.
+4. **`@astrojs/cloudflare` stays on 14.x**, and `apps/sektor/wrangler.jsonc` is the only Wrangler config.
+5. **No admin code on public pages.** The live smoke test fails if React, Recharts or admin modules reach a visitor.
+6. **Bound parameters only.** Never build SQL from input.

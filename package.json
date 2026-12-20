@@ -1,27 +1,22 @@
 {
   "name": "sektor",
-  "version": "0.4.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Sektor \u2014 memory-first, agent-native Cloudflare CMS built as a native EmDash plugin + starter.",
+  "description": "Sektor — a one-Worker-per-site modular CMS for Cloudflare: Hono, Astro 7, React 19, D1, KV, R2 and a 5-tool MCP server.",
   "license": "MIT OR Apache-2.0",
   "packageManager": "pnpm@10.34.10",
-  "engines": {
-    "node": ">=22.23.0"
-  },
+  "engines": { "node": ">=22.23.0" },
   "scripts": {
-    "dev": "turbo run dev --filter=@sektor/starter",
-    "build": "turbo run build",
-    "typecheck": "turbo run typecheck",
-    "validate": "pnpm --filter @sektor/starter exec sektor validate",
-    "test": "turbo run test",
-    "bench": "pnpm --filter @sektor/benchmark run bench",
-    "test:live": "pnpm --filter @sektor/starter run test:live",
-    "sektor:doctor": "pnpm --filter @sektor/starter exec sektor doctor --json",
-    "sektor:verify": "pnpm --filter @sektor/starter exec sektor verify --routes /,/pricing --json"
+    "dev": "corepack pnpm --filter @sektor/app run dev",
+    "build": "corepack pnpm -r build",
+    "typecheck": "corepack pnpm -r typecheck",
+    "test:live": "node tests/live-worker.smoke.mjs",
+    "test:visual": "node tests/visual-audit.mjs",
+    "deploy": "corepack pnpm -r build && corepack pnpm --filter @sektor/app run deploy"
   },
   "devDependencies": {
-    "turbo": "^2.11.17",
-    "typescript": "^6.0.3"
+    "playwright": "1.66.0",
+    "typescript": "6.0.3"
   }
 }

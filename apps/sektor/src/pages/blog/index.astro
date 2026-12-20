@@ -1,0 +1,46 @@
+---
+import { env } from "cloudflare:workers";
+import Picture from "../../components/Picture.astro";
+import { media, formatDate } from "../../components/props";
+import Public from "../../layouts/Public.astro";
+import { createPublicLoader } from "../../server/public";
+
+const loader = createPublicLoader(env, Astro.request);
+const [site, posts] = await Promise.all([loader.site(), loader.posts()]);
+const info = site.manifest.site;
+const heading = info.nav.find((item) => item.href === "/blog")?.label ?? "Blog";
+const [lead, ...rest] = posts;
+const leadCover = lead ? media(lead.cover) : null;
+---
+<Public site={site} seo={{ title: `${heading} | ${info.name}`, description: info.tagline }}>
+  <div class="wrap blog">
+    <h1 class="display blog-title">{heading}</h1>
+    {lead ? (
+      <article class:list={["lead-post", { "lead-post-text": !leadCover }]}>
+        {leadCover && <a class="lead-cover" href={`/blog/${lead.slug}`} tabindex="-1" aria-hidden="true"><Picture image={leadCover} eager /></a>}
+        <div class="lead-copy">
+          <h2 class="title"><a href={`/blog/${lead.slug}`}>{lead.title}</a></h2>
+          <p class="intro">{lead.excerpt}</p>
+          <p class="meta"><time datetime={lead.publishedAt ?? undefined}>{formatDate(lead.publishedAt)}</time>{" "}<span>{lead.readingMinutes} min read</span></p>
+        </div>
+      </article>
+    ) : <p class="intro blog-empty">No posts yet.</p>}
+    {rest.length > 0 && (
+      <ul class="post-list" role="list">
+        {rest.map((post) => {
+          const cover = media(post.cover);
+          return (
+            <li class="post-row">
+              <p class="meta"><time datetime={post.publishedAt ?? undefined}>{formatDate(post.publishedAt)}</time>{" "}<span>{post.readingMinutes} min read</span></p>
+              <div>
+                <h2><a href={`/blog/${post.slug}`}>{post.title}</a></h2>
+                <p>{post.excerpt}</p>
+              </div>
+              {cover && <Picture image={cover} class="post-thumb" />}
+            </li>
+          );
+        })}
+      </ul>
+    )}
+  </div>
+</Public>

@@ -1,0 +1,20 @@
+---
+import type { PublicSite } from "@sektor/core";
+import Public from "../layouts/Public.astro";
+interface Props { site: PublicSite }
+const { site } = Astro.props;
+const pages = site.pages.slice(0, 6);
+---
+<Public site={site} seo={{ title: `Page not found | ${site.manifest.site.name}`, description: site.manifest.site.tagline, noindex: true }}>
+  <section class="hero hero-bare hero-grid">
+    <div class="wrap hero-inner">
+      <div class="hero-head"><h1 class="display">Page not found</h1></div>
+      <div class="hero-body">
+        <p class="lede">Nothing is published at this address. Try one of these instead.</p>
+        <ul class="lost-links" role="list">
+          {pages.map((page) => <li><a href={page.slug === "home" ? "/" : `/${page.slug}`}>{page.title}</a></li>)}
+        </ul>
+      </div>
+    </div>
+  </section>
+</Public>

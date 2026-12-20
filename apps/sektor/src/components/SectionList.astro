@@ -1,0 +1,22 @@
+---
+import type { FactValue, SectionInstance } from "@sektor/core";
+import CtaBanner from "./sections/CtaBanner.astro";
+import FeatureGrid from "./sections/FeatureGrid.astro";
+import Generic from "./sections/Generic.astro";
+import Hero from "./sections/Hero.astro";
+import MetricsStrip from "./sections/MetricsStrip.astro";
+import PricingCards from "./sections/PricingCards.astro";
+import RichStory from "./sections/RichStory.astro";
+
+interface Props { sections: SectionInstance[]; facts: Record<string, FactValue>; edit?: boolean }
+const { sections, facts, edit = false } = Astro.props;
+const COMPONENTS = {
+  hero: Hero, "metrics-strip": MetricsStrip, "feature-grid": FeatureGrid,
+  "pricing-cards": PricingCards, "cta-banner": CtaBanner, "rich-story": RichStory,
+} as const;
+const pick = (type: string) => (Object.hasOwn(COMPONENTS, type) ? COMPONENTS[type as keyof typeof COMPONENTS] : Generic);
+---
+{sections.map((section, index) => {
+  const Section = pick(section.type);
+  return <Section section={section} facts={facts} index={index} edit={edit} />;
+})}

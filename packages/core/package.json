@@ -1,31 +1,15 @@
 {
   "name": "@sektor/core",
-  "version": "0.4.0",
-  "description": "Pure, runtime-agnostic Sektor contracts: sections, RFC 6902 patcher, APCA design compiler, fact graph, policy gate, L0 brief and serializers.",
-  "license": "MIT OR Apache-2.0",
+  "version": "2.0.0",
   "type": "module",
+  "description": "Pure-TypeScript engine behind Sektor: contracts, schema validation, JSON Patch, APCA, launch policy, media parsing, noise filtering, branch merge.",
+  "license": "MIT OR Apache-2.0",
   "sideEffects": false,
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+    ".": "./src/index.ts",
+    "./contracts": "./src/contracts.ts"
   },
-  "files": [
-    "dist"
-  ],
-  "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
-  },
-  "dependencies": {
-    "zod": "4.6.7"
-  },
-  "devDependencies": {
-    "typescript": "^6.0.3",
-    "vitest": "^4.1.10"
-  }
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "zod": "4.6.7" },
+  "devDependencies": { "typescript": "6.0.3" }
 }

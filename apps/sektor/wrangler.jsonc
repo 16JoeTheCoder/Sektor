@@ -1,0 +1,17 @@
+// The only Wrangler config in this repo. One Worker per site: API, MCP, admin, media and Astro SSR.
+// D1/KV/R2 have no ids on purpose: `wrangler deploy` provisions them on first run. Everything fits Workers Free.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sektor",
+  "main": "./src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "assets": { "directory": "./dist/client", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "vars": { "SEKTOR_PBKDF2_ITERS": "60000" },
+  "d1_databases": [{ "binding": "DB", "database_name": "sektor-v2" }],
+  "kv_namespaces": [{ "binding": "KV" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "sektor-v2-media" }],
+  "triggers": { "crons": ["0 * * * *"] }
+}

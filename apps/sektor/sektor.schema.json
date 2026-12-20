@@ -1,0 +1,917 @@
+{
+  "version": 1,
+  "site": {
+    "name": "Sektor",
+    "tagline": "A complete CMS in one Cloudflare Worker.",
+    "nav": [
+      {
+        "label": "Product",
+        "href": "/"
+      },
+      {
+        "label": "Pricing",
+        "href": "/pricing"
+      },
+      {
+        "label": "About",
+        "href": "/about"
+      },
+      {
+        "label": "Blog",
+        "href": "/blog"
+      }
+    ],
+    "navCta": {
+      "label": "Open admin",
+      "href": "/admin"
+    },
+    "footer": {
+      "note": "Open source under MIT or Apache 2.0.",
+      "links": [
+        {
+          "label": "GitHub",
+          "href": "https://github.com/16JoeTheCoder/Sektor"
+        },
+        {
+          "label": "Security",
+          "href": "https://github.com/16JoeTheCoder/Sektor/security"
+        },
+        {
+          "label": "For agents",
+          "href": "/llms.txt"
+        }
+      ]
+    }
+  },
+  "facts": [
+    {
+      "key": "productName",
+      "label": "Product name",
+      "type": "text",
+      "value": "Sektor"
+    },
+    {
+      "key": "version",
+      "label": "Version",
+      "type": "text",
+      "value": "2.0"
+    },
+    {
+      "key": "toolCount",
+      "label": "Agent tools",
+      "type": "number",
+      "value": 5
+    },
+    {
+      "key": "moduleCount",
+      "label": "Built-in modules",
+      "type": "number",
+      "value": 6
+    },
+    {
+      "key": "briefBudget",
+      "label": "Brief token budget",
+      "type": "number",
+      "value": 380
+    },
+    {
+      "key": "license",
+      "label": "License",
+      "type": "text",
+      "value": "MIT or Apache 2.0"
+    }
+  ],
+  "sections": [
+    {
+      "type": "hero",
+      "label": "Hero",
+      "description": "Opening statement with two actions and a product image.",
+      "icon": "PanelTop",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "headline",
+          "label": "Headline",
+          "type": "text",
+          "required": true,
+          "min": 4,
+          "max": 90
+        },
+        {
+          "key": "lede",
+          "label": "Supporting text",
+          "type": "textarea",
+          "required": true,
+          "max": 280
+        },
+        {
+          "key": "primaryCta",
+          "label": "Main button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
+          ]
+        },
+        {
+          "key": "secondaryCta",
+          "label": "Second button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": false
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": false
+            }
+          ]
+        },
+        {
+          "key": "image",
+          "label": "Product image",
+          "type": "media"
+        },
+        {
+          "key": "layout",
+          "label": "Layout",
+          "type": "select",
+          "default": "split",
+          "options": [
+            {
+              "value": "split",
+              "label": "Text beside image"
+            },
+            {
+              "value": "stacked",
+              "label": "Text above image"
+            }
+          ]
+        },
+        {
+          "key": "glow",
+          "label": "Glow color",
+          "type": "color",
+          "default": "#1D4ED8",
+          "help": "Soft light behind the image."
+        },
+        {
+          "key": "showGrid",
+          "label": "Show grid lines",
+          "type": "boolean",
+          "default": true
+        }
+      ]
+    },
+    {
+      "type": "metrics-strip",
+      "label": "Metrics strip",
+      "description": "A row of short, checkable numbers.",
+      "icon": "Gauge",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 90
+        },
+        {
+          "key": "metrics",
+          "label": "Metrics",
+          "type": "array",
+          "min": 2,
+          "max": 6,
+          "required": true,
+          "item": {
+            "key": "metric",
+            "label": "Metric",
+            "type": "object",
+            "fields": [
+              {
+                "key": "value",
+                "label": "Value",
+                "type": "text",
+                "required": true,
+                "max": 16
+              },
+              {
+                "key": "unit",
+                "label": "Unit",
+                "type": "text",
+                "max": 12
+              },
+              {
+                "key": "label",
+                "label": "Label",
+                "type": "text",
+                "required": true,
+                "max": 80
+              }
+            ]
+          }
+        },
+        {
+          "key": "tone",
+          "label": "Background",
+          "type": "select",
+          "default": "canvas",
+          "options": [
+            {
+              "value": "canvas",
+              "label": "Canvas"
+            },
+            {
+              "value": "surface",
+              "label": "Surface"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "feature-grid",
+      "label": "Feature grid",
+      "description": "Capabilities with an icon, a title and one sentence.",
+      "icon": "LayoutGrid",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 280
+        },
+        {
+          "key": "columns",
+          "label": "Columns",
+          "type": "number",
+          "default": 3,
+          "min": 2,
+          "max": 4
+        },
+        {
+          "key": "features",
+          "label": "Features",
+          "type": "array",
+          "min": 1,
+          "max": 12,
+          "required": true,
+          "item": {
+            "key": "feature",
+            "label": "Feature",
+            "type": "object",
+            "fields": [
+              {
+                "key": "icon",
+                "label": "Icon",
+                "type": "select",
+                "default": "Box",
+                "options": [
+                  {
+                    "value": "Box",
+                    "label": "Box"
+                  },
+                  {
+                    "value": "Database",
+                    "label": "Database"
+                  },
+                  {
+                    "value": "Image",
+                    "label": "Image"
+                  },
+                  {
+                    "value": "Bot",
+                    "label": "Agent"
+                  },
+                  {
+                    "value": "ShieldCheck",
+                    "label": "Shield"
+                  },
+                  {
+                    "value": "Palette",
+                    "label": "Palette"
+                  },
+                  {
+                    "value": "GitBranch",
+                    "label": "Branch"
+                  },
+                  {
+                    "value": "Rocket",
+                    "label": "Rocket"
+                  },
+                  {
+                    "value": "Layers",
+                    "label": "Layers"
+                  },
+                  {
+                    "value": "Terminal",
+                    "label": "Terminal"
+                  }
+                ]
+              },
+              {
+                "key": "title",
+                "label": "Title",
+                "type": "text",
+                "required": true,
+                "max": 60
+              },
+              {
+                "key": "body",
+                "label": "Description",
+                "type": "textarea",
+                "required": true,
+                "max": 240
+              },
+              {
+                "key": "href",
+                "label": "Link",
+                "type": "url"
+              }
+            ]
+          }
+        },
+        {
+          "key": "tone",
+          "label": "Background",
+          "type": "select",
+          "default": "canvas",
+          "options": [
+            {
+              "value": "canvas",
+              "label": "Canvas"
+            },
+            {
+              "value": "surface",
+              "label": "Surface"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "pricing-cards",
+      "label": "Pricing cards",
+      "description": "Plans side by side, with one highlighted.",
+      "icon": "CreditCard",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 280
+        },
+        {
+          "key": "plans",
+          "label": "Plans",
+          "type": "array",
+          "min": 1,
+          "max": 4,
+          "required": true,
+          "item": {
+            "key": "plan",
+            "label": "Plan",
+            "type": "object",
+            "fields": [
+              {
+                "key": "name",
+                "label": "Name",
+                "type": "text",
+                "required": true,
+                "max": 40
+              },
+              {
+                "key": "price",
+                "label": "Price",
+                "type": "text",
+                "required": true,
+                "max": 16
+              },
+              {
+                "key": "period",
+                "label": "Period",
+                "type": "text",
+                "max": 24
+              },
+              {
+                "key": "summary",
+                "label": "Summary",
+                "type": "textarea",
+                "max": 200
+              },
+              {
+                "key": "features",
+                "label": "Included",
+                "type": "array",
+                "max": 10,
+                "item": {
+                  "key": "line",
+                  "label": "Line",
+                  "type": "text",
+                  "max": 100
+                }
+              },
+              {
+                "key": "cta",
+                "label": "Button",
+                "type": "object",
+                "fields": [
+                  {
+                    "key": "label",
+                    "label": "Label",
+                    "type": "text",
+                    "max": 40,
+                    "required": true
+                  },
+                  {
+                    "key": "href",
+                    "label": "Link",
+                    "type": "url",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "key": "highlighted",
+                "label": "Highlight this plan",
+                "type": "boolean",
+                "default": false
+              }
+            ]
+          }
+        },
+        {
+          "key": "footnote",
+          "label": "Footnote",
+          "type": "textarea",
+          "max": 300
+        }
+      ]
+    },
+    {
+      "type": "cta-banner",
+      "label": "Call to action",
+      "description": "One closing message with up to two actions.",
+      "icon": "Megaphone",
+      "fields": [
+        {
+          "key": "headline",
+          "label": "Headline",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "body",
+          "label": "Supporting text",
+          "type": "textarea",
+          "max": 240
+        },
+        {
+          "key": "primaryCta",
+          "label": "Main button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
+          ]
+        },
+        {
+          "key": "secondaryCta",
+          "label": "Second button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": false
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": false
+            }
+          ]
+        },
+        {
+          "key": "background",
+          "label": "Background color",
+          "type": "color",
+          "default": "#12234A",
+          "contrastWith": "ink"
+        }
+      ]
+    },
+    {
+      "type": "rich-story",
+      "label": "Story",
+      "description": "Long-form Markdown with an optional image.",
+      "icon": "BookOpenText",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "body",
+          "label": "Story",
+          "type": "markdown",
+          "required": true,
+          "max": 12000
+        },
+        {
+          "key": "image",
+          "label": "Image",
+          "type": "media"
+        },
+        {
+          "key": "imageSide",
+          "label": "Image side",
+          "type": "select",
+          "default": "right",
+          "options": [
+            {
+              "value": "left",
+              "label": "Left"
+            },
+            {
+              "value": "right",
+              "label": "Right"
+            }
+          ]
+        },
+        {
+          "key": "sourceFact",
+          "label": "Closing fact",
+          "type": "fact_ref",
+          "help": "Shown as a highlighted line under the story."
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "title": "Home",
+      "seo": {
+        "title": "Sektor: a complete CMS in one Cloudflare Worker",
+        "description": "Sektor runs your site, admin, media library and agent tools in a single Cloudflare Worker. Every word on the page is an editable variable.",
+        "ogImage": "/images/studio.png"
+      },
+      "sections": [
+        {
+          "id": "hero",
+          "type": "hero",
+          "props": {
+            "eyebrow": "Version {{facts.version}}",
+            "headline": "Your whole site in one Worker",
+            "lede": "{{facts.productName}} serves the pages, the admin, the media library and {{facts.toolCount}} agent tools from a single Cloudflare Worker. Change a word in the admin and the live page changes with it.",
+            "primaryCta": {
+              "label": "Open the admin",
+              "href": "/admin"
+            },
+            "secondaryCta": {
+              "label": "See what it costs",
+              "href": "/pricing"
+            },
+            "image": {
+              "url": "/images/studio.png",
+              "alt": "The Sektor page studio with variable controls beside a live page preview",
+              "width": 1440,
+              "height": 900,
+              "focalX": 0,
+              "focalY": 0.3
+            },
+            "layout": "split",
+            "glow": "#1D4ED8",
+            "showGrid": true
+          }
+        },
+        {
+          "id": "metrics",
+          "type": "metrics-strip",
+          "props": {
+            "title": "Small enough to reason about",
+            "metrics": [
+              {
+                "value": "1",
+                "unit": "",
+                "label": "Worker to deploy for each site"
+              },
+              {
+                "value": "5",
+                "unit": "",
+                "label": "Agent tools, covering every content task"
+              },
+              {
+                "value": "380",
+                "unit": "tokens",
+                "label": "At most, to brief an agent on the site"
+              },
+              {
+                "value": "0",
+                "unit": "",
+                "label": "Paid Cloudflare extras required"
+              }
+            ],
+            "tone": "surface"
+          },
+          "bindings": {
+            "/metrics/1/value": "toolCount",
+            "/metrics/2/value": "briefBudget"
+          }
+        },
+        {
+          "id": "features",
+          "type": "feature-grid",
+          "props": {
+            "title": "One place for everything a site needs",
+            "intro": "The admin opens with {{facts.moduleCount}} modules. Add your own when the site calls for something different.",
+            "columns": 3,
+            "features": [
+              {
+                "icon": "Layers",
+                "title": "Pages made of variables",
+                "body": "Each section declares its fields once. The page and the admin form are both built from that declaration, so they cannot drift apart.",
+                "href": ""
+              },
+              {
+                "icon": "Image",
+                "title": "Media that knows where it is used",
+                "body": "Upload to R2, set a focal point, and see every page that shows the file before you replace it.",
+                "href": ""
+              },
+              {
+                "icon": "Box",
+                "title": "Modules without limits",
+                "body": "Describe a catalogue, a team list or an event calendar as fields. It gets its own place in the sidebar straight away.",
+                "href": ""
+              },
+              {
+                "icon": "Bot",
+                "title": "Agents with an undo button",
+                "body": "Every agent edit is checked first and recorded as a snapshot. Roll any of them back with one click.",
+                "href": ""
+              },
+              {
+                "icon": "Palette",
+                "title": "Colors that stay readable",
+                "body": "The theme editor measures contrast as you pick, and will not save text that visitors cannot read.",
+                "href": ""
+              },
+              {
+                "icon": "ShieldCheck",
+                "title": "Alerts worth reading",
+                "body": "Bot probes and junk requests are dropped. What reaches the dashboard is a real fault with a suggested fix.",
+                "href": ""
+              }
+            ],
+            "tone": "canvas"
+          }
+        },
+        {
+          "id": "cta",
+          "type": "cta-banner",
+          "props": {
+            "headline": "Set it up in four commands",
+            "body": "Sektor fits inside Workers Free, and Wrangler creates the database, cache and bucket on the first deploy.",
+            "primaryCta": {
+              "label": "Get the code",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            },
+            "secondaryCta": {
+              "label": "Read the story",
+              "href": "/about"
+            },
+            "background": "#12234A"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pricing",
+      "title": "Pricing",
+      "seo": {
+        "title": "Pricing: Sektor is free, hosting is Cloudflare's",
+        "description": "Sektor is open source and costs nothing. You pay Cloudflare only if a site outgrows the Workers Free plan, starting at five dollars a month."
+      },
+      "sections": [
+        {
+          "id": "hero",
+          "type": "hero",
+          "props": {
+            "eyebrow": "Pricing",
+            "headline": "The software is free",
+            "lede": "{{facts.productName}} is open source under {{facts.license}}. You run it on your own Cloudflare account and pay Cloudflare directly, if you pay at all.",
+            "primaryCta": {
+              "label": "Get the code",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            },
+            "secondaryCta": {
+              "label": "Ask a question",
+              "href": "https://github.com/16JoeTheCoder/Sektor/issues"
+            },
+            "image": {
+              "url": "",
+              "alt": ""
+            },
+            "layout": "stacked",
+            "glow": "#1D4ED8",
+            "showGrid": true
+          }
+        },
+        {
+          "id": "plans",
+          "type": "pricing-cards",
+          "props": {
+            "title": "What Cloudflare charges",
+            "intro": "Both plans run the same code with every module included.",
+            "plans": [
+              {
+                "name": "Workers Free",
+                "price": "$0",
+                "period": "per month",
+                "summary": "Enough for most portfolios, small businesses and event sites.",
+                "features": [
+                  "100,000 requests a day",
+                  "5 GB of D1 storage",
+                  "10 GB of R2 media",
+                  "Every Sektor module"
+                ],
+                "cta": {
+                  "label": "Start free",
+                  "href": "https://github.com/16JoeTheCoder/Sektor"
+                },
+                "highlighted": true
+              },
+              {
+                "name": "Workers Paid",
+                "price": "$5",
+                "period": "per month minimum",
+                "summary": "For sites with steady traffic, or an account running many sites.",
+                "features": [
+                  "10 million requests a month included",
+                  "Longer CPU time for each request",
+                  "Usage pricing past the included amounts",
+                  "Every Sektor module"
+                ],
+                "cta": {
+                  "label": "See Cloudflare pricing",
+                  "href": "https://developers.cloudflare.com/workers/platform/pricing/"
+                },
+                "highlighted": false
+              }
+            ],
+            "footnote": "Cloudflare sets these prices and limits and can change them. Check their pricing page before you plan around them."
+          }
+        },
+        {
+          "id": "cta",
+          "type": "cta-banner",
+          "props": {
+            "headline": "Try it before you move anything",
+            "body": "Run Sektor on your own machine with a local database. Nothing is deployed until you say so.",
+            "primaryCta": {
+              "label": "Open the admin",
+              "href": "/admin"
+            },
+            "secondaryCta": {
+              "label": "How it works",
+              "href": "/about"
+            },
+            "background": "#12234A"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "title": "About",
+      "seo": {
+        "title": "About Sektor and why it is one Worker",
+        "description": "Why Sektor replaced a plugin stack with one TypeScript Worker, how its variables keep the page and the admin in step, and where it is heading."
+      },
+      "sections": [
+        {
+          "id": "story",
+          "type": "rich-story",
+          "props": {
+            "title": "Why we started again",
+            "body": "Sektor began as a plugin for another CMS. It worked, but every change crossed three layers: the host, the plugin and the site. When something broke, the first hour went to finding out which layer it was.\n\nVersion 2 has one layer. A request arrives at a single Worker. That Worker answers the API, runs the admin, streams media and renders the page. There is one log to read and one thing to deploy.\n\n## The page and the admin share one source\n\nEach section lists its fields in `sektor.schema.json`. The public page reads those fields. The admin builds its form from the same list. If a headline is on the page, it is in the form, under the same name.\n\n## Agents are held to the same rules\n\nAn agent edits content through the same checks a person does. It sends a small patch, the patch is scored, and the result is recorded with the steps to reverse it.",
+            "image": {
+              "url": "",
+              "alt": ""
+            },
+            "imageSide": "right",
+            "sourceFact": "license"
+          }
+        },
+        {
+          "id": "principles",
+          "type": "feature-grid",
+          "props": {
+            "title": "What we hold to",
+            "intro": "",
+            "columns": 2,
+            "features": [
+              {
+                "icon": "Terminal",
+                "title": "TypeScript all the way through",
+                "body": "One language across the server, the admin, the site and the command line.",
+                "href": ""
+              },
+              {
+                "icon": "Database",
+                "title": "Your data in your account",
+                "body": "Content lives in your own D1 database and R2 bucket. There is no Sektor service in between.",
+                "href": ""
+              },
+              {
+                "icon": "Rocket",
+                "title": "Nothing to switch on later",
+                "body": "Every module is in the box. No part of the CMS waits behind a paid tier.",
+                "href": ""
+              },
+              {
+                "icon": "GitBranch",
+                "title": "Changes you can take back",
+                "body": "Pages keep their revisions and agent edits keep their snapshots.",
+                "href": ""
+              }
+            ],
+            "tone": "surface"
+          }
+        },
+        {
+          "id": "cta",
+          "type": "cta-banner",
+          "props": {
+            "headline": "Read the code",
+            "body": "The whole system is in one repository, and it is small enough to read in an afternoon.",
+            "primaryCta": {
+              "label": "View on GitHub",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            },
+            "secondaryCta": {
+              "label": "Read the blog",
+              "href": "/blog"
+            },
+            "background": "#12234A"
+          }
+        }
+      ]
+    }
+  ]
+}
