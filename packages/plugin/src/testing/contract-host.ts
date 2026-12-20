@@ -173,7 +173,8 @@ export class ContractHost {
 		update: async (collection: string, id: string, input: Record<string, unknown>): Promise<PluginContentItem> => {
 			const row = this.row(collection, id);
 			if (!row) throw Object.assign(new Error(`Content item not found: ${id}`), { code: "NOT_FOUND" });
-			const { seo, slug: _slug, ...fields } = input;
+			const { seo, slug, ...fields } = input;
+			const nextSlug = typeof slug === "string" ? slug : row.slug;
 			const base = row.draft_revision_id ? this.storedDraft(collection, row.slug ?? id) : (JSON.parse(row.data_json) as Record<string, unknown>);
 			const data = { ...base, ...fields };
 			const at = this.now();
@@ -183,9 +184,13 @@ export class ContractHost {
 			}
 			if (row.live_revision_id) {
 				const draft = this.addRevision(collection, id, data);
-				this.db.prepare(`UPDATE _host_content SET draft_revision_id = ?, seo_json = ?, version = version + 1, updated_at = ? WHERE id = ?`).run(draft, JSON.stringify(seoNext), at, id);
+				this.db
+					.prepare(`UPDATE _host_content SET slug = ?, draft_revision_id = ?, seo_json = ?, version = version + 1, updated_at = ? WHERE id = ?`)
+					.run(nextSlug, draft, JSON.stringify(seoNext), at, id);
 			} else {
-				this.db.prepare(`UPDATE _host_content SET data_json = ?, seo_json = ?, version = version + 1, updated_at = ? WHERE id = ?`).run(JSON.stringify(data), JSON.stringify(seoNext), at, id);
+				this.db
+					.prepare(`UPDATE _host_content SET slug = ?, data_json = ?, seo_json = ?, version = version + 1, updated_at = ? WHERE id = ?`)
+					.run(nextSlug, JSON.stringify(data), JSON.stringify(seoNext), at, id);
 			}
 			const next = this.row(collection, id);
 			if (!next) throw new Error("update failed");
@@ -259,7 +264,7 @@ export class ContractHost {
 			this.logs.push({ level, message, ...(data === undefined ? {} : { data }) });
 		};
 		return {
-			plugin: { id: "sektor", version: "0.3.0" },
+			plugin: { id: "sektor", version: "0.4.0" },
 			storage: {},
 			kv: this.kv,
 			settings: this.kv,

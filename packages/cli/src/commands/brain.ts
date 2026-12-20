@@ -140,18 +140,22 @@ function remoteTarget(url: string, token: string): BrainTarget {
 	};
 }
 
-async function validateFacts(root: string, snapshot: BrainSnapshot): Promise<string[]> {
+export async function validateFactsRecord(root: string, factsRecord: Record<string, unknown>): Promise<string[]> {
 	const schemaPath = join(root, "src", "facts.schema.ts");
 	if (!existsSync(schemaPath)) return [];
 	const module = await importTs(schemaPath);
 	const facts = module.facts as { validateFact?: (key: string, value: unknown) => { ok: boolean; message?: string } } | undefined;
 	if (!facts || typeof facts.validateFact !== "function") return ["src/facts.schema.ts must export `facts` from defineFactsSchema()"];
 	const errors: string[] = [];
-	for (const [key, value] of Object.entries(snapshot.facts)) {
+	for (const [key, value] of Object.entries(factsRecord)) {
 		const result = facts.validateFact(key, value);
 		if (!result.ok) errors.push(`fact ${key}: ${result.message ?? "invalid"}`);
 	}
 	return errors;
+}
+
+async function validateFacts(root: string, snapshot: BrainSnapshot): Promise<string[]> {
+	return validateFactsRecord(root, snapshot.facts);
 }
 
 export async function runBrainSync(options: BrainSyncOptions): Promise<BrainSyncReport> {

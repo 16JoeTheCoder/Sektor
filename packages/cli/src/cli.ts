@@ -7,20 +7,28 @@ import { parseArgs } from "node:util";
 
 import { errorMessage } from "@sektor/core";
 
+import { formatAdoptReport, runAdopt } from "./commands/adopt.js";
 import { formatBrainReport, runBrainSync } from "./commands/brain.js";
+import { formatDeployPreflightReport, runDeployPreflight } from "./commands/deploy.js";
 import { formatDoctorReport, runDoctor } from "./commands/doctor.js";
-import { formatVerifyReport, runVerify } from "./commands/verify.js";
 import { initSection } from "./commands/init-section.js";
+import { formatMediaIngestReport, runMediaIngest } from "./commands/media.js";
+import { formatSyncReport, runSync } from "./commands/sync.js";
 import { formatValidateReport, runValidate } from "./commands/validate.js";
+import { formatVerifyReport, runVerify } from "./commands/verify.js";
 
 const USAGE = `sektor <command> [options]
 
 Commands:
   validate [--json] [--skip-build] [--root <dir>]
   brain sync [--direction push|pull|both] [--db <path> | --url <siteUrl>] [--token <t>] [--dir <dir>] [--force] [--json]
+  media ingest <dir> [--url <siteUrl>] [--token <bearer>] [--db <sqlitePath>] [--rewrite-public] [--max-mb <10>] [--include-meta] [--dry-run] [--json]
+  sync <push|pull> [--db <sqlitePath>] [--url <siteUrl>] [--token <bearer>] [--dry-run] [--force] [--json]
+  deploy --preflight [--remote] [--execute] [--skip-build] [--json]
+  adopt [--dir <path>] [--images-only] [--db <sqlitePath>] [--dry-run] [--json]
   init-section <type-slug> [--root <dir>] [--json]
   verify [--url <http://...>] [--routes /,/pricing] [--baseline <dir>] [--update-baseline] [--threshold <0..100>] [--json]
-  doctor [--url <http://...>] [--token <bearer>] [--json]
+  doctor [--url <http://...>] [--token <bearer>] [--db <path>] [--prod] [--remote] [--json]
 `;
 
 async function main(argv: string[]): Promise<number> {
@@ -41,6 +49,15 @@ async function main(argv: string[]): Promise<number> {
 			baseline: { type: "string" },
 			"update-baseline": { type: "boolean", default: false },
 			threshold: { type: "string" },
+			"rewrite-public": { type: "boolean", default: false },
+			"max-mb": { type: "string" },
+			"include-meta": { type: "boolean", default: false },
+			"dry-run": { type: "boolean", default: false },
+			"images-only": { type: "boolean", default: false },
+			preflight: { type: "boolean", default: false },
+			remote: { type: "boolean", default: false },
+			prod: { type: "boolean", default: false },
+			execute: { type: "boolean", default: false },
 			help: { type: "boolean", short: "h", default: false },
 		},
 	});
@@ -79,6 +96,79 @@ async function main(argv: string[]): Promise<number> {
 		emit(report, formatBrainReport(report));
 		return report.ok ? 0 : 1;
 	}
+	if (command === "media" && sub === "ingest") {
+		const targetDir = arg ?? values.dir;
+		if (!targetDir) {
+			process.stderr.write("Usage: sektor media ingest <dir> [--url <siteUrl>] [--token <bearer>] [--db <sqlitePath>] [--rewrite-public] [--max-mb <10>] [--dry-run] [--json]\n");
+			return 2;
+		}
+		const maxMb = values["max-mb"] === undefined ? 10 : Number(values["max-mb"]);
+		if (!Number.isFinite(maxMb) || maxMb <= 0) {
+			process.stderr.write("--max-mb must be a positive number\n");
+			return 2;
+		}
+		const report = await runMediaIngest({
+			root,
+			dir: targetDir,
+			rewritePublic: values["rewrite-public"],
+			maxMb,
+			includeMeta: values["include-meta"],
+			dryRun: values["dry-run"],
+			...(values.url ? { url: values.url } : {}),
+			...(values.token ? { token: values.token } : {}),
+			...(values.db ? { db: values.db } : {}),
+		});
+		emit(report, formatMediaIngestReport(report));
+		return report.ok ? 0 : 1;
+	}
+	if (command === "sync") {
+		if (sub !== "push" && sub !== "pull") {
+			process.stderr.write("Usage: sektor sync <push|pull> [--db <sqlitePath>] [--url <siteUrl>] [--token <bearer>] [--dry-run] [--force] [--json]\n");
+			return 2;
+		}
+		if (values.db && values.url) {
+			process.stderr.write("Pass either --db or --url, not both\n");
+			return 2;
+		}
+		const report = await runSync({
+			root,
+			direction: sub,
+			dryRun: values["dry-run"],
+			force: values.force,
+			...(values.db ? { db: values.db } : {}),
+			...(values.url ? { url: values.url } : {}),
+			...(values.token ? { token: values.token } : {}),
+		});
+		emit(report, formatSyncReport(report));
+		return report.ok ? 0 : 1;
+	}
+	if (command === "deploy") {
+		if (!values.preflight && !values.execute) {
+			process.stderr.write("Usage: sektor deploy --preflight [--remote] [--execute] [--json]\n");
+			return 2;
+		}
+		const report = await runDeployPreflight({
+			root,
+			remote: values.remote,
+			execute: values.execute,
+			skipBuild: values["skip-build"],
+		});
+		emit(report, formatDeployPreflightReport(report));
+		return report.ok ? 0 : 1;
+	}
+	if (command === "adopt") {
+		const report = await runAdopt({
+			root,
+			imagesOnly: values["images-only"],
+			dryRun: values["dry-run"],
+			...(values.dir ? { dir: values.dir } : {}),
+			...(values.db ? { db: values.db } : {}),
+			...(values.url ? { url: values.url } : {}),
+			...(values.token ? { token: values.token } : {}),
+		});
+		emit(report, formatAdoptReport(report));
+		return report.ok ? 0 : 1;
+	}
 	if (command === "verify") {
 		const threshold = values.threshold === undefined ? 85 : Number(values.threshold);
 		if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) {
@@ -99,7 +189,14 @@ async function main(argv: string[]): Promise<number> {
 	}
 	if (command === "doctor") {
 		const token = values.token ?? process.env.SEKTOR_TOKEN;
-		const report = await runDoctor({ root, ...(values.url ? { url: values.url } : {}), ...(token ? { token } : {}) });
+		const report = await runDoctor({
+			root,
+			prod: values.prod,
+			remote: values.remote,
+			...(values.url ? { url: values.url } : {}),
+			...(token ? { token } : {}),
+			...(values.db ? { db: values.db } : {}),
+		});
 		emit(report, formatDoctorReport(report));
 		return report.ok ? 0 : 1;
 	}
@@ -110,7 +207,12 @@ async function main(argv: string[]): Promise<number> {
 			return 2;
 		}
 		const result = initSection(root, slug);
-		emit(result, result.ok ? `Created ${result.dir}\n  ${result.files.join("\n  ")}\nNext: edit schema.ts, then run \`sektor validate\`.` : `error: ${result.error ?? "unknown"}`);
+		emit(
+			result,
+			result.ok
+				? `Created ${result.dir}\n  ${result.files.join("\n  ")}\nNext: edit schema.ts, then run \`sektor validate\`.`
+				: `error: ${result.error ?? "unknown"}`,
+		);
 		return result.ok ? 0 : 1;
 	}
 	process.stderr.write(`Unknown command: ${positionals.join(" ")}\n${USAGE}`);

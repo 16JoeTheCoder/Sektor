@@ -1,6 +1,6 @@
 {
   "name": "@sektor/plugin",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Sektor native EmDash plugin: 5-tool MCP gateway, D1/KV/R2 engines, policy hooks, edge negotiation and React 19 admin.",
   "license": "MIT OR Apache-2.0",
   "type": "module",

@@ -67,7 +67,7 @@
               "type": "showcase-hero",
               "version": 2,
               "props": {
-                "kicker": "[00 / SEKTOR v0.3.0 · MIT OR APACHE-2.0]",
+                "kicker": "[00 / SEKTOR v0.4.0 · MIT OR APACHE-2.0]",
                 "headline": "The agent-native CMS engineered for Cloudflare Workers Free.",
                 "subheadline": "Give AI coding agents a 5-tool MCP gateway with sub-420-token L0 orientation, APCA contrast enforcement, D1 copy-on-write branching, and a 1-click editorial Review Inbox.",
                 "quickstartCmd": "git clone https://github.com/16JoeTheCoder/Sektor && cd Sektor",

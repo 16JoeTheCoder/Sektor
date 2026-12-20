@@ -21,6 +21,16 @@ import { buildReviewInbox, executeReviewInboxAction } from "./inbox/service.js";
 import { TOOL_DEFINITIONS, invokeTool, originOf } from "./mcp/tools.js";
 import { listPresenceLeases } from "./presence/service.js";
 import type { SektorSiteConfig } from "./site-config.js";
+import {
+	SyncApplyPayloadSchema,
+	SyncMediaIndexPayloadSchema,
+	applyRemoteSync,
+	auditFrontendBackendDrift,
+	collectDriftPages,
+	exportRemoteSyncSnapshot,
+	repairFrontendBackendDrift,
+	upsertRemoteMediaIndex,
+} from "./sync/index.js";
 import { getActiveThemeState, ThemeUpdateInputSchema, updateActiveThemeState } from "./theme/service.js";
 
 import { SEKTOR_PLUGIN_ID, SEKTOR_VERSION } from "./constants.js";
@@ -321,6 +331,105 @@ export function createSektorPlugin(options: SektorPluginOptions): ResolvedPlugin
 				// fallback origin
 			}
 			return buildConnectAgentInfo(options.site, origin);
+		},
+	};
+
+	// Pass 4 private admin sync & drift repair routes (zero new MCP tools — 5-tool ceiling preserved).
+	routes["sync-drift"] = {
+		methods: ["GET"],
+		request: { body: "none" },
+		response: "json",
+		permission: "content:read_drafts",
+		handler: async (routeCtx: RouteContext) => {
+			const { service, repo } = await serviceFor(routeCtx);
+			const pages = await collectDriftPages(service);
+			return auditFrontendBackendDrift(repo, pages);
+		},
+	};
+	routes["sync-drift/repair"] = {
+		methods: ["POST"],
+		request: { body: "json", maxBytes: 16_384 },
+		response: "json",
+		permission: "content:edit_any",
+		handler: async (routeCtx: RouteContext) => {
+			if (!routeCtx.user || routeCtx.user.role < 40) {
+				return { ok: false, code: "FORBIDDEN", message: "Editor or admin role (role >= 40) required to repair sync drift." };
+			}
+			const { service, repo } = await serviceFor(routeCtx);
+			const pages = await collectDriftPages(service);
+			const result = await repairFrontendBackendDrift(repo, pages, {
+				invalidateBrief: () => service.briefCache.invalidate(),
+				now,
+			});
+			await repo.logAudit({
+				origin: originOf(routeCtx.request, "admin"),
+				principalId: routeCtx.user.id,
+				toolName: "sync_drift_repair",
+				argKeys: [],
+				targetRef: "sektor_indexes",
+				status: "ok",
+				bytesIn: 0,
+				bytesOut: JSON.stringify(result).length,
+			});
+			return result;
+		},
+	};
+	routes["sync_snapshot"] = {
+		methods: ["POST"],
+		request: { body: "json", maxBytes: 16_384 },
+		response: "json",
+		permission: "plugins:manage",
+		handler: async (routeCtx: RouteContext) => {
+			if (!routeCtx.user || routeCtx.user.role < 40) {
+				return { ok: false, code: "FORBIDDEN", message: "Editor or admin role (role >= 40) required for sync snapshot." };
+			}
+			const { service } = await serviceFor(routeCtx);
+			return { ok: true, snapshot: await exportRemoteSyncSnapshot(service) };
+		},
+	};
+	routes["sync_apply"] = {
+		methods: ["POST"],
+		request: { body: "json", maxBytes: 2_097_152 },
+		response: "json",
+		permission: "plugins:manage",
+		handler: async (routeCtx: RouteContext) => {
+			if (!routeCtx.user || routeCtx.user.role < 40) {
+				return { ok: false, code: "FORBIDDEN", message: "Editor or admin role (role >= 40) required for sync apply." };
+			}
+			const parsed = SyncApplyPayloadSchema.safeParse(routeCtx.input);
+			if (!parsed.success) {
+				return { ok: false, code: "BAD_REQUEST", message: parsed.error.issues.map((issue) => issue.message).join("; ") };
+			}
+			const { service, repo } = await serviceFor(routeCtx);
+			const result = await applyRemoteSync(service, parsed.data, adminPrincipal(routeCtx), now);
+			await repo.logAudit({
+				origin: originOf(routeCtx.request, "api"),
+				principalId: routeCtx.user.id,
+				toolName: "sync_apply",
+				argKeys: ["pages", "facts", "theme"],
+				targetRef: "seed.json",
+				status: result.ok ? "ok" : "error",
+				bytesIn: JSON.stringify(parsed.data).length,
+				bytesOut: JSON.stringify(result).length,
+			});
+			return result;
+		},
+	};
+	routes["sync_media_index"] = {
+		methods: ["POST"],
+		request: { body: "json", maxBytes: 32_768 },
+		response: "json",
+		permission: "plugins:manage",
+		handler: async (routeCtx: RouteContext) => {
+			if (!routeCtx.user || routeCtx.user.role < 40) {
+				return { ok: false, code: "FORBIDDEN", message: "Editor or admin role (role >= 40) required to update media index." };
+			}
+			const parsed = SyncMediaIndexPayloadSchema.safeParse(routeCtx.input);
+			if (!parsed.success) {
+				return { ok: false, code: "BAD_REQUEST", message: parsed.error.issues.map((issue) => issue.message).join("; ") };
+			}
+			const { service } = await serviceFor(routeCtx);
+			return upsertRemoteMediaIndex(service, parsed.data, now);
 		},
 	};
 

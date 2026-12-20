@@ -57,6 +57,22 @@ export { buildReviewInbox, executeReviewInboxAction } from "./inbox/service.js";
 export { getActiveThemeState, updateActiveThemeState, loadActiveThemeCss, injectThemeOverrides, type ActiveThemeState } from "./theme/service.js";
 export { listPresenceLeases, acquirePresenceLease, releasePresenceLease } from "./presence/service.js";
 export { buildConnectAgentInfo } from "./connect/info.js";
+export {
+	MAX_DRIFT_SAMPLE_LIMIT,
+	auditFrontendBackendDrift,
+	collectDriftPages,
+	repairFrontendBackendDrift,
+	type DriftAuditOptions,
+	type DriftAuditReport,
+	type DriftBrokenMediaSample,
+	type DriftFactRefSample,
+	type DriftPageInput,
+	type DriftRepairOptions,
+	type DriftRepairReport,
+	type DriftSlugSample,
+	type DriftStaticImageSample,
+} from "./sync/drift.js";
+export { mediaIndexRow, aspectRatioOf, tagsFor, type MediaItemLike } from "./engine/media.js";
 
 /**
  * Build-time EmDash plugin descriptor for `astro.config.mjs`:

@@ -44,6 +44,8 @@ const ADMIN_MARKERS = [
 	"ConnectAgent",
 	"sektor-inbox",
 	"sektor-theme-studio",
+	"SyncDriftCard",
+	"sektor-sync-drift",
 ];
 
 function kb(bytes: number): number {

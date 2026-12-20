@@ -1,7 +1,7 @@
 # Sektor
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-0B43C6.svg)](./LICENSE-MIT)
-[![Version](https://img.shields.io/badge/version-0.3.0-0B1220.svg)](./PASS3_RELEASE_REPORT.md)
+[![Version](https://img.shields.io/badge/version-0.4.0-0B1220.svg)](./PASS4_RELEASE_REPORT.md)
 [![Cloudflare Workers Free](https://img.shields.io/badge/cloudflare-Workers%20Free%20%240%2Fmo-0369A1.svg)](#cloudflare-free-vs-paid-adapters)
 
 **Sektor** is a memory-first, agent-native CMS built as a native [EmDash](https://emdashcms.com) plugin for **Cloudflare Workers Free** (Astro 7.5 + D1 + KV + R2 + Cron Triggers).
@@ -50,6 +50,7 @@ corepack pnpm --filter @sektor/benchmark run bench
 - **Visual Before / After Diff Viewer:** Side-by-side and interactive Split Slider at Desktop (`1280px`) and Mobile (`375px`) using isolated `Preview.tsx` mirrors.
 - **APCA-Enforced Theme Studio:** 4 curated presets (`architectural-vellum`, `drafting-mono`, `cobalt-blueprint`, `slate-console`), live APCA `Lc` gauge blocking low-contrast saves, and automatic SSR `:root` CSS override injection.
 - **Live Agent Presence Badges:** Real-time section leases surfaced in `SectionComposer` from `SektorSiteCoordinator` Durable Object atomic leases (with `/ws` cursor hub) or 5s D1 `sektor_locks` polling on Workers Free.
+- **Sync & Drift Repair (`SyncDriftCard`):** Lazy-loaded admin audit for unindexed slugs, unregistered `public/` images, broken media IDs, and stale fact bindings with 1-click index repair and KV `L0` invalidation.
 - **1-Click Connect Agent Wizard:** Ready-to-paste MCP configs for Claude Code, Antigravity, Codex, and OpenCode.
 
 ---
@@ -74,6 +75,18 @@ corepack pnpm --filter @sektor/starter exec sektor verify --routes /,/pricing --
 # Run the flagship showcase locally
 corepack pnpm --filter @sektor/showcase run dev
 ```
+
+### Zero-Drift CLI Commands (`@sektor/cli`)
+
+| Command | Purpose |
+|---|---|
+| `sektor media ingest <dir> [--rewrite-public] [--db \| --url]` | Pure-TS image dimension extraction, SHA-256 deduplication, EmDash Media + `sektor_media_index` registration, and safe `/images/*` & `/assets/*` path rewriting. |
+| `sektor sync <push\|pull> [--db \| --url] [--dry-run] [--force]` | Conflict-safe reconciliation of pages, `sektor_facts`, and `sektor_theme_state` against `seed/seed.json` (+ `.cms-brain/` tombstones via `brain sync`). |
+| `sektor doctor [--prod] [--remote] [--url]` | Verifies `@astrojs/cloudflare@14.x`, `wrangler.jsonc`, section parity, smart static-page bypass checks, unindexed `public/` media, `EMDASH_SITE_URL` passkey lock, and `EMDASH_ENCRYPTION_KEY`. |
+| `sektor deploy --preflight [--remote] [--execute]` | CI-safe offline preflight (doctor, migrations, validate, build, binding placeholders) plus optional remote secret check and ordered cutover commands. |
+| `sektor adopt [--dir <path>] [--images-only] [--dry-run]` | Rescues legacy `public/` images and extracts static `.astro` pages into non-destructive draft `Section[]` proposals under `.sektor-adopt/draft-pages.json`. |
+| `sektor validate [--skip-build]` | Code-lane gate: 5-file section check, Zod defaults, migration chains, `Preview.tsx` parity, APCA theme audit, `<= 45 KB gz` island budgets, and zero admin leaks. |
+| `sektor verify [--routes /,...]` | Local Playwright visual oracle (`<= 150` tokens/route, desktop + mobile + ARIA + reduced-motion). |
 
 ---
 

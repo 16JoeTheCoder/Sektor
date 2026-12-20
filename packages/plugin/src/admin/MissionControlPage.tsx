@@ -18,6 +18,7 @@ import { callSektor } from "./api.js";
 import { ConnectAgentTab } from "./ConnectAgentTab.js";
 import { ReviewInboxTab } from "./ReviewInboxTab.js";
 import { ADMIN_CSS } from "./styles.js";
+import { SyncDriftCard } from "./SyncDriftCard.js";
 import { ThemeStudioTab } from "./ThemeStudioTab.js";
 
 type Packet = RepairPacket & { status: string; prUrl: string | null; firstSeen: string; lastSeen: string };
@@ -70,6 +71,7 @@ interface MissionReport {
 type Json = Record<string, unknown>;
 const TABS = [
 	["inbox", "Review Inbox"],
+	["sync", "Sync & Drift"],
 	["theme", "Theme Studio"],
 	["connect", "Connect Agent"],
 	["health", "Health & Repair Queue"],
@@ -166,6 +168,7 @@ export function MissionControlPage({ config }: { config?: SektorAdminSiteConfig 
 			{notice ? <p role="status">{notice}</p> : null}
 
 			{tab === "inbox" ? <ReviewInboxTab config={config} onMutated={load} /> : null}
+			{tab === "sync" ? <SyncDriftCard onRepaired={load} /> : null}
 			{tab === "theme" ? <ThemeStudioTab /> : null}
 			{tab === "connect" ? <ConnectAgentTab /> : null}
 

@@ -1,6 +1,6 @@
 {
   "name": "@sektor/core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Pure, runtime-agnostic Sektor contracts: sections, RFC 6902 patcher, APCA design compiler, fact graph, policy gate, L0 brief and serializers.",
   "license": "MIT OR Apache-2.0",
   "type": "module",

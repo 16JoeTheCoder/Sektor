@@ -1,6 +1,6 @@
 {
   "name": "sektor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Sektor \u2014 memory-first, agent-native Cloudflare CMS built as a native EmDash plugin + starter.",

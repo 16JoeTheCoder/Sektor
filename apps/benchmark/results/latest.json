@@ -1,9 +1,9 @@
 {
   "tokenizer": "o200k_base",
-  "generatedAt": "2026-12-18T05:50:15.282Z",
-  "commit": "5715648",
+  "generatedAt": "2026-12-20T06:28:26.358Z",
+  "commit": "ff6b4ff",
   "versions": {
-    "sektor": "0.3.0",
+    "sektor": "0.4.0",
     "node": "22.24.0"
   },
   "accounting": "per round trip: input = tools/list definitions (re-injected every turn) + JSON-RPC response; output = JSON-RPC request. No transcript accumulation (conservative: accumulation would penalise the larger baseline payloads further).",

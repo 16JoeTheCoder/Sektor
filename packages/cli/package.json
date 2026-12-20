@@ -1,6 +1,6 @@
 {
   "name": "@sektor/cli",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Sektor local authoring + offline brain toolchain: validate, brain sync, init-section, verify (Playwright visual oracle), doctor.",
   "license": "MIT OR Apache-2.0",
   "type": "module",

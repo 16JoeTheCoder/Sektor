@@ -19,7 +19,12 @@
   },
   "observability": { "enabled": true },
 
+  // Passkey hostname-lock guard: EMDASH_SITE_URL MUST match the custom domain route above.
+  // Before production deploy, generate and set the required encryption secret:
+  //   npx emdash secrets generate
+  //   npx wrangler secret put EMDASH_ENCRYPTION_KEY
   "vars": {
+    "EMDASH_SITE_URL": "https://sektor.josefyang.com",
     "SEKTOR_SITE_URL": "https://sektor.josefyang.com"
   },
 

@@ -34,3 +34,5 @@ export * from "./bandits/thompson.js";
 export * from "./oracle/report.js";
 // Pass 3
 export * from "./pass3/index.js";
+// Pass 4
+export * from "./pass4/index.js";

@@ -12,6 +12,19 @@ JSON document validated by Zod, APCA contrast rules and a 7-check policy gate.
 
 Never edit live content by changing seed files, and never change schemas through MCP.
 
+## 1b. Hard Anti-Drift Rules (Mandatory)
+
+Coding agents MUST follow these zero-drift invariants so `/_emdash/admin` and Git never diverge:
+
+1. **NEVER create hardcoded content pages under `src/pages/*.astro`.** Every marketing, landing, or editorial route MUST be a DB-backed `Section[]` document served through `src/pages/[slug].astro` (or a route explicitly loading via `loadPage`, `getEmDashEntry`, or `getEmDashCollection`). Creating a static `src/pages/<slug>.astro` hides the page from `/_emdash/admin` and fails `sektor doctor`.
+2. **NEVER drop CMS images directly into `public/` without ingesting them.** Any raster/SVG asset placed in `public/` (outside `favicon.*` and `og-*.png`) is invisible to EmDash Media and fails `sektor doctor`. Always run:
+   ```bash
+   pnpm sektor media ingest ./public --rewrite-public
+   ```
+   to upload/register assets in EmDash Media + `sektor_media_index` and rewrite `/images/*` or `/assets/*` paths automatically.
+3. **Sync explicitly instead of overwriting:** Pull live D1 edits with `pnpm sektor sync pull`, push reviewed local seed updates with `pnpm sektor sync push` (conflict-safe; exits `1` on two-way drift unless `--force`; remote `--url` sync/media calls require an EmDash API token with the `admin` scope), and check cutover readiness with `pnpm sektor deploy --preflight`.
+4. **Rescuing legacy static pages:** Run `pnpm sektor adopt` to ingest `public/` images and generate non-destructive draft `Section[]` proposals in `.sektor-adopt/draft-pages.json` without mutating source `.astro` files.
+
 ## 2. The 5-tool token-saving loop (Content lane)
 
 EmDash exposes plugin tools as `sektor__<name>` on `/_emdash/api/mcp`. One-time setup by an
@@ -85,5 +98,10 @@ Sync never overwrites a newer conflicting entry unless you pass `--force`.
 | Local dev (plain Node + SQLite file) | `SEKTOR_LOCAL=1 pnpm dev` |
 | Seed sample pages locally | `POST /_emdash/api/setup/dev-bypass` (dev only) or `npx emdash seed seed/seed.json -d <sqlite file>` |
 | Validate | `pnpm sektor validate --json` |
+| Doctor (anti-drift & cutover checks) | `pnpm sektor doctor --json` |
+| Ingest `public/` images into EmDash Media | `pnpm sektor media ingest ./public --rewrite-public` |
+| Two-way sync (D1 ⇄ `seed/seed.json` + `.cms-brain/`) | `pnpm sektor sync pull` / `pnpm sektor sync push` |
+| Adopt legacy static `.astro` + `public/` assets | `pnpm sektor adopt` |
+| Deploy preflight (offline CI-safe or `--remote` / `--execute`) | `pnpm sektor deploy --preflight --json` |
 | Build | `pnpm build` |
 | Deploy | `pnpm deploy` (`wrangler.jsonc` is the only Cloudflare config) |
