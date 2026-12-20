@@ -197,11 +197,19 @@ function checkLocalEncryptionKey(root: string): { ok: boolean; detail: string } 
 	return { ok: false, detail: "EMDASH_ENCRYPTION_KEY missing from env/.dev.vars (run `npx emdash secrets generate`)" };
 }
 
+/**
+ * Runs the project's wrangler through Node. The `.bin/wrangler` shim is a POSIX
+ * script that `spawnSync` cannot execute on Windows.
+ */
+export function runWrangler(root: string, args: string[]) {
+	const entry = join(root, "node_modules", "wrangler", "bin", "wrangler.js");
+	return existsSync(entry)
+		? spawnSync(process.execPath, [entry, ...args], { cwd: root, encoding: "utf8" })
+		: spawnSync("npx", ["wrangler", ...args], { cwd: root, encoding: "utf8", shell: process.platform === "win32" });
+}
+
 export function checkRemoteWranglerSecret(root: string, secretName: string): { ok: boolean; detail: string } {
-	const wranglerBin = join(root, "node_modules", ".bin", "wrangler");
-	const cmd = existsSync(wranglerBin) ? wranglerBin : "npx";
-	const args = existsSync(wranglerBin) ? ["secret", "list", "--format", "json"] : ["wrangler", "secret", "list", "--format", "json"];
-	const res = spawnSync(cmd, args, { cwd: root, encoding: "utf8" });
+	const res = runWrangler(root, ["secret", "list", "--format", "json"]);
 	if (res.status !== 0) {
 		const msg = `${res.stderr ?? ""}${res.stdout ?? ""}`.trim().split("\n").slice(-3).join(" ");
 		return { ok: false, detail: `wrangler secret list failed (${msg || `exit ${res.status ?? "signal"}`})` };

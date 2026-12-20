@@ -439,7 +439,14 @@ const pageTitle = "About Legacy Corp";
 		mkdirSync(join(root, "public", "images"), { recursive: true });
 		const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x10, 0x00, 0x10, 0x00]); // 16x16 GIF89a
 		writeFileSync(join(root, "public", "images", "anim.gif"), gifBytes);
-		symlinkSync(secretImg, join(root, "public", "images", "escape.png"));
+		// Windows without Developer Mode cannot create file symlinks (EPERM); skip only the escape assertion there.
+		let canSymlink = true;
+		try {
+			symlinkSync(secretImg, join(root, "public", "images", "escape.png"));
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
+			canSymlink = false;
+		}
 
 		const dbPath = join(root, ".data", "sektor.db");
 		const ingestRes = await runMediaIngest({ root, dir: "public", db: dbPath });
@@ -447,7 +454,7 @@ const pageTitle = "About Legacy Corp";
 		expect(ingestRes.uploaded).toBe(1);
 		expect(ingestRes.items[0]?.publicPath).toBe("/images/anim.gif");
 		expect(ingestRes.items[0]?.dimensions).toEqual({ width: 16, height: 16, aspectRatio: "1:1" });
-		expect(ingestRes.skipped.some((s) => s.reason === "symlink_escape" && s.file.endsWith("escape.png"))).toBe(true);
+		if (canSymlink) expect(ingestRes.skipped.some((s) => s.reason === "symlink_escape" && s.file.endsWith("escape.png"))).toBe(true);
 
 		// Verify file stored in .data/uploads/ (EmDash localStorage dir) and media.content_hash uses EmDash `sha1:<hex>`
 		const storageKey = ingestRes.items[0]!.url.split("/").pop()!;

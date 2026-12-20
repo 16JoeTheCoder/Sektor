@@ -17,3 +17,4 @@ uploads/
 .dev.vars.*
 .cloudflare/
 node_modules/.sektor-parity/
+*.tgz

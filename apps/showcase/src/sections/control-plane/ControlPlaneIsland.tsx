@@ -556,7 +556,7 @@ export default function ControlPlaneIsland({ initialL0Tokens }: ControlPlaneIsla
 												<table className="w-full text-left font-mono text-xs">
 													<tbody>
 														{Object.entries(
-															demo?.facts ?? { brand_name: "Sektor", sektor_version: "0.3.0", license_spdx: "MIT OR Apache-2.0" },
+															demo?.facts ?? { brand_name: "Sektor", sektor_version: "0.4.0", license_spdx: "MIT OR Apache-2.0" },
 														).map(([k, v]) => (
 															<tr key={k} className="border-b border-border/70 last:border-b-0">
 																<td className="px-3 py-2 text-muted">facts.{k}</td>

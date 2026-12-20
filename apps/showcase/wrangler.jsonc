@@ -32,7 +32,7 @@
     {
       "binding": "DB",
       "database_name": "sektor-showcase",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "c9ecbb56-5366-4aaa-9d0a-83ffc662dbf6",
       "migrations_dir": "migrations"
     }
   ],
@@ -40,7 +40,7 @@
   "kv_namespaces": [
     {
       "binding": "SEKTOR_KV",
-      "id": "00000000000000000000000000000000"
+      "id": "74d002afe8ed4323b303bd427ceea0c9"
     }
   ],
 
@@ -54,7 +54,7 @@
   "triggers": {
     "crons": [
       "*/5 * * * *",
-      "0 3 * * 0"
+      "0 3 * * SUN"
     ]
   }
 

@@ -6,14 +6,13 @@
  * Prints exact ordered cutover commands (`emdash secrets generate`, `wrangler secret put`,
  * `wrangler deploy`) and optionally executes `npx wrangler deploy` when `--execute` is passed.
  */
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { errorMessage } from "@sektor/core";
 
 import { findPlaceholderBindings, readWranglerConfig, type PlaceholderBinding } from "../lib/wrangler-jsonc.js";
-import { checkRemoteWranglerSecret, runDoctor, type DoctorCheck } from "./doctor.js";
+import { checkRemoteWranglerSecret, runDoctor, runWrangler, type DoctorCheck } from "./doctor.js";
 import { runValidate } from "./validate.js";
 
 export interface DeployPreflightOptions {
@@ -170,10 +169,7 @@ export async function runDeployPreflight(options: DeployPreflightOptions): Promi
 	let deployOutput: string | undefined;
 
 	if (options.execute && allOk) {
-		const wranglerBin = join(root, "node_modules", ".bin", "wrangler");
-		const cmd = existsSync(wranglerBin) ? wranglerBin : "npx";
-		const args = existsSync(wranglerBin) ? ["deploy"] : ["wrangler", "deploy"];
-		const res = spawnSync(cmd, args, { cwd: root, encoding: "utf8" });
+		const res = runWrangler(root, ["deploy"]);
 		executed = true;
 		deployOutput = `${res.stdout ?? ""}${res.stderr ?? ""}`.trim();
 		const deployOk = res.status === 0;

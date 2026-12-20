@@ -116,7 +116,7 @@ export function evaluateSandboxStep(params: {
 				mcpEnvelopeTokensO200k: briefTokens,
 				routes: ["/", "/dashboard", "/about", "/benchmarks", "/docs"],
 				catalog: ["showcase-hero@v2", "benchmark-proof@v1", "mcp-sandbox@v1", "architecture-lanes@v1"],
-				facts: { sektor_version: "0.3.0", free_tier_price: factPrice, core_mcp_tools: 5 },
+				facts: { sektor_version: "0.4.0", free_tier_price: factPrice, core_mcp_tools: 5 },
 				alerts: [],
 			},
 			humanDiff: [],
