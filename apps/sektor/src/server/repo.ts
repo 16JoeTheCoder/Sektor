@@ -16,7 +16,7 @@ import { now } from "./db";
 import { ApiException, readBody, reply, type AppContext, type AppEnv, type Principal } from "./http";
 import { decryptSecret, envFlag } from "./secrets";
 
-const MANIFEST: CoreFilesManifest = { corePaths: coreFiles.corePaths, siteOwnedPaths: coreFiles.siteOwnedPaths };
+export const CORE_MANIFEST: CoreFilesManifest = { corePaths: coreFiles.corePaths, siteOwnedPaths: coreFiles.siteOwnedPaths };
 const TREE_TTL = 300;
 const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -38,7 +38,7 @@ export async function repoConfig(env: Env): Promise<RepoConfigStatus & { token: 
 }
 const publicConfig = ({ token: _token, ...rest }: Awaited<ReturnType<typeof repoConfig>>): RepoConfigStatus => rest;
 
-export const classify = (path: string): RepoPathClass => classifyRepoPath(path, MANIFEST);
+export const classify = (path: string): RepoPathClass => classifyRepoPath(path, CORE_MANIFEST);
 
 /* ---------------------------- fixture ---------------------------- */
 

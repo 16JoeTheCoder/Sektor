@@ -100,7 +100,7 @@ async function read(env: Env, args: Args<"cms_read">, origin: string, principal:
   }
 }
 
-async function verify(env: Env, args: Args<"cms_verify">): Promise<ToolReply> {
+export async function verify(env: Env, args: Args<"cms_verify">): Promise<ToolReply> {
   const ctx = await loadContext(env);
   if (args.scope === "theme") {
     const contrast = checkTheme(ctx.theme.tokens);

@@ -1543,6 +1543,14 @@ export const checkpointBeginSchema = z.strictObject({
   sessionId: z.string().max(64),
   scopes: z.array(z.enum(CHECKPOINT_SCOPES)).min(1).max(CHECKPOINT_SCOPES.length).default([...CHECKPOINT_SCOPES]),
 });
+/** One Operator tool call, carried out server-side through the normal REST routes. */
+export interface OperatorToolRequest {
+  call: { name: string; args: Record<string, unknown> };
+  mode: OperatorMode;
+  approved?: boolean;
+  branch?: string | null;
+}
+export interface OperatorToolResult { result: unknown; focus: AgentFocusTarget; risk: OperatorRisk }
 export const SLASH_PLAYBOOK_SEEDS = ["translate-id", "seo-audit", "new-promo", "build-sector", "restock-check"] as const;
 export interface SlashPlaybook { id: string; command: string; title: string; description: string; prompt: string; mode: OperatorMode; builtIn: boolean; createdAt: string }
 export const playbookInputSchema = z.strictObject({
@@ -1646,6 +1654,7 @@ export interface ApiRoutes {
   "DELETE /api/operator/profiles/:id": { res: { deleted: true } };
   /** text/event-stream of OperatorStreamEvent; one model turn, the browser runs the tool loop. */
   "POST /api/operator/stream": { body: z.input<typeof operatorStreamSchema>; res: never };
+  "POST /api/operator/tool": { body: OperatorToolRequest; res: OperatorToolResult };
   "GET /api/operator/sessions": { res: OperatorSessionSummary[] };
   "POST /api/operator/sessions": { body: z.input<typeof operatorSessionInputSchema>; res: OperatorSession };
   "GET /api/operator/sessions/:id": { res: OperatorSession };
