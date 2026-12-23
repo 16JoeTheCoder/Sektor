@@ -1706,3 +1706,6 @@ export interface ApiRoutes {
   "GET /api/repo/file": { res: RepoFilePayload };
   "POST /api/repo/commit": { body: RepoCommitRequest; res: RepoCommitResult };
 }
+
+/** v2.2: the public site also carries its language config (merged into the v2.0 PublicSite). */
+export interface PublicSite { i18n?: SiteI18nConfig }

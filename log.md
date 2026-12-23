@@ -17,3 +17,10 @@ Working log that keeps the agent on track across passes.
 - `i18n.ts`: `$i18n` values, `resolveLocalizedProps`, editor read/write helpers, missing-translation finder, locale picker. `schema.ts` validates localized strings per locale and block-tree sections through the sanitizer.
 - `templates.ts`: 8 Industry Templates + replace/merge helper.
 - CLI: `sektor repo map` (local git or site API) and `sektor stock export`.
+
+## Pass 2 — backend (done)
+- Operator: BYOK profiles (AES-GCM keys), SSE proxy normalising Anthropic/OpenAI-wire/Gemini to thinking/text/tool_call/usage/done/error; OpenCode Go gets `x-opencode-session`; `SEKTOR_MOCK_LLM=1`. Sessions, 5 seeded playbooks, checkpoints begin/commit/rewind (atomic batch, users/sessions untouched, L0 invalidated).
+- Code Sectors: stock-manager (items, bulk, movements, CSV import/export with formula guard, 6 connector adapters, SSRF-safe sync, `SEKTOR_MOCK_SYNC=1`), redirects-manager (KV-cached edge 301/302, hit counter), webhooks-automation (HMAC `X-Sektor-Signature`, deliveries, replay). Events fire on publish/record/lead/stock.
+- Templates/apply-template/schema editor/custom Sectors; i18n config; custom themes (APCA gate); sidebar prefs; `/api/alerts/urgent` (real issues only); repo API (KV tree, secret 403, core-path + direct-main guards, `SEKTOR_MOCK_GITHUB=1`); MCP repo/stock/sector extensions.
+- Registry: remote copy is merged with the bundled one (newer manifest wins per slug), so a lagging GitHub main can't hide new Sectors.
+- Gates 1+2: 32/32 checks pass; L0 brief 377 tokens.

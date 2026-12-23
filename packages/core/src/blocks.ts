@@ -88,7 +88,7 @@ export function sanitizeBlockTree(input: unknown): BlockTreeCheck {
 const text = (max: number) => plainText(max).optional();
 const link = z.strictObject({ label: plainText(40).optional(), href: href.or(z.literal("")).optional() }).optional();
 const media = z.object({ url: z.string().max(2048).refine((url) => url === "" || safeSrc(url), "Unsafe image URL."), alt: plainText(300) }).loose().optional();
-const stat = z.object({ value: plainText(16), unit: text(12), label: plainText(80) }).loose();
+const stat = z.object({ value: plainText(32), unit: text(12), label: plainText(80) }).loose();
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).optional();
 
 /** Light structural validators for the 12 primitives. Field-level rules still come from sektor.schema.json. */

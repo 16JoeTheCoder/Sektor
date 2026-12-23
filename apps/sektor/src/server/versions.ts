@@ -13,14 +13,9 @@ import { bumpVersion, newId, now, parse, rows } from "./db";
 import { ApiException, notFound, readBody, reply, type AppEnv } from "./http";
 import { randomBytes, toBase64 } from "./random";
 import { invalidateBriefCache } from "./sectors";
+import { BACKUP_TABLES, restoreStatements } from "./tables";
+import { decryptSecret, encryptSecret, envString } from "./secrets";
 
-interface SektorVersionsEnvExt {
-  SEKTOR_RELEASE_MANIFEST_URL?: string;
-  SEKTOR_MOCK_LATEST_VERSION?: string;
-  SEKTOR_ENCRYPTION_KEY?: string;
-}
-const envString = (env: Env, key: keyof SektorVersionsEnvExt): string | undefined =>
-  (env as Env & SektorVersionsEnvExt)[key]?.trim() || undefined;
 
 const MANIFEST_CACHE_KEY = "sektor:release-manifest:v1";
 const MANIFEST_TTL_SECONDS = 600; // 10 minutes
@@ -42,106 +37,8 @@ const FALLBACK_RELEASE_MANIFEST: ReleaseManifest = {
 const BACKUP_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
-/** Explicit static allowlist of tables & columns included in R2 backups and atomic revert. Auth tables are NEVER included. */
-const TABLE_COLUMNS = {
-  sektor_schemas: ["id", "manifest", "hash", "updated_at"],
-  sektor_pages: ["slug", "title", "status", "rev", "draft_sections", "live_sections", "seo", "live_seo", "live_title", "launch_score", "sort_order", "updated_at"],
-  sektor_page_revisions: ["slug", "rev", "title", "kind", "author", "launch_score", "sections", "seo", "created_at"],
-  sektor_blog_posts: ["slug", "title", "excerpt", "body", "cover", "tags", "author", "seo", "status", "rev", "seo_score", "reading_minutes", "published_at", "updated_at"],
-  sektor_media: ["id", "r2_key", "content_hash", "filename", "mime", "bytes", "width", "height", "focal_x", "focal_y", "alt", "tags", "created_at"],
-  sektor_facts: ["key", "label", "type", "value", "updated_at"],
-  sektor_facts_refs: ["fact_key", "page_slug"],
-  sektor_theme: ["id", "tokens", "rev", "updated_at"],
-  sektor_modules: ["slug", "id", "label", "icon", "grp", "enabled", "sort_order", "built_in", "fields", "config", "updated_at"],
-  sektor_module_records: ["id", "module_slug", "data", "rev", "status", "updated_at"],
-  sektor_sector_installs: ["slug", "version", "tier", "enabled", "pinned", "archived", "manifest", "config", "installed_at", "updated_at"],
-  sektor_admin_prefs: ["id", "theme_id", "updated_at"],
-  sektor_memory_decisions: ["id", "topic", "decision", "author", "created_at"],
-} as const;
-
-type BackupTableName = keyof typeof TABLE_COLUMNS;
-
-/** Ordered for INSERT (parent sektor_modules before child sektor_module_records). Reversed for DELETE. */
-const RESTORE_ORDER: readonly BackupTableName[] = [
-  "sektor_schemas",
-  "sektor_pages",
-  "sektor_page_revisions",
-  "sektor_blog_posts",
-  "sektor_media",
-  "sektor_facts",
-  "sektor_facts_refs",
-  "sektor_theme",
-  "sektor_modules",
-  "sektor_module_records",
-  "sektor_sector_installs",
-  "sektor_admin_prefs",
-  "sektor_memory_decisions",
-];
-
-/* ---------------------------- AES-GCM encryption ---------------------------- */
-
-const fromBase64 = (text: string): Uint8Array<ArrayBuffer> =>
-  Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
-
-const toHex = (bytes: Uint8Array): string => {
-  let out = "";
-  for (const b of bytes) out += b.toString(16).padStart(2, "0");
-  return out;
-};
-
-const fromHex = (hex: string): Uint8Array<ArrayBuffer> => {
-  const clean = hex.trim();
-  const out = new Uint8Array(Math.floor(clean.length / 2));
-  for (let i = 0; i < out.length; i++) {
-    out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-};
-
-async function getEncryptionKey(env: Env): Promise<{ key: CryptoKey; hardened: boolean }> {
-  const configured = envString(env, "SEKTOR_ENCRYPTION_KEY");
-  if (configured) {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(configured));
-    const key = await crypto.subtle.importKey("raw", digest, "AES-GCM", false, ["encrypt", "decrypt"]);
-    return { key, hardened: true };
-  }
-
-  let row = await env.DB.prepare("SELECT value FROM sektor_meta WHERE key = 'updater_enc_key'").first<{ value: string }>();
-  if (!row?.value || !/^[a-f0-9]{64}$/i.test(row.value)) {
-    const generated = toHex(randomBytes(32));
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO sektor_meta (key, value) VALUES ('updater_enc_key', ?1)",
-    ).bind(generated).run();
-    row = await env.DB.prepare("SELECT value FROM sektor_meta WHERE key = 'updater_enc_key'").first<{ value: string }>();
-  }
-  const keyBytes = fromHex(row?.value ?? toHex(randomBytes(32)));
-  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt", "decrypt"]);
-  return { key, hardened: false };
-}
-
-async function encryptSecret(env: Env, plaintext: string): Promise<string> {
-  if (!plaintext) return "";
-  const { key } = await getEncryptionKey(env);
-  const iv = randomBytes(12);
-  const ciphertext = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(plaintext)),
-  );
-  const combined = new Uint8Array(iv.byteLength + ciphertext.byteLength);
-  combined.set(iv, 0);
-  combined.set(ciphertext, iv.byteLength);
-  return `v1:${toBase64(combined)}`;
-}
-
-async function decryptSecret(env: Env, stored: string): Promise<string> {
-  if (!stored || !stored.startsWith("v1:")) return "";
-  const { key } = await getEncryptionKey(env);
-  const combined = fromBase64(stored.slice(3));
-  if (combined.byteLength <= 12) return "";
-  const iv = combined.slice(0, 12);
-  const ciphertext = combined.slice(12);
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
-  return new TextDecoder().decode(plain);
-}
+/** Every content table except auth: the static allowlist lives in tables.ts and is shared with Operator checkpoints. */
+const RESTORE_ORDER = BACKUP_TABLES;
 
 /* ---------------------------- release manifest ---------------------------- */
 
@@ -345,40 +242,8 @@ async function readAndVerifyBackupBundle(env: Env, id: string): Promise<{ row: B
   return { row, rawJson, bundle: validated.bundle };
 }
 
-const SQL_IDENT_RE = /^[a-z_][a-z0-9_]*$/;
-
 function buildRestoreStatements(env: Env, bundle: BackupBundle): { statements: D1PreparedStatement[]; restoredTables: Record<string, number> } {
-  const statements: D1PreparedStatement[] = [];
-  const restoredTables: Record<string, number> = {};
-
-  // Delete in reverse order so child table sektor_module_records is cleared before parent sektor_modules.
-  for (const table of [...RESTORE_ORDER].reverse()) {
-    if (!SQL_IDENT_RE.test(table)) throw new ApiException("VALIDATION", `Invalid table identifier "${table}".`);
-    if (Object.hasOwn(bundle.tables, table)) {
-      statements.push(env.DB.prepare(`DELETE FROM ${table}`));
-    }
-  }
-
-  // Insert in forward order with strictly whitelisted static table + column identifiers and parameterized values.
-  for (const table of RESTORE_ORDER) {
-    const tableRows = bundle.tables[table];
-    if (!tableRows) continue;
-    restoredTables[table] = tableRows.length;
-    const allowedCols = TABLE_COLUMNS[table];
-    for (const rowObj of tableRows) {
-      const cols = allowedCols.filter((col) => SQL_IDENT_RE.test(col) && Object.hasOwn(rowObj, col));
-      if (cols.length === 0) continue;
-      const placeholders = cols.map((_, idx) => `?${idx + 1}`).join(", ");
-      const values = cols.map((col) => {
-        const val = rowObj[col];
-        return val === undefined ? null : val;
-      });
-      statements.push(
-        env.DB.prepare(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${placeholders})`).bind(...values),
-      );
-    }
-  }
-
+  const { statements, restoredTables } = restoreStatements(env, bundle.tables, RESTORE_ORDER);
   statements.push(bumpVersion(env));
   return { statements, restoredTables };
 }

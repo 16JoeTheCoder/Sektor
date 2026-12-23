@@ -15,7 +15,10 @@ import { registerModules } from "./modules";
 import { registerPages } from "./pages";
 import { registerPublic } from "./public";
 import { registerSchemas } from "./schemas";
-import { createCodeSectorHelpers, registerPublicSectors, registerSectors } from "./sectors";
+import { registerOperator } from "./operator";
+import { registerPreferences } from "./preferences";
+import { registerRepo, registerRepoConfig } from "./repo";
+import { createCodeSectorHelpers, registerPublicSectors, registerSectorExtensions, registerSectors } from "./sectors";
 import { registerSettings } from "./settings";
 import { deferTelemetry, recordTelemetry, registerSentinel, registerTelemetry } from "./telemetry";
 import { registerHealth, registerVersions } from "./versions";
@@ -55,12 +58,19 @@ export function createSektorApp(opts?: SektorAppOptions): Hono<{ Bindings: Env }
     sector.registerRoutes(api, codeHelpers);
   }
 
+  // Tier C repo routes accept repo:read / repo:write tokens instead of admin:write.
+  registerRepo(api);
+
   // Everything below needs a session or an admin:write token.
   api.use("/api/*", requireAuth, audited);
   registerAuth(api);
   registerDashboard(api);
   registerModules(api);
+  registerSectorExtensions(api, codeSectorSlugs);
   registerSectors(api, codeSectorSlugs);
+  registerPreferences(api, codeSectorSlugs);
+  registerOperator(api);
+  registerRepoConfig(api);
   registerVersions(api);
   registerPages(api);
   registerSchemas(api);

@@ -935,7 +935,7 @@
                 "label": "Value",
                 "type": "text",
                 "required": true,
-                "max": 16
+                "max": 32
               },
               {
                 "key": "unit",
@@ -1313,7 +1313,7 @@
                 "label": "Value",
                 "type": "text",
                 "required": true,
-                "max": 16
+                "max": 32
               },
               {
                 "key": "unit",
@@ -1614,7 +1614,29 @@
           "key": "tree",
           "label": "Tree",
           "type": "object",
-          "help": "Validated by sanitizeBlockTree: no HTML, no scripts, depth 6, 80 nodes."
+          "help": "Validated by sanitizeBlockTree: no HTML, no scripts, depth 6, 80 nodes.",
+          "fields": [
+            {
+              "key": "type",
+              "label": "Root node",
+              "type": "select",
+              "options": [
+                {
+                  "value": "stack",
+                  "label": "Stack"
+                },
+                {
+                  "value": "grid",
+                  "label": "Grid"
+                },
+                {
+                  "value": "card",
+                  "label": "Card"
+                }
+              ],
+              "default": "stack"
+            }
+          ]
         }
       ]
     },

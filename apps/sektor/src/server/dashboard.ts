@@ -12,6 +12,8 @@ import { listPages } from "./pages";
 import { listInstalledSectors } from "./sectors";
 import { SAMPLE_PREFIX } from "./seed";
 import { OPEN_PACKETS_SQL, toPacket } from "./telemetry";
+import { stockHealth } from "../sectors/stock-manager/store";
+import { getI18nConfig } from "./preferences";
 
 const DAY = 86_400_000;
 const WINDOW = 14;
@@ -198,7 +200,8 @@ export async function siteBrief(env: Env, ctx: SiteContext, refresh = false): Pr
   ]);
   let brief = compileBrief({
     name: ctx.manifest.site.name, tagline: ctx.manifest.site.tagline, pages, sectionTypes: ctx.manifest.sections.map((section) => section.type), facts: ctx.factMap,
-    modules: modules satisfies ModuleManifest[], posts: counts?.posts ?? 0, media: counts?.media ?? 0, themeRev: ctx.theme.rev, openBranches: parse(counts?.branches ?? "[]"),
+    // Sector modules get their own compact line below, so they are not repeated as custom modules.
+    modules: modules.filter((module) => !installedSectors.some((sector) => sector.slug === module.slug)) satisfies ModuleManifest[], posts: counts?.posts ?? 0, media: counts?.media ?? 0, themeRev: ctx.theme.rev, openBranches: parse(counts?.branches ?? "[]"),
   });
   const activeSectors = installedSectors.filter((sector) => sector.enabled);
   if (activeSectors.length > 0) {
@@ -221,6 +224,15 @@ export async function siteBrief(env: Env, ctx: SiteContext, refresh = false): Pr
       }
     }
   }
+  // v2.2: stock health and languages, each only when it still fits the budget.
+  const extras: string[] = [];
+  if (activeSectors.some((sector) => sector.slug === "stock-manager")) {
+    const { total, low } = await stockHealth(env);
+    extras.push(`Stock: ${total} SKUs, ${low.length} low${low.length ? ` (${low.slice(0, 3).map((item) => item.sku).join(", ")})` : ""}; cms_read stock, cms_patch stock_adjust`);
+  }
+  const i18n = await getI18nConfig(env);
+  if (i18n.enabled && i18n.locales.length > 1) extras.push(`Locales: ${i18n.locales.map((locale) => locale.code).join(",")} default ${i18n.defaultLocale}; localized text is {"$i18n":{"<code>":"..."}}`);
+  for (const line of extras) if (estimateTokens(`${brief}\n${line}`) <= BRIEF_TOKEN_BUDGET) brief += `\n${line}`;
   // Free accounts get 1,000 KV writes a day. Losing one only means compiling the brief again.
   await env.KV.put(key, brief, { expirationTtl: 86_400 }).catch((error: unknown) => console.warn("brief cache", error));
   return brief;

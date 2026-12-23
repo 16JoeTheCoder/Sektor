@@ -8,7 +8,8 @@ import {
   APP_VERSION, defineCodeSectorServer, leadFormStatusUpdateSchema, leadFormSubmitSchema, validateWebhookUrl,
   type LeadFormSubmission,
 } from "@sektor/core";
-import type { AppEnv } from "../../server/http";
+import { emitEvent } from "../../server/events";
+import { defer, type AppEnv } from "../../server/http";
 import type { CodeSectorServerHelpers } from "../../server/sectors";
 
 export { validateWebhookUrl };
@@ -109,6 +110,7 @@ export const leadFormsCodeSector = defineCodeSectorServer<Hono<AppEnv>, CodeSect
         }
       }
 
+      defer(c, emitEvent(c.env, "lead.created", { id, name: data.name, email: data.email, company: data.company, subject: data.subject, sourcePath: data.sourcePath }));
       const submission: LeadFormSubmission = {
         id,
         status: "new",

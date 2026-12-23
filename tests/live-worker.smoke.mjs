@@ -1,4 +1,5 @@
-// Gate 1 purity checks and Gate 2 live smoke against the real built Worker (Sektor v2.1.0).
+// Gate 1 (build purity, core boundary) and Gate 2 (backend UX, 18 Sectors, stock, webhooks, templates, themes, i18n)
+// against the real built Worker (Sektor v2.2.0).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -61,7 +62,7 @@ await withWorker(async ({ base, log }) => {
       seen.add(url);
       const file = join(root, "apps/sektor/dist/client", url);
       const code = readFileSync(file, "utf8");
-      assert.doesNotMatch(code, /recharts|react-dom|react\/jsx-runtime|LeadFormsAdminPanel|AdminApp|data-testid|\/api\/modules/i, `${url} contains admin code`);
+      assert.doesNotMatch(code, /recharts|react-dom|react\/jsx-runtime|LeadFormsAdminPanel|AdminApp|data-testid|\/api\/modules|gsap|ScrollTrigger|OperatorWorkspace|LiveFollowStage|OperatorDrawer/i, `${url} contains admin code`);
       for (const m of code.matchAll(/["'](?:\.\/|\/_astro\/)([\w.-]+\.js)["']/g)) visit(`/_astro/${m[1]}`);
     };
     for (const path of ["/", "/pricing", "/about", "/blog"]) {
@@ -84,11 +85,30 @@ await withWorker(async ({ base, log }) => {
     assert.equal(found.trim(), "", `Unexpected match:\n${found}`);
   });
 
+  await check("core boundary: every sektor.core-files.json path exists, props.ts exports intact, PBKDF2 25000, MIT OR Apache-2.0", () => {
+    const manifest = JSON.parse(readFileSync(join(root, "sektor.core-files.json"), "utf8"));
+    assert.equal(manifest.version, "2.2.0");
+    for (const entry of [...manifest.corePaths, ...manifest.siteOwnedPaths]) {
+      assert.ok(existsSync(join(root, entry.replace(/\/\*\*$/, ""))), `missing ${entry}`);
+    }
+    const props = readFileSync(join(root, "apps/sektor/src/components/props.ts"), "utf8");
+    for (const name of ["isRecord", "str", "list", "records", "hex", "resolveFactsText", "resolveLogoUrl", "link", "media", "focal", "rootAttrs", "textHook", "humanize", "formatDate"]) {
+      assert.match(props, new RegExp(`export (?:const|function) ${name}\\b`), `props.ts lost ${name}`);
+    }
+    assert.match(readFileSync(join(root, "apps/sektor/wrangler.jsonc"), "utf8"), /"SEKTOR_PBKDF2_ITERS":\s*"25000"/);
+    for (const pkg of ["package.json", "apps/sektor/package.json", "packages/core/package.json", "packages/cli/package.json"]) {
+      const json = JSON.parse(readFileSync(join(root, pkg), "utf8"));
+      assert.equal(json.license, "MIT OR Apache-2.0", pkg);
+      assert.equal(json.version, "2.2.0", pkg);
+    }
+    execFileSync("node", [join(root, "scripts/hash-registry.mjs"), "--check"], { cwd: root });
+  });
+
   console.log("Gate 2 — Health, Auth & RBAC");
-  await check("GET /api/health returns 200 with v2.1.0 and PBKDF2 25000", async () => {
+  await check("GET /api/health returns 200 with v2.2.0 and PBKDF2 25000", async () => {
     const h = await good("GET", "/api/health", undefined, { auth: false });
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.1.0");
+    assert.equal(h.version, "2.2.0");
     assert.equal(h.db, "ok");
     assert.equal(h.pbkdf2Iters, 25000);
     assert.ok(Array.isArray(h.installedSectors));
@@ -173,13 +193,13 @@ await withWorker(async ({ base, log }) => {
   await check("publishing a headline changes SSR page; restoring reverts it", async () => {
     const first = await html("/");
     assert.equal(first.status, 200);
-    assert.match(first.text, /Breaks in sectors\./);
+    assert.match(first.text, /One Worker CMS/);
     assert.equal(first.res.headers.get("x-frame-options"), "SAMEORIGIN");
     const page = await good("GET", "/api/pages/home");
     originalRev = (await good("GET", "/api/pages/home/revisions"))[0].rev;
     const headline = `Smoke headline ${Date.now()}`;
     const draftSections = structuredClone(page.draftSections);
-    draftSections.find((s) => s.type === "hero").props.headline = headline;
+    draftSections.find((s) => s.type === "hero-monolith").props.headline = headline;
     const saved = await good("PUT", "/api/pages/home", { _rev: page._rev, draftSections });
     assert.doesNotMatch((await html("/")).text, new RegExp(headline), "draft leaked to live page");
     assert.doesNotMatch((await html("/?sektor_preview=1")).text, new RegExp(headline), "draft leaked to signed-out visitor");
@@ -191,7 +211,7 @@ await withWorker(async ({ base, log }) => {
     assert.match((await html("/")).text, new RegExp(headline));
     await good("POST", `/api/pages/home/revisions/${originalRev}/restore`, { publish: true });
     const back = (await html("/")).text;
-    assert.match(back, /Breaks in sectors\./);
+    assert.match(back, /One Worker CMS/);
     assert.doesNotMatch(back, new RegExp(headline));
   });
 
@@ -278,7 +298,7 @@ await withWorker(async ({ base, log }) => {
   console.log("Sectors (Tier 1 Runtime & Tier 2 Code)");
   await check("Tier 1 product-catalogue: registry, detail, install, SKU CRUD, public API, soft uninstall & lossless reinstall", async () => {
     const reg = await good("GET", "/api/sectors/registry");
-    assert.equal(reg.sectors.length, 6);
+    assert.equal(reg.sectors.length, 18);
     const detail = await good("GET", "/api/sectors/registry/product-catalogue");
     assert.equal(detail.tier, "runtime");
     assert.equal(detail.installed, false);
@@ -289,7 +309,7 @@ await withWorker(async ({ base, log }) => {
     assert.equal(inst.enabled, true);
 
     const sku = await good("POST", "/api/modules/product-catalogue/records", {
-      data: { sku: "KAI-205-55R16", name: "Touring Pro", brand: "Kairos", category: "standard", size_spec: "205/55 R16", price: 1250000, stock_status: "in_stock", featured: true },
+      data: { sku: "KAI-205-55R16", name: "Touring Pro", category: "Tyres", price: 1250000, featured: true },
       status: "published",
     });
     assert.equal(sku.data.sku, "KAI-205-55R16");
@@ -360,22 +380,10 @@ await withWorker(async ({ base, log }) => {
   });
 
   console.log("Themes, Auto-Updater, R2 Backups & Atomic Revert");
-  await check("all 5 AdminThemeIds persist and invalid theme is rejected (400)", async () => {
-    for (const themeId of ["slate-blue", "obsidian-carbon", "midnight-cobalt", "architectural-vellum", "crisp-paper"]) {
-      const saved = await good("PUT", "/api/settings/admin-theme", { themeId });
-      assert.equal(saved.themeId, themeId);
-      const got = await good("GET", "/api/settings/admin-theme");
-      assert.equal(got.themeId, themeId);
-    }
-    const bad = await call("PUT", "/api/settings/admin-theme", { themeId: "neon-invalid" });
-    assert.equal(bad.status, 400);
-    await good("PUT", "/api/settings/admin-theme", { themeId: "slate-blue" });
-  });
-
   await check("versions status reports mock update, encrypted config hides secrets, backup/download/SHA-256, upgrade & atomic revert preserve owner session", async () => {
     const status = await good("GET", "/api/versions/status");
-    assert.equal(status.currentVersion, "2.1.0");
-    assert.equal(status.latestVersion, "2.2.0");
+    assert.equal(status.currentVersion, "2.2.0");
+    assert.equal(status.latestVersion, "2.3.0");
     assert.equal(status.updateAvailable, true);
     assert.equal(status.pbkdf2Iters, 25000);
 
@@ -405,7 +413,7 @@ await withWorker(async ({ base, log }) => {
     assert.equal((await call("GET", "/api/versions/backups/bad..id/download")).status, 400);
 
     // Upgrade -> creates pre-upgrade backup + compat check + manual_required
-    const job = await good("POST", "/api/versions/upgrade", { targetVersion: "2.2.0" });
+    const job = await good("POST", "/api/versions/upgrade", { targetVersion: "2.3.0" });
     assert.equal(job.status, "manual_required");
     assert.ok(job.backupId);
     assert.match(job.manualCommand ?? "", /sektor upgrade/);
@@ -427,7 +435,7 @@ await withWorker(async ({ base, log }) => {
     assert.match(rev.rollbackCommand ?? "", /wrangler rollback/);
 
     // Verify content restored AND owner session still 200!
-    assert.match((await html("/")).text, /Breaks in sectors\./);
+    assert.match((await html("/")).text, /One Worker CMS/);
     assert.doesNotMatch((await html("/")).text, /Mutated before atomic revert/);
     const me = await good("GET", "/api/auth/me");
     assert.equal(me.email, email);
@@ -440,10 +448,141 @@ await withWorker(async ({ base, log }) => {
     assert.equal(r.status, 422);
     assert.equal(r.error.code, "CONTRAST_BLOCKED");
     const set = (value) => good("PUT", "/api/settings/facts", { facts: [{ key: "version", label: "Version", type: "text", value }] });
-    const out = await set("2.1.0-smoke");
+    const out = await set("2.2.0-smoke");
     assert.ok(out.affectedPages.includes("home"));
-    assert.match((await html("/")).text, /2\.1\.0-smoke/);
-    await set("2.1.0");
+    assert.match((await html("/")).text, /2\.2\.0-smoke/);
+    await set("2.2.0");
+  });
+
+  console.log("v2.2 — 18 Sectors, Templates, Stock, Webhooks, Redirects, Themes, Sidebar & i18n");
+  await check("registry returns 18 Sectors; all 4 Tier 2 code Sectors are 404 before install and work after install", async () => {
+    const reg = await good("GET", "/api/sectors/registry");
+    assert.equal(reg.sectors.length, 18);
+    const code = reg.sectors.filter((s) => s.tier === "code").map((s) => s.slug).sort();
+    assert.deepEqual(code, ["lead-forms", "redirects-manager", "stock-manager", "webhooks-automation"]);
+    assert.ok(reg.sectors.every((s) => s.codeAvailable && s.compatible), "every Sector installable");
+    const probes = {
+      "stock-manager": () => call("GET", "/api/sectors/stock-manager/items"),
+      "lead-forms": () => call("POST", "/api/sectors/lead-forms/submit", { name: "Ada", email: "ada@example.test", message: "Hi" }, { auth: false }),
+      "redirects-manager": () => call("GET", "/api/sectors/redirects-manager/rules"),
+      "webhooks-automation": () => call("GET", "/api/sectors/webhooks-automation/hooks"),
+    };
+    for (const [slug, probe] of Object.entries(probes)) assert.equal((await probe()).status, 404, `${slug} before install`);
+    for (const slug of Object.keys(probes)) assert.equal((await good("POST", `/api/sectors/install/${slug}`, { pinned: true })).tier, "code");
+    for (const [slug, probe] of Object.entries(probes)) assert.ok([200, 201].includes((await probe()).status), `${slug} after install`);
+    for (const slug of ["testimonials", "bookings", "legal-policies"]) assert.equal((await good("POST", `/api/sectors/install/${slug}`)).tier, "runtime");
+  });
+
+  await check("templates: apply coffee-beverages, edit custom fields, then record CRUD", async () => {
+    const templates = await good("GET", "/api/sectors/templates");
+    assert.equal(templates.length, 8);
+    const applied = await good("POST", "/api/sectors/product-catalogue/apply-template", { templateId: "coffee-beverages", strategy: "replace" });
+    assert.ok(applied.manifest.fields.some((f) => f.key === "roast"));
+    assert.equal(applied.config.template, "coffee-beverages");
+    const fields = [...applied.manifest.fields, { key: "caffeineMg", label: "Caffeine (mg)", type: "number", min: 0 }];
+    const edited = await good("PUT", "/api/sectors/product-catalogue/schema", { fields });
+    assert.ok(edited.manifest.fields.some((f) => f.key === "caffeineMg"));
+    assert.equal((await call("PUT", "/api/sectors/product-catalogue/schema", { fields: [...fields, fields[0]] })).status, 422);
+    const rec = await good("POST", "/api/modules/product-catalogue/records", { data: { sku: "KALA-01", name: "Kala Beans", roast: "medium", origin: "Gayo", price: 145000, caffeineMg: 95 }, status: "published" });
+    const upd = await good("PUT", `/api/modules/product-catalogue/records/${rec.id}`, { _rev: rec._rev, data: { ...rec.data, roast: "dark" } });
+    assert.equal(upd.data.roast, "dark");
+    await good("DELETE", `/api/modules/product-catalogue/records/${rec.id}`);
+    // Reinstall keeps the customised schema.
+    const again = await good("POST", "/api/sectors/install/product-catalogue");
+    assert.ok(again.manifest.fields.some((f) => f.key === "caffeineMg"));
+  });
+
+  await check("stock: low-stock SKU raises an urgent alert; connector blocks SSRF, encrypts key, mock sync logs movements", async () => {
+    const before = await good("GET", "/api/alerts/urgent");
+    assert.equal(before.alerts.filter((a) => a.kind.startsWith("stock")).length, 0, "no passive alerts");
+    const item = await good("POST", "/api/sectors/stock-manager/items", { sku: "KALA-01", name: "Kala Beans 250 g", qty: 2, lowStockThreshold: 5, location: "Jakarta" });
+    assert.equal(item.qty, 2);
+    const urgent = await good("GET", "/api/alerts/urgent");
+    assert.ok(urgent.byNav["sector/stock-manager"] >= 1);
+    assert.equal(urgent.alerts.find((a) => a.id === "stock:KALA-01").kind, "stock_low");
+    for (const endpointUrl of ["http://127.0.0.1", "https://127.0.0.1/api", "https://169.254.169.254/x", "https://localhost/x"]) {
+      assert.equal((await call("POST", "/api/sectors/stock-manager/connectors", { name: "Bad", provider: "generic-rest", endpointUrl })).status, 400, endpointUrl);
+    }
+    const secret = "sk_test_super_secret_value_987";
+    const con = await good("POST", "/api/sectors/stock-manager/connectors", { name: "ERP", provider: "accurate-online", endpointUrl: "https://erp.example.com", apiKey: secret });
+    assert.equal(con.hasApiKey, true);
+    const listed = await good("GET", "/api/sectors/stock-manager/connectors");
+    assert.ok(!JSON.stringify([con, listed]).includes(secret), "connector key echoed");
+    assert.equal((await call("POST", "/api/sectors/stock-manager/connectors", { name: "Bi", provider: "shopify", syncMode: "bidirectional", endpointUrl: "https://shop.example.com" })).status, 400);
+    const sync = await good("POST", `/api/sectors/stock-manager/connectors/${con.id}/sync`);
+    assert.equal(sync.status, "ok");
+    assert.equal(sync.pulled, 3);
+    assert.ok(sync.updated >= 1 && sync.created >= 2);
+    const moves = await good("GET", "/api/sectors/stock-manager/movements");
+    assert.ok(moves.some((m) => m.source === "sync" && m.sku === "KALA-01" && m.qtyAfter === 30));
+    assert.equal((await good("GET", "/api/alerts/urgent")).alerts.filter((a) => a.id === "stock:KALA-01").length, 0, "alert clears after restock");
+    const { items } = await good("GET", "/api/sectors/stock-manager/items");
+    const bulk = await good("PATCH", "/api/sectors/stock-manager/items/bulk", { updates: [{ id: items.find((i) => i.sku === "KALA-02").id, delta: -60 }], reason: "Order" });
+    assert.equal(bulk.movements, 1);
+    const csv = await call("GET", "/api/sectors/stock-manager/export.csv", undefined, { raw: true });
+    assert.match(await csv.text(), /^sku,name,qty/);
+    const imported = await good("POST", "/api/sectors/stock-manager/import", { csv: "sku,name,qty,lowStockThreshold\nKALA-09,Gift box,7,2\n=cmd,bad,1,1\n" });
+    assert.equal(imported.created, 1);
+    assert.equal(imported.errors.length, 1);
+  });
+
+  await check("webhooks: SSRF 400, HMAC-SHA256 signed delivery recorded, replay", async () => {
+    assert.equal((await call("POST", "/api/sectors/webhooks-automation/hooks", { name: "Bad", url: "http://127.0.0.1/hook", events: ["page.published"] })).status, 400);
+    assert.equal((await call("POST", "/api/sectors/webhooks-automation/hooks", { name: "Bad", url: "https://10.0.0.8/hook", events: ["stock.low"] })).status, 400);
+    const hook = await good("POST", "/api/sectors/webhooks-automation/hooks", { name: "Publish ping", url: "https://hooks.sektor.invalid/publish", events: ["page.published", "stock.low"] });
+    assert.match(hook.secret, /^whsec_/);
+    assert.ok(!JSON.stringify(await good("GET", "/api/sectors/webhooks-automation/hooks")).includes(hook.secret), "secret echoed after create");
+    const delivery = await good("POST", `/api/sectors/webhooks-automation/hooks/${hook.id}/test`);
+    const { createHmac } = await import("node:crypto");
+    assert.equal(delivery.signature, `sha256=${createHmac("sha256", hook.secret).update(delivery.payload).digest("hex")}`);
+    assert.ok(["delivered", "failed"].includes(delivery.status));
+    const replay = await good("POST", `/api/sectors/webhooks-automation/deliveries/${delivery.id}/replay`);
+    assert.equal(replay.attempt, 2);
+    assert.equal(replay.payload, delivery.payload);
+    const list = await good("GET", "/api/sectors/webhooks-automation/deliveries");
+    assert.ok(list.length >= 2);
+  });
+
+  await check("redirects: edge 301 on a public route with hit counter; Sektor paths are protected", async () => {
+    const rule = await good("POST", "/api/sectors/redirects-manager/rules", { from: "/old-catalogue", to: "/pricing", status: 301 });
+    const r = await fetch(`${base}/old-catalogue`, { redirect: "manual" });
+    assert.equal(r.status, 301);
+    assert.equal(new URL(r.headers.get("location"), base).pathname, "/pricing");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const rules = await good("GET", "/api/sectors/redirects-manager/rules");
+    assert.ok(rules.find((x) => x.id === rule.id).hits >= 1);
+    assert.equal((await call("POST", "/api/sectors/redirects-manager/rules", { from: "/admin/x", to: "/" })).status, 400);
+    assert.equal((await call("POST", "/api/sectors/redirects-manager/rules", { from: "/loop", to: "/loop" })).status, 400);
+    assert.equal((await fetch(`${base}/pricing`, { redirect: "manual" })).status, 200);
+  });
+
+  await check("4 built-in themes + legacy aliases + custom theme APCA gate; sidebar order persists; i18n 1 -> 2 -> 3 locales", async () => {
+    for (const themeId of ["obsidian-ember", "nordic-vellum", "forest-terminal", "warm-sand"]) {
+      assert.equal((await good("PUT", "/api/settings/admin-theme", { themeId })).themeId, themeId);
+      assert.equal((await good("GET", "/api/settings/admin-theme")).themeId, themeId);
+    }
+    for (const [legacy, canonical] of [["slate-blue", "obsidian-ember"], ["midnight-cobalt", "forest-terminal"], ["crisp-paper", "nordic-vellum"]]) {
+      assert.equal((await good("PUT", "/api/settings/admin-theme", { themeId: legacy })).themeId, canonical);
+    }
+    assert.equal((await call("PUT", "/api/settings/admin-theme", { themeId: "neon-invalid" })).status, 400);
+    assert.equal((await call("PUT", "/api/settings/admin-theme", { themeId: "custom:missing" })).status, 400);
+    const low = { id: "fog", name: "Fog", mode: "light", tokens: { bg: "#EEEEEE", sidebar: "#EEEEEE", card: "#F2F2F2", border: "#DDDDDD", ink: "#CCCCCC", muted: "#DDDDDD", accent: "#E0E0E0", danger: "#EEDDDD", success: "#DDEEDD" } };
+    assert.equal((await call("POST", "/api/settings/custom-themes", low)).status, 400);
+    const ok = await call("POST", "/api/settings/custom-themes", { id: "harbor-night", name: "Harbor Night", mode: "dark", tokens: { bg: "#0A0F14", sidebar: "#0E151C", card: "#121B24", border: "#22303D", ink: "#EAF2F8", muted: "#9FB3C4", accent: "#4FC3F7", danger: "#FF7A7A", success: "#5EE0A0" } });
+    assert.equal(ok.status, 201);
+    const picked = await good("PUT", "/api/settings/admin-theme", { themeId: "custom:harbor-night" });
+    assert.equal(picked.custom.name, "Harbor Night");
+    await good("PUT", "/api/settings/admin-theme", { themeId: "obsidian-ember" });
+    const prefs = { order: ["store", "sector/stock-manager", "pages", "dashboard"], hidden: ["agents"], collapsed: false };
+    await good("PUT", "/api/settings/sidebar", prefs);
+    assert.deepEqual(await good("GET", "/api/settings/sidebar"), prefs);
+    assert.equal((await good("GET", "/api/settings/i18n")).locales.length, 1);
+    const two = { enabled: true, defaultLocale: "en", locales: [{ code: "en", label: "English", nativeLabel: "English" }, { code: "id", label: "Indonesian", nativeLabel: "Bahasa Indonesia" }] };
+    assert.equal((await good("PUT", "/api/settings/i18n", two)).locales.length, 2);
+    const three = { ...two, locales: [...two.locales, { code: "ms", label: "Malay", nativeLabel: "Bahasa Melayu" }] };
+    assert.equal((await good("PUT", "/api/settings/i18n", three)).locales.length, 3);
+    assert.equal((await call("PUT", "/api/settings/i18n", { ...three, defaultLocale: "fr" })).status, 422);
+    await good("PUT", "/api/settings/i18n", two);
   });
 
   console.log("MCP, Branches & Sentinel");
@@ -552,5 +691,5 @@ await withWorker(async ({ base, log }) => {
     assert.deepEqual(bad, []);
   });
 
-  console.log(`\nGate 1+2 passed: ${passed} checks. Brief: ${briefTokens} tokens.`);
-}, { vars: { SEKTOR_MOCK_LATEST_VERSION: "2.2.0" } });
+  console.log(`\nGates 1+2 passed: ${passed} checks. Brief: ${briefTokens} tokens.`);
+}, { vars: { SEKTOR_MOCK_LATEST_VERSION: "2.3.0", SEKTOR_MOCK_SYNC: "1" } });
