@@ -13,6 +13,7 @@ import { ApiException, notFound, reply, type AppContext, type AppEnv } from "./h
 import { draftOf, liveOf } from "./pages";
 import { getI18nConfig } from "./preferences";
 import { loadPublicSectorData } from "./sectors";
+import { loadSeoConfig } from "./seo";
 
 /** Fills missing fields, applies facts and drops sections whose type no longer exists. */
 function present(ctx: SiteContext, slug: string, raw: PageContent, updatedAt: string, draft: boolean, locale: { code: string; base: string } | null): PublicPage {
@@ -65,9 +66,9 @@ function createLoader(env: Env, request: Request): Loader {
     context,
     canPreview: async () => (await user()) !== null,
     async site(): Promise<PublicSite> {
-      const [ctx, config, picked] = await Promise.all([context(), i18n(), locale()]);
+      const [ctx, config, picked, seo] = await Promise.all([context(), i18n(), locale(), once("seo", () => loadSeoConfig(env))]);
       return {
-        i18n: config, locale: picked?.code ?? config.defaultLocale,
+        seo, i18n: config, locale: picked?.code ?? config.defaultLocale,
         manifest: { site: ctx.manifest.site }, theme: ctx.theme.tokens, facts: ctx.factMap,
         pages: ctx.pages.filter((page) => page.status === "published").map(({ slug, title }) => ({ slug, title: resolveText(title, ctx.factMap) })),
       };

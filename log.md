@@ -53,3 +53,10 @@ Working log that keeps the agent on track across passes.
 - Critic fixes: landing JS removed, L0 stat corrected to the 380 ceiling, Indonesian hero copy (`?lang=id`), `$i18n` never leaks when i18n is off, code-Sector header no longer says "0 records".
 - Security: redirect destinations and block links reject backslashes (`/\evil.com` open redirect); reviewed Operator tool route (viewer blocked, policy re-checked), BYOK base URL SSRF guard, webhook SSRF guard, preview postMessage origin check, lang cookie validation. Gate 3 now asserts the backslash case.
 - README v2.2, SETUP.md (Cloudflare + Firebase agentic deploy), V2_2_HANDOFF.md (1.6 KB). Worker 514.9 KiB gzip.
+
+## v2.2.1 round (done)
+- Landing rebuilt in one theme with own IsoCore/PluginGlyph/DotGlobe art and 9 CSS scroll effects; new pages How it works, Plugins + 18 plugin pages, Docs, Pricing. Browser-audited at 1440x900 and 390x844; fixed rail heading off-screen, mobile hero taller than viewport, hero labels under cubes, mobile story text over the stage.
+- Upgrade: GitHub preflight + walkthrough + manual CLI path; specific 401/403/404/422 messages.
+- SEO area: config, audit with per-issue fixes, auto-configure, robots.txt, sitemap.xml, JSON-LD; `/api/seo` was missing from the API allow-list (404) until fixed.
+- Agent page: Claude-style chat, Plan/Auto/Bypass, plan.propose with approval, visibility levels, live tool cards with timers and diffs, Markdown replies, export, 9 playbooks, seo tool. AGENT_CAPABILITIES.md at repo root.
+- Gates: 1+2 32/32 (L0 376), 3 10/10 (new plan + SEO checks), 4 5/5, 5 74 screenshots 0 defects.

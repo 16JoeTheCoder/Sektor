@@ -6,7 +6,7 @@ import {
   APP_VERSION, backupTriggerSchema, compareSemver, findAvailableUpdate, releaseManifestSchema,
   revertRequestSchema, sha256Hex, updaterConfigInputSchema, upgradeRequestSchema, validateBackupBundle,
   type BackupBundle, type BackupRecord, type BackupTrigger, type ReleaseChannel, type ReleaseManifest,
-  type RevertResult, type UpdaterConfigStatus, type UpgradeJobStatus, type UpgradeJobStep, type VersionsStatus,
+  type RevertResult, type UpdaterConfigStatus, type UpgradeJobStatus, type UpgradePreflight, type UpgradePreflightCheck, type UpgradeJobStep, type VersionsStatus,
 } from "@sektor/core";
 import { iterations } from "./auth";
 import { bumpVersion, newId, now, parse, rows } from "./db";
@@ -14,7 +14,7 @@ import { ApiException, notFound, readBody, reply, type AppEnv } from "./http";
 import { randomBytes, toBase64 } from "./random";
 import { invalidateBriefCache } from "./sectors";
 import { BACKUP_TABLES, restoreStatements } from "./tables";
-import { decryptSecret, encryptSecret, envString } from "./secrets";
+import { decryptSecret, encryptSecret, envFlag, envString } from "./secrets";
 
 
 const MANIFEST_CACHE_KEY = "sektor:release-manifest:v1";
@@ -154,6 +154,7 @@ const toJobStatus = (row: UpgradeJobRow): UpgradeJobStatus => ({
   status: row.status,
   backupId: row.backup_id,
   message: row.message,
+  ...(row.status === "failed" ? { failedStep: row.message.startsWith("Cannot upgrade directly") ? "compat" as const : row.message.startsWith("Backup") ? "backup" as const : "dispatch" as const } : {}),
   ...(row.manual_command ? { manualCommand: row.manual_command } : {}),
   ...(row.workflow_run_url ? { workflowRunUrl: row.workflow_run_url } : {}),
   startedAt: row.started_at,
@@ -291,6 +292,70 @@ const backupCreateBodySchema = z.strictObject({
 });
 
 /** Public unauthenticated health endpoint registered before requireAuth. */
+const UPSTREAM_REPO = "16JoeTheCoder/Sektor";
+
+/**
+ * Checks everything the GitHub upgrade path needs before dispatching, so a failure names its cause and its fix
+ * instead of a bare HTTP status. GitHub answers 404 (not 403) when a token cannot see a repo, which is the usual
+ * reason a dispatch "returns 404".
+ */
+async function githubPreflight(env: Env, row: UpdaterConfigRow | null, targetVersion: string): Promise<UpgradePreflight> {
+  const repo = row?.github_repo ?? "";
+  const workflow = row?.github_workflow || "sektor-upgrade.yml";
+  const tag = `v${targetVersion}`;
+  const checks: UpgradePreflightCheck[] = [];
+  const base = { repo, workflow, upstream: UPSTREAM_REPO, tag };
+  if (envFlag(env, "SEKTOR_MOCK_GITHUB")) {
+    for (const [id, label] of [["config", "Repository and token saved"], ["repo", "Token can see the repository"], ["push", "Token can write to it"], ["workflow", "Upgrade workflow is on the default branch"], ["secrets", "Cloudflare secrets are set"], ["tag", `Sektor ${tag} is released`]] as const) checks.push({ id, label, ok: true, detail: "Mock GitHub." });
+    return { ...base, ready: true, branch: "main", checks };
+  }
+  const configured = Boolean(repo && GITHUB_REPO_RE.test(repo) && row?.github_token_enc);
+  checks.push(configured
+    ? { id: "config", label: "Repository and token saved", ok: true, detail: `${repo}, token saved.` }
+    : { id: "config", label: "Repository and token saved", ok: false, detail: !repo ? "No repository is set." : !GITHUB_REPO_RE.test(repo) ? `"${repo}" is not in owner/repo form.` : "No GitHub token is saved.", fix: "In Settings → Versions & GitHub, enter the repository you deploy from (owner/repo) and a token, then Save." });
+  const token = configured && row ? await decryptSecret(env, row.github_token_enc).catch(() => "") : "";
+  const gh = (path: string, auth = true) => fetch(`https://api.github.com${path}`, {
+    headers: { Accept: "application/vnd.github+json", "User-Agent": `Sektor-Updater/${APP_VERSION}`, "X-GitHub-Api-Version": "2022-11-28", ...(auth && token ? { Authorization: `Bearer ${token}` } : {}) },
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null);
+  let branch: string | null = null;
+  if (configured && !token) checks.push({ id: "repo", label: "Token can see the repository", ok: false, detail: "The saved token cannot be decrypted (SEKTOR_ENCRYPTION_KEY changed).", fix: "Paste the token again and Save." });
+  else if (configured) {
+    const res = await gh(`/repos/${repo}`);
+    if (!res) checks.push({ id: "repo", label: "Token can see the repository", ok: null, detail: "GitHub did not answer in time." });
+    else if (res.status === 401) checks.push({ id: "repo", label: "Token can see the repository", ok: false, detail: "GitHub rejected the token (expired or revoked).", fix: "Create a new token (see the walkthrough below), paste it and Save." });
+    else if (!res.ok) checks.push({ id: "repo", label: "Token can see the repository", ok: false, detail: `GitHub answered ${res.status} for ${repo}: the name is wrong or this token was not given that repository.`, fix: "Check owner/repo spelling. For a fine-grained token, add this repository under Repository access." });
+    else {
+      const info = (await res.json().catch(() => ({}))) as { default_branch?: string; permissions?: { push?: boolean } };
+      branch = info.default_branch ?? "main";
+      checks.push({ id: "repo", label: "Token can see the repository", ok: true, detail: `${repo}, default branch ${branch}.` });
+      checks.push(info.permissions?.push === false
+        ? { id: "push", label: "Token can write to it", ok: false, detail: "The token can read the repository but not write to it.", fix: "Give the token Contents: Read and write and Actions: Read and write (classic token: repo and workflow scopes)." }
+        : { id: "push", label: "Token can write to it", ok: info.permissions ? true : null, detail: info.permissions ? "Write access confirmed." : "GitHub did not report permissions for this token." });
+      const wf = await gh(`/repos/${repo}/actions/workflows/${encodeURIComponent(workflow)}`);
+      const wfInfo = wf?.ok ? ((await wf.json().catch(() => ({}))) as { state?: string }) : null;
+      checks.push(!wf ? { id: "workflow", label: "Upgrade workflow is on the default branch", ok: null, detail: "GitHub did not answer in time." }
+        : wf.status === 404 ? { id: "workflow", label: "Upgrade workflow is on the default branch", ok: false, detail: `.github/workflows/${workflow} is not on ${branch}.`, fix: `Copy .github/workflows/sektor-upgrade.yml from ${UPSTREAM_REPO} into your repository, commit it to ${branch} and push.` }
+        : !wf.ok ? { id: "workflow", label: "Upgrade workflow is on the default branch", ok: null, detail: `GitHub answered ${wf.status} when reading workflows.`, fix: "Give the token Actions: Read and write." }
+        : wfInfo?.state && wfInfo.state !== "active" ? { id: "workflow", label: "Upgrade workflow is on the default branch", ok: false, detail: `The workflow is ${wfInfo.state.replaceAll("_", " ")}.`, fix: "Open the repository's Actions tab, pick Sektor Core Upgrade and enable it." }
+        : { id: "workflow", label: "Upgrade workflow is on the default branch", ok: true, detail: `${workflow} is active.` });
+      const sec = await gh(`/repos/${repo}/actions/secrets`);
+      if (sec?.ok) {
+        const names = new Set(((await sec.json().catch(() => ({}))) as { secrets?: { name: string }[] }).secrets?.map((entry) => entry.name) ?? []);
+        const missing = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"].filter((name) => !names.has(name));
+        checks.push(missing.length
+          ? { id: "secrets", label: "Cloudflare secrets are set", ok: false, detail: `Missing repository secrets: ${missing.join(", ")}.`, fix: "Repository → Settings → Secrets and variables → Actions → New repository secret, once for each." }
+          : { id: "secrets", label: "Cloudflare secrets are set", ok: true, detail: "CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID exist." });
+      } else checks.push({ id: "secrets", label: "Cloudflare secrets are set", ok: null, detail: "This token cannot list secrets, so they were not checked.", fix: "Make sure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are repository secrets; the deploy step needs both." });
+    }
+  }
+  const tagRes = await gh(`/repos/${UPSTREAM_REPO}/git/ref/tags/${tag}`, false);
+  checks.push(!tagRes ? { id: "tag", label: `Sektor ${tag} is released`, ok: null, detail: "GitHub did not answer in time." }
+    : tagRes.status === 404 ? { id: "tag", label: `Sektor ${tag} is released`, ok: false, detail: `${UPSTREAM_REPO} has no ${tag} tag yet, so the workflow has nothing to fetch.`, fix: `Wait for the ${tag} GitHub Release, or upgrade by hand with the CLI steps below.` }
+    : { id: "tag", label: `Sektor ${tag} is released`, ok: tagRes.ok ? true : null, detail: tagRes.ok ? `${tag} found on ${UPSTREAM_REPO}.` : `GitHub answered ${tagRes.status}.` });
+  return { ...base, ready: checks.every((check) => check.ok !== false), branch, checks };
+}
+
 export function registerHealth(app: Hono<AppEnv>): void {
   app.get("/api/health", async (c) => {
     const [ping, sectorRows] = await c.env.DB.batch([
@@ -422,6 +487,14 @@ export function registerVersions(app: Hono<AppEnv>): void {
     });
   });
 
+  app.post("/api/versions/github/check", async (c) => {
+    const body = await readBody(c, z.strictObject({ targetVersion: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/).optional() }), 1024);
+    const configRow = await c.env.DB.prepare("SELECT * FROM sektor_updater_config WHERE id = 'default'").first<UpdaterConfigRow>();
+    const manifest = await loadReleaseManifest(c.env);
+    const update = findAvailableUpdate(APP_VERSION, manifest, configRow?.channel === "beta" ? "beta" : "stable", envString(c.env, "SEKTOR_MOCK_LATEST_VERSION"));
+    return reply(c, "POST /api/versions/github/check", await githubPreflight(c.env, configRow, body.targetVersion ?? update.latestVersion));
+  });
+
   app.post("/api/versions/upgrade", async (c) => {
     const body = await readBody(c, upgradeRequestSchema, 8192);
     const configRow = await c.env.DB.prepare("SELECT * FROM sektor_updater_config WHERE id = 'default'").first<UpdaterConfigRow>();
@@ -493,8 +566,19 @@ export function registerVersions(app: Hono<AppEnv>): void {
       return reply(c, "POST /api/versions/upgrade", manual);
     }
 
-    await updateJob("dispatching", `Dispatching GitHub Actions workflow for v${targetVersion}...`, { backupId });
+    await updateJob("dispatching", `Checking GitHub setup for v${targetVersion}...`, { backupId });
     const workflow = configRow.github_workflow || "sektor-upgrade.yml";
+    const preflight = await githubPreflight(c.env, configRow, targetVersion);
+    const blocker = preflight.checks.find((check) => check.ok === false);
+    if (blocker) {
+      const failed = await updateJob("failed", `GitHub setup: ${blocker.detail}${blocker.fix ? ` ${blocker.fix}` : ""}`, { backupId, manualCommand });
+      c.set("audit", { action: "versions.upgrade", target: `upgrade:${jobId}`, keys: body });
+      return reply(c, "POST /api/versions/upgrade", failed);
+    }
+    if (envFlag(c.env, "SEKTOR_MOCK_GITHUB")) {
+      const done = await updateJob("completed", `Dispatched ${workflow} on ${configRow.github_repo} for Sektor v${targetVersion} (mock).`, { backupId });
+      return reply(c, "POST /api/versions/upgrade", done);
+    }
     const workflowRunUrl = `https://github.com/${configRow.github_repo}/actions/workflows/${encodeURIComponent(workflow)}`;
     try {
       const githubToken = await decryptSecret(c.env, configRow.github_token_enc);
@@ -510,8 +594,8 @@ export function registerVersions(app: Hono<AppEnv>): void {
             "X-GitHub-Api-Version": "2022-11-28",
           },
           body: JSON.stringify({
-            ref: "main",
-            inputs: { target_version: targetVersion },
+            ref: preflight.branch ?? "main",
+            inputs: { target_version: targetVersion, ...(backupId ? { backup_id: backupId } : {}) },
           }),
           signal: AbortSignal.timeout(10_000),
         },
@@ -527,7 +611,11 @@ export function registerVersions(app: Hono<AppEnv>): void {
       }
       const failed = await updateJob(
         "failed",
-        `GitHub Actions dispatch returned HTTP ${dispatchRes.status}. You can still upgrade manually via CLI.`,
+        `GitHub Actions dispatch returned HTTP ${dispatchRes.status}. ${dispatchRes.status === 404
+          ? `The token cannot reach ${configRow.github_repo} or ${workflow} is not on ${preflight.branch ?? "main"}.`
+          : dispatchRes.status === 403 ? "The token needs Actions: Read and write (classic token: workflow scope)."
+          : dispatchRes.status === 422 ? `${workflow} has no workflow_dispatch trigger with a target_version input.`
+          : "GitHub refused the request."} Use Check GitHub setup for the exact fix, or upgrade with the CLI steps.`,
         { backupId, manualCommand, workflowRunUrl },
       );
       c.set("audit", { action: "versions.upgrade", target: `upgrade:${jobId}`, keys: body });

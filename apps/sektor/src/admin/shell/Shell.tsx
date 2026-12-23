@@ -13,6 +13,7 @@ import {
   PanelLeftOpen,
   Search,
   Settings,
+  SearchCheck,
   Sparkles,
   Store,
   type LucideIcon,
@@ -38,6 +39,7 @@ const BUILT_IN: Record<string, LazyExoticComponent<ComponentType>> = {
   settings: lazy(() => import("../modules/Settings")),
   agents: lazy(() => import("../modules/Agents")),
   operator: lazy(() => import("../modules/Operator")),
+  seo: lazy(() => import("../modules/Seo")),
 };
 const OperatorDrawer = lazy(() => import("../operator/OperatorDrawer"));
 const CustomModule = lazy(() => import("../modules/CustomModule"));
@@ -55,10 +57,11 @@ interface CoreNavItem {
 
 const CORE_NAV_BASE: CoreNavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/admin", icon: LayoutDashboard },
-  { id: "operator", label: "Operator", href: "/admin/operator", icon: Sparkles },
+  { id: "operator", label: "Agent", href: "/admin/operator", icon: Sparkles },
   { id: "pages", label: "Pages", href: "/admin/pages", icon: FileText },
   { id: "media", label: "Media", href: "/admin/media", icon: Images },
   { id: "blog", label: "Blog", href: "/admin/blog", icon: Newspaper },
+  { id: "seo", label: "SEO", href: "/admin/seo", icon: SearchCheck },
   { id: "store", label: "Sectors Store", href: "/admin/store", icon: Store },
   { id: "settings", label: "Settings", href: "/admin/settings", icon: Settings },
   { id: "agents", label: "Agents", href: "/admin/agents", icon: Bot },
@@ -552,7 +555,7 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
             )}
             {me.role !== "viewer" && first !== "operator" && (
               <button type="button" data-testid="open-operator" onClick={() => openOperator()} className="btn btn-plain btn-sm max-lg:min-h-11" aria-keyshortcuts="Control+J Meta+J">
-                <span className="text-accent" aria-hidden>✦</span><span className="hidden sm:inline">Operator</span>
+                <span className="text-accent" aria-hidden>✦</span><span className="hidden sm:inline">Agent</span>
               </button>
             )}
             <ThemeSwitcher />

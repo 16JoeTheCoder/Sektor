@@ -23,6 +23,14 @@ import SectorMatrix from "./sektor-blocks/SectorMatrix.astro";
 import SplitMedia from "./sektor-blocks/SplitMedia.astro";
 import StatBar from "./sektor-blocks/StatBar.astro";
 import TestimonialStrip from "./sektor-blocks/TestimonialStrip.astro";
+import FreePlan from "./sektor-blocks/FreePlan.astro";
+import HeroCore from "./sektor-blocks/HeroCore.astro";
+import LinkGrid from "./sektor-blocks/LinkGrid.astro";
+import Marquee from "./sektor-blocks/Marquee.astro";
+import PageHero from "./sektor-blocks/PageHero.astro";
+import PluginCatalog from "./sektor-blocks/PluginCatalog.astro";
+import PluginRail from "./sektor-blocks/PluginRail.astro";
+import ScrollStory from "./sektor-blocks/ScrollStory.astro";
 
 interface Props { sections: SectionInstance[]; facts: Record<string, FactValue>; edit?: boolean }
 const { sections, facts, edit = false } = Astro.props;
@@ -50,6 +58,14 @@ const COMPONENTS = {
   "rich-markdown": RichMarkdown,
   "block-tree": BlockTreeRenderer,
   "sector-matrix": SectorMatrix,
+  "hero-core": HeroCore,
+  marquee: Marquee,
+  "scroll-story": ScrollStory,
+  "plugin-rail": PluginRail,
+  "page-hero": PageHero,
+  "link-grid": LinkGrid,
+  "free-plan": FreePlan,
+  "plugin-catalog": PluginCatalog,
 } as const;
 
 const pick = (section: SectionInstance) => {

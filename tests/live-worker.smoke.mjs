@@ -193,13 +193,13 @@ await withWorker(async ({ base, log }) => {
   await check("publishing a headline changes SSR page; restoring reverts it", async () => {
     const first = await html("/");
     assert.equal(first.status, 200);
-    assert.match(first.text, /One Worker CMS/);
+    assert.match(first.text, /Your whole site, one Worker\./);
     assert.equal(first.res.headers.get("x-frame-options"), "SAMEORIGIN");
     const page = await good("GET", "/api/pages/home");
     originalRev = (await good("GET", "/api/pages/home/revisions"))[0].rev;
     const headline = `Smoke headline ${Date.now()}`;
     const draftSections = structuredClone(page.draftSections);
-    draftSections.find((s) => s.type === "hero-monolith").props.headline = headline;
+    draftSections.find((s) => s.type === "hero-core").props.headline = headline;
     const saved = await good("PUT", "/api/pages/home", { _rev: page._rev, draftSections });
     assert.doesNotMatch((await html("/")).text, new RegExp(headline), "draft leaked to live page");
     assert.doesNotMatch((await html("/?sektor_preview=1")).text, new RegExp(headline), "draft leaked to signed-out visitor");
@@ -211,7 +211,7 @@ await withWorker(async ({ base, log }) => {
     assert.match((await html("/")).text, new RegExp(headline));
     await good("POST", `/api/pages/home/revisions/${originalRev}/restore`, { publish: true });
     const back = (await html("/")).text;
-    assert.match(back, /One Worker CMS/);
+    assert.match(back, /Your whole site, one Worker\./);
     assert.doesNotMatch(back, new RegExp(headline));
   });
 
@@ -435,7 +435,7 @@ await withWorker(async ({ base, log }) => {
     assert.match(rev.rollbackCommand ?? "", /wrangler rollback/);
 
     // Verify content restored AND owner session still 200!
-    assert.match((await html("/")).text, /One Worker CMS/);
+    assert.match((await html("/")).text, /Your whole site, one Worker\./);
     assert.doesNotMatch((await html("/")).text, /Mutated before atomic revert/);
     const me = await good("GET", "/api/auth/me");
     assert.equal(me.email, email);
@@ -630,7 +630,7 @@ await withWorker(async ({ base, log }) => {
   await check("branches: edit, preview link, conflict & merge", async () => {
     await tool("cms_memory", { action: "branch_create", key: "spring", value: "Spring copy", pages: ["pricing"] });
     const p = await good("GET", "/api/pages/pricing");
-    await tool("cms_patch", { mode: "page", slug: "pricing", _rev: p._rev, branch: "spring", ops: [{ op: "replace", path: "/sections/0/props/headline", value: "Branch headline" }] });
+    await tool("cms_patch", { mode: "page", slug: "pricing", _rev: p._rev, branch: "spring", ops: [{ op: "replace", path: "/sections/0/props/title", value: "Branch headline" }] });
     const b = (await good("GET", "/api/agents/branches")).find((x) => x.slug === "spring");
     const url = new URL(b.previewUrls[0], base);
     const shown = await html(url.pathname + url.search);
@@ -639,7 +639,7 @@ await withWorker(async ({ base, log }) => {
     url.searchParams.set("sig", "0".repeat(64));
     assert.doesNotMatch((await html(url.pathname + url.search)).text, /Branch headline/);
     await good("POST", "/api/agents/branches/spring/merge", {});
-    assert.equal((await good("GET", "/api/pages/pricing")).draftSections[0].props.headline, "Branch headline");
+    assert.equal((await good("GET", "/api/pages/pricing")).draftSections[0].props.title, "Branch headline");
   });
 
   await check("bot noise raises nothing; a real 500 raises one alert", async () => {

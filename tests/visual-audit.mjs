@@ -74,8 +74,16 @@ await withWorker(async ({ base }) => {
       assert.equal(await page.locator("script[src], script[type='module']").count(), 0, "landing ships no JS bundle");
       await go("/?lang=id");
       assert.equal(await page.getAttribute("html", "lang"), "id", "?lang=id sets <html lang>");
-      assert.match(await page.locator("h1").first().innerText(), /SATU WORKER CMS/i, "Indonesian hero copy");
+      assert.match(await page.locator("h1").first().innerText(), /satu Worker/i, "Indonesian hero copy");
       await audit(page, `${tag}-landing-id`);
+      // The other public pages, top and bottom.
+      for (const [n, p] of [["how", "/how-it-works"], ["plugins", "/plugins"], ["plugin", "/plugins/stock-manager"], ["docs", "/docs"], ["pricing", "/pricing"]]) {
+        await go(p);
+        await audit(page, `${tag}-site-${n}-top`);
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        await audit(page, `${tag}-site-${n}-end`);
+      }
+      assert.equal(await page.locator("script[src], script[type='module']").count(), 0, "public pages ship no JS bundle");
 
       // Admin
       const [name, value] = cookie.split("=");
@@ -109,20 +117,25 @@ await withWorker(async ({ base }) => {
         await id("theme-switcher").click();
         await id("theme-option-obsidian-ember").click();
 
-        // Operator workspace.
+        // Agent chat page.
         await go("/admin/operator");
         await id("operator-workspace").waitFor();
+        await id("agent-empty").waitFor();
+        await audit(page, "d-agent-empty");
+        await id("stage-toggle").click();
         const composer = id("composer-input");
         const send = async (text) => { await composer.fill(text); await composer.press("Enter"); };
-        // Shift+Tab cycles plan → manual → auto → bypass; bypass gets the vermilion ring.
+        const mode = () => page.locator('[data-testid="mode-pill"] [aria-checked="true"]').innerText();
+        // Shift+Tab cycles Auto → Bypass → Plan → Auto; Bypass turns the composer red.
         await composer.focus();
+        assert.equal(await mode(), "Auto", "default mode");
         const modes = [];
-        for (let i = 0; i < 4; i++) { await page.keyboard.press("Shift+Tab"); modes.push(await id("mode-pill").innerText()); }
-        assert.deepEqual(modes, ["Auto", "Bypass", "Plan", "Manual"], "Shift+Tab mode cycle");
-        await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Shift+Tab");
-        assert.match(await id("mode-pill").getAttribute("class"), /ring-2/, "bypass ring");
-        await audit(page, "d-operator-bypass");
-        await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Shift+Tab"); // back to Manual
+        for (let i = 0; i < 3; i++) { await page.keyboard.press("Shift+Tab"); modes.push(await mode()); }
+        assert.deepEqual(modes, ["Bypass", "Plan", "Auto"], "Shift+Tab mode cycle");
+        await id("mode-bypass").click();
+        assert.equal(await page.locator(".agent-composer.is-bypass").count(), 1, "bypass composer");
+        await audit(page, "d-agent-bypass");
+        await id("mode-auto").click();
 
         // Follow case a: page read follows into Live Preview.
         await send("Tighten the hero section headline");
@@ -144,19 +157,59 @@ await withWorker(async ({ base }) => {
         await id("stage-tab-preview").click();
         if (await id("return-to-agent").count()) { await id("return-to-agent").click(); await page.waitForFunction(() => document.querySelector('[data-testid="stage-tab-repo"]')?.getAttribute("aria-selected") === "true"); }
 
-        // Permission card (Manual mode write), approve, diff, rewind restores stock.
-        const before = await qty();
-        await send('[[tool:{"name":"stock","args":{"action":"adjust","sku":"KALA-01","delta":7,"reason":"audit"}}]]');
-        await id("permission-card").waitFor({ timeout: 20000 });
-        await audit(page, "d-permission-card");
-        await id("approve").click();
-        await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="tool-card"]')].length >= 4, null, { timeout: 20000 });
+        // Visibility: High shows the full thinking and call detail, Low hides both.
         await page.waitForFunction(() => !document.querySelector('[data-testid="stop"]'), null, { timeout: 20000 });
-        assert.equal(await qty(), before + 7, "approved write applied");
+        await id("visibility-high").click();
+        assert.ok(await id("thinking-full").count() > 0 && await id("tool-detail").count() > 0, "high shows thinking and tool detail");
+        await audit(page, "d-agent-visibility-high");
+        await id("visibility-low").click();
+        assert.equal(await id("thinking-full").count() + await id("tool-detail").count(), 0, "low hides thinking and tool detail");
+        await id("visibility-medium").click();
+
+        // Plan mode: read, propose a plan with before/after, approve, run it, rewind restores the page.
+        await id("new-session").click();
+        await id("mode-plan").click();
+        await send('Change the home hero headline to "Gate five plan headline."');
+        await id("plan-card").waitFor({ timeout: 20000 });
+        assert.equal(await id("plan-step").count(), 3);
+        assert.match(await id("plan-change").first().innerText(), /Gate five plan headline\./);
+        const draftHeadline = async () => { const res = await api("GET", "/api/pages/home", null, cookie); return JSON.stringify(res.j.data.draftSections[0].props.headline); };
+        const headlineBefore = await draftHeadline();
+        await audit(page, "d-agent-plan");
+        await id("plan-approve").click();
+        await page.waitForFunction(() => document.querySelector('[data-testid="plan-status"]')?.textContent === "Done", null, { timeout: 30000 });
+        assert.equal(await mode(), "Auto", "approval switches to Auto");
+        assert.equal(await draftHeadline(), JSON.stringify("Gate five plan headline."), "plan step applied");
+        await audit(page, "d-agent-plan-done");
         await id("rewind-turn").last().click();
         await page.waitForFunction(() => document.body.innerText.includes("Turn rewound"), null, { timeout: 15000 });
+        assert.equal(await draftHeadline(), headlineBefore, "rewind restored the headline");
+
+        // Permission card: Auto asks before a destructive step; reject leaves the site alone.
+        await send('[[tool:{"name":"pages","args":{"action":"publish","slug":"pricing"}}]]');
+        await id("permission-card").waitFor({ timeout: 20000 });
+        await audit(page, "d-permission-card");
+        await id("reject").click();
+        await page.waitForFunction(() => !document.querySelector('[data-testid="stop"]'), null, { timeout: 20000 });
+        // Auto runs an ordinary write without asking, and rewind restores the stock.
+        const before = await qty();
+        await send('[[tool:{"name":"stock","args":{"action":"adjust","sku":"KALA-01","delta":7,"reason":"audit"}}]]');
+        await page.waitForFunction(() => !document.querySelector('[data-testid="stop"]'), null, { timeout: 20000 });
+        assert.equal(await qty(), before + 7, "auto write applied");
+        await id("rewind-turn").last().click();
+        for (let i = 0; i < 40 && (await qty()) !== before; i++) await page.waitForTimeout(250);
         assert.equal(await qty(), before, "rewind restored stock");
         await audit(page, "d-rewind");
+
+        // SEO area.
+        await go("/admin/seo");
+        await id("seo-page").waitFor({ timeout: 15000 });
+        await id("seo-autoconfig").click();
+        await page.waitForFunction(() => document.body.innerText.includes("Last auto-configured"), null, { timeout: 15000 });
+        await audit(page, "d-seo", { full: true });
+        await go("/admin/operator");
+        await id("operator-workspace").waitFor();
+        if (!(await id("stage-toggle").getAttribute("aria-pressed") === "true")) await id("stage-toggle").click();
 
         // Click-to-target and Inspect.
         await id("stage-tab-preview").click();
@@ -177,7 +230,17 @@ await withWorker(async ({ base }) => {
         await id("worktree-toggle").waitFor({ timeout: 10000 });
       } else {
         await go("/admin/operator");
-        await audit(page, "m-admin-operator");
+        await id("agent-empty").waitFor();
+        await audit(page, "m-agent-empty");
+        await id("mode-plan").click();
+        await id("composer-input").fill('Change the home hero headline to "Mobile plan headline."');
+        await id("composer-input").press("Enter");
+        await id("plan-card").waitFor({ timeout: 20000 });
+        await audit(page, "m-agent-plan");
+        await id("plan-reject").click();
+        await go("/admin/seo");
+        await id("seo-page").waitFor({ timeout: 15000 });
+        await audit(page, "m-seo");
       }
     } catch (error) {
       await page.screenshot({ path: join(out, `FAIL-${tag}.png`) }).catch(() => {});

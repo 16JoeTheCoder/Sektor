@@ -21,6 +21,7 @@ export const TABLE_COLUMNS = {
   sektor_admin_prefs: ["id", "theme_id", "updated_at"],
   sektor_memory_decisions: ["id", "topic", "decision", "author", "created_at"],
   sektor_i18n_config: ["id", "config", "updated_at"],
+  sektor_seo_config: ["id", "config", "updated_at"],
   sektor_custom_themes: ["id", "name", "mode", "tokens", "created_at", "updated_at"],
   sektor_sidebar_prefs: ["id", "prefs", "updated_at"],
   sektor_stock_items: ["id", "sku", "name", "product_record_id", "qty", "reserved", "low_stock_threshold", "unit_cost", "location", "updated_at"],
@@ -34,7 +35,7 @@ export type ContentTable = keyof typeof TABLE_COLUMNS;
 export const BACKUP_TABLES: readonly ContentTable[] = [
   "sektor_schemas", "sektor_pages", "sektor_page_revisions", "sektor_blog_posts", "sektor_media", "sektor_facts", "sektor_facts_refs",
   "sektor_theme", "sektor_modules", "sektor_module_records", "sektor_sector_installs", "sektor_admin_prefs", "sektor_memory_decisions",
-  "sektor_i18n_config", "sektor_custom_themes", "sektor_sidebar_prefs", "sektor_stock_items", "sektor_stock_movements", "sektor_redirects", "sektor_playbooks",
+  "sektor_i18n_config", "sektor_seo_config", "sektor_custom_themes", "sektor_sidebar_prefs", "sektor_stock_items", "sektor_stock_movements", "sektor_redirects", "sektor_playbooks",
 ];
 
 /** What each Operator checkpoint scope captures. */

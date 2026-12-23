@@ -76,6 +76,19 @@ export function registerTools(app: Hono<AppEnv>): void {
         result = { slug: p.slug, title: p.title, _rev: p._rev, status: p.status, seo: p.seo, sections: p.draftSections, score: p.report.score };
         break;
       }
+      case "pages.create": {
+        const created = await call<PageDetail>("POST", "/api/pages", { slug, title: s(args.title) || slug, ...(Array.isArray(args.sections) ? { sections: args.sections } : {}), ...(args.seo && typeof args.seo === "object" ? { seo: args.seo } : {}) });
+        result = { slug: created.slug, _rev: created._rev, status: created.status };
+        status = "editing";
+        break;
+      }
+      case "pages.set_seo": {
+        const current = await page(slug);
+        const saved = await call<PageDetail>("PUT", `/api/pages/${enc(slug)}`, { _rev: current._rev, seo: { ...current.seo, ...((args.seo && typeof args.seo === "object" ? args.seo : {}) as object) } });
+        result = { slug, _rev: saved._rev, seo: saved.seo };
+        status = "editing";
+        break;
+      }
       case "pages.patch": {
         const ops = Array.isArray(args.ops) ? args.ops : [];
         result = await cmsPatch(c.env, { mode: "page", slug, _rev: n(args._rev) ?? (await page(slug))._rev, ops, dryRun: false, publish: false, ...(body.branch ? { branch: body.branch } : {}) } as Parameters<typeof cmsPatch>[1], `operator:${principal.label}`);
@@ -222,6 +235,15 @@ export function registerTools(app: Hono<AppEnv>): void {
       case "ops.redirects": result = await call("GET", "/api/sectors/redirects-manager/rules"); break;
       case "ops.add_redirect": result = await call("POST", "/api/sectors/redirects-manager/rules", { from: s(args.from), to: s(args.to), status: n(args.status) === 302 ? 302 : 301 }); break;
       case "ops.webhooks": result = await call("GET", "/api/sectors/webhooks-automation/hooks"); break;
+      case "seo.config": result = await call("GET", "/api/seo/config"); break;
+      case "seo.set_config": {
+        const current = await call<Record<string, unknown>>("GET", "/api/seo/config");
+        result = await call("PUT", "/api/seo/config", { ...current, ...((args.config && typeof args.config === "object" ? args.config : {}) as object) });
+        break;
+      }
+      case "seo.audit": result = await call("GET", "/api/seo/audit"); break;
+      case "seo.autoconfig": result = await call("POST", "/api/seo/autoconfig", { publish: args.publish === true }); break;
+      case "seo.fix": result = await call("POST", "/api/seo/fix", { slug, ...(Array.isArray(args.issueIds) ? { issueIds: args.issueIds } : {}), publish: args.publish === true }); break;
       case "repo_code.tree": {
         const tree = await call<{ compactMap: string; mapTokens: number; truncated: boolean }>("GET", "/api/repo/tree");
         result = { map: tree.compactMap, tokens: tree.mapTokens, truncated: tree.truncated };
@@ -236,7 +258,7 @@ export function registerTools(app: Hono<AppEnv>): void {
       }
       case "repo_code.commit": result = await call("POST", "/api/repo/commit", { message: s(args.message) || "Operator change", files: args.files ?? [], target: s(args.target) === "direct_main" ? "direct_main" : "branch" }); break;
       default:
-        throw new ApiException("BAD_REQUEST", `${name} has no action "${action}". preview_inspect runs in your browser.`);
+        throw new ApiException("BAD_REQUEST", `${name} has no action "${action}". preview_inspect and plan run in your browser.`);
     }
     const focus = deriveAgentFocusTarget(name, args, status);
     return reply(c, "POST /api/operator/tool", { result: compact(result), focus, risk: classifyOperatorCall({ name, args }, ctx).risk });

@@ -116,13 +116,13 @@ export async function authenticate(c: AppContext, scope: TokenScope): Promise<Pr
 }
 
 /** Addresses outside this list are 404 for everyone, signed in or not. */
-const KNOWN_API = /^\/api\/(?:auth|tokens|dashboard|modules|pages|schemas|media|blog|settings|agents|public|sectors|versions|health|operator|alerts|repo)(?:\/|$)/;
+const KNOWN_API = /^\/api\/(?:auth|tokens|dashboard|modules|pages|schemas|media|blog|settings|agents|public|sectors|versions|health|operator|alerts|repo|seo)(?:\/|$)/;
 
 /** Endpoints restricted exclusively to signed-in owner sessions (never tokens, editors, or viewers). */
 const SESSION_OWNER_ONLY = /^\/api\/(?:tokens|settings\/users)(?:\/|$)/;
 
 /** Endpoints restricted to owners (or admin:write CLI tokens); editors and viewers receive 403 FORBIDDEN. */
-const ROLE_OWNER_ONLY = /^\/api\/versions\/(?:config|backups|upgrade|revert)(?:\/|$)/;
+const ROLE_OWNER_ONLY = /^\/api\/versions\/(?:config|backups|upgrade|revert|github)(?:\/|$)/;
 
 /** Guards every /api route registered after it. */
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {

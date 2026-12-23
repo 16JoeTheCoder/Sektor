@@ -4,7 +4,8 @@ One Cloudflare Worker CMS built for agents: pages, 18 stackable Sectors, stock, 
 
 ## What is new in v2.2.0
 
-- **Operator:** BYOK model profiles (OpenCode Go default, Anthropic, OpenAI, Gemini, OpenRouter, custom), Plan / Manual / Auto / Bypass modes on Shift+Tab, permission cards, a checkpoint per turn with one-click rewind, and a live stage that follows the agent into the preview, the active admin tab or the repo explorer. Cmd/Ctrl+J opens it anywhere.
+- **Agent:** a chat page in the admin with BYOK model profiles (OpenCode Go default, Anthropic, OpenAI, Gemini, OpenRouter, custom), Plan / Auto / Bypass modes on Shift+Tab, a structured plan you approve before anything runs, low/medium/high thinking and streaming detail, live tool cards with diffs, a checkpoint per turn with one-click rewind, and a live stage that follows the agent. 12 tools cover pages, sections, plugins, stock, media, blog, SEO, redirects, languages, theme and repo code. Cmd/Ctrl+J opens it anywhere. Full list: [`AGENT_CAPABILITIES.md`](AGENT_CAPABILITIES.md).
+- **SEO:** audit with one-click fixes, auto-configure, title template, share defaults, schema.org JSON-LD, `/robots.txt` (AI crawler switch) and `/sitemap.xml`.
 - **18 Sectors** including code Sectors for stock (spreadsheet, movement log, low-stock alerts), redirects and signed webhooks.
 - **Admin:** 4 themes plus a custom theme builder with a live APCA meter, red urgent badges only, drag-to-reorder sidebar, split-pane studio, localized editing with a locale pill, blog Zen Mode.
 - **Public site:** zero-JS landing blocks (Tier A), sanitized agent block trees (Tier B), CSS scroll-driven motion with reduced-motion fallbacks, `?lang` / cookie locale resolution.

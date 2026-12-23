@@ -35,8 +35,15 @@ await check("permission gates: plan reads only, manual asks, auto asks on destru
   assert.deepEqual(core.OPERATOR_MODES.map((m) => d(m, destructive)), ["deny", "ask", "ask", "allow"]);
   for (const call of [mainCommit, coreCommit, auth]) for (const mode of core.OPERATOR_MODES) assert.equal(d(mode, call), "deny", `${call.name} in ${mode}`);
   assert.equal(d("bypass", mainCommit, { ...ctx, allowDirectMainCommit: true }), "allow");
-  assert.equal(core.nextOperatorMode("bypass"), "plan");
-  assert.equal(core.OPERATOR_TOOLS.length, 10);
+  // Shift+Tab cycles Plan → Auto → Bypass; Manual stays in the API for stricter callers.
+  assert.deepEqual(["plan", "auto", "bypass"].map(core.nextOperatorMode), ["auto", "bypass", "plan"]);
+  assert.equal(core.OPERATOR_TOOLS.length, 12);
+  assert.ok(core.OPERATOR_TOOLS.includes("seo") && core.OPERATOR_TOOLS.includes("plan"));
+  assert.equal(d("plan", { name: "plan", args: { action: "propose", steps: [] } }), "allow", "plan.propose is allowed in Plan mode");
+  assert.equal(d("auto", { name: "seo", args: { action: "autoconfig" } }), "ask", "seo autoconfig is destructive in Auto");
+  assert.match(core.buildOperatorSystemPrompt({ brief: "", mode: "plan", locale: "en", defaultLocale: "en", branch: null, target: null, allowDirectMainCommit: false }), /plan\.propose/);
+  const plan = core.readOperatorPlan({ summary: "x", steps: [{ title: "Edit", tool: "pages", action: "update_section", changes: [{ field: "headline", before: "a", after: "b" }] }, "junk"], affected: ["page:home"] });
+  assert.deepEqual([plan.steps.length, plan.steps[0].changes[0].after, plan.affected[0], plan.questions.length], [1, "b", "page:home", 0]);
 });
 
 await check("deriveAgentFocusTarget opens the exact tab for page, stock, repo, sector and settings calls", () => {
@@ -83,13 +90,50 @@ await withWorker(async ({ base, log }) => {
     assert.equal(preview.url, "https://opencode.ai/zen/go/v1/chat/completions");
     assert.equal(preview.headers["x-opencode-session"], session.id);
     assert.ok(Object.values(preview.headers).every((v) => !String(v).includes(key)));
-    assert.equal(preview.toolCount, 10);
+    assert.equal(preview.toolCount, 12);
     const sse = await call("POST", "/api/operator/stream", { ...body, messages: [{ role: "user", text: 'Go [[tool:{"name":"stock","args":{"action":"adjust","sku":"KALA-01","delta":3}}]]' }] });
     assert.match(sse.res.headers.get("content-type"), /text\/event-stream/);
     const events = sse.text.split("\n\n").filter(Boolean).map((f) => JSON.parse(f.split("\n").find((l) => l.startsWith("data: ")).slice(6)));
     assert.deepEqual([...new Set(events.map((e) => e.type))], ["thinking_delta", "text_delta", "tool_call", "usage", "done"]);
     assert.equal(events.find((e) => e.type === "tool_call").call.args.sku, "KALA-01");
-    assert.equal((await good("GET", "/api/operator/playbooks")).filter((p) => p.builtIn).length, 5);
+    assert.equal((await good("GET", "/api/operator/playbooks")).filter((p) => p.builtIn).length, 9);
+  });
+
+  await check("Plan mode: the mock model reads, then proposes a structured plan with field-level before/after", async () => {
+    const session = await good("POST", "/api/operator/sessions", { title: "Gate 3 plan", mode: "plan" });
+    const system = core.buildOperatorSystemPrompt({ brief: "", mode: "plan", locale: "en", defaultLocale: "en", branch: null });
+    const frames = async (messages) => (await call("POST", "/api/operator/stream", { sessionId: session.id, system, messages, tools: true })).text.split("\n\n").filter(Boolean).map((f) => JSON.parse(f.split("\n").find((l) => l.startsWith("data: ")).slice(6)));
+    const ask = { role: "user", text: 'Change the home hero headline to "Plan gate headline."' };
+    const first = (await frames([ask])).find((e) => e.type === "tool_call").call;
+    assert.deepEqual([first.name, first.args.action], ["pages", "get"], "plan mode reads first");
+    const page = await good("POST", "/api/operator/tool", { call: { name: "pages", args: first.args }, mode: "plan", approved: false });
+    const second = (await frames([ask, { role: "assistant", text: "", toolCalls: [first] }, { role: "tool", text: JSON.stringify(page.result), toolCallId: first.id, toolName: "pages" }])).find((e) => e.type === "tool_call").call;
+    assert.equal(second.name, "plan");
+    const plan = core.readOperatorPlan(second.args);
+    assert.ok(plan.steps.length >= 2 && plan.affected.length >= 1, "plan has steps and affected items");
+    assert.equal(plan.steps[0].changes[0].after, "Plan gate headline.");
+    const denied = await call("POST", "/api/operator/tool", { call: { name: "pages", args: plan.steps[0].args }, mode: "plan", approved: false });
+    assert.equal(denied.status, 403, `plan-mode write -> ${denied.status}`);
+  });
+
+  await check("SEO: audit, auto-configure, page fix, robots.txt, sitemap.xml and JSON-LD; the Agent seo tool reaches the same API", async () => {
+    const before = await good("GET", "/api/seo/audit");
+    assert.ok(before.pages.length >= 4 && typeof before.score === "number");
+    const auto = await good("POST", "/api/seo/autoconfig", { publish: false });
+    assert.ok(auto.config.titleTemplate.includes("%s") && auto.config.organization.name, "autoconfig filled template and organization");
+    const after = await good("GET", "/api/seo/audit");
+    assert.ok(after.score >= before.score, `score ${before.score} -> ${after.score}`);
+    const robots = await (await fetch(`${base}/robots.txt`)).text();
+    assert.match(robots, /Disallow: \/admin/); assert.match(robots, /Sitemap: .*\/sitemap\.xml/);
+    const sitemap = await (await fetch(`${base}/sitemap.xml`)).text();
+    assert.match(sitemap, /<urlset/); assert.match(sitemap, /\/plugins\/stock-manager</);
+    assert.ok(!sitemap.includes("/admin"), "sitemap leaks admin");
+    await good("PUT", "/api/seo/config", { robots: { indexSite: true, aiCrawlers: "block", disallow: ["/admin", "/api/"] } });
+    assert.match(await (await fetch(`${base}/robots.txt`)).text(), /User-agent: GPTBot\s+Disallow: \//);
+    const html = await (await fetch(`${base}/pricing`)).text();
+    assert.match(html, /application\/ld\+json/);
+    const viaAgent = await good("POST", "/api/operator/tool", { call: { name: "seo", args: { action: "audit" } }, mode: "auto", approved: false });
+    assert.equal(viaAgent.focus.label, "SEO audit");
   });
 
   await check("Tier A primitives and a Tier B block tree render in GET / SSR; Tier B rejects script and javascript: links", async () => {

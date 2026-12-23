@@ -1,6 +1,6 @@
 import {
-  OPERATOR_LOOP_LIMIT, buildOperatorSystemPrompt, deriveAgentFocusTarget, evaluateOperatorPermission, isOperatorTool, nextOperatorMode,
-  type AgentFocusTarget, type InspectResultMessage, type OperatorMessage, type OperatorMode, type OperatorSession, type OperatorStreamEvent,
+  OPERATOR_LOOP_LIMIT, buildOperatorSystemPrompt, deriveAgentFocusTarget, evaluateOperatorPermission, isOperatorTool, nextOperatorMode, readOperatorPlan,
+  type AgentFocusTarget, type InspectResultMessage, type OperatorMessage, type OperatorMode, type OperatorPlan, type OperatorSession, type OperatorStreamEvent,
   type OperatorToolCall, type PolicyContext, type RepoConfigStatus,
 } from "@sektor/core";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,7 +10,13 @@ export type ApprovalChoice = "approve" | "approve_auto" | "reject";
 export interface PendingApproval { call: OperatorToolCall; reason: string; risk: string; focus: AgentFocusTarget }
 export interface PlanStep { text: string; done: boolean }
 /** A message in the stream, with the turn it belongs to and whether that turn was rewound. */
-export type StreamMessage = OperatorMessage & { id: string; rewound?: boolean; pending?: boolean; diff?: { before: unknown; after: unknown } | null };
+export type StreamMessage = OperatorMessage & {
+  id: string; rewound?: boolean; pending?: boolean; diff?: { before: unknown; after: unknown } | null;
+  /** Client-only: timing and the call a tool card ran, for the live cards. Never stored. */
+  startedAt?: number; endedAt?: number; call?: OperatorToolCall;
+};
+export type PlanStatus = "pending" | "running" | "done" | "rejected";
+export interface PlanState { callId: string; plan: OperatorPlan; status: PlanStatus; done: number[]; skipped: number[] }
 
 export interface StageBridge {
   /** Runs preview_inspect in the browser: scroll the live preview or read its viewport. */
@@ -70,6 +76,26 @@ export interface OperatorState {
   approval: PendingApproval | null;
   usage: { input: number; output: number };
   error: string | null;
+  plan: PlanState | null;
+}
+
+const MODE_KEY = "sektor.agent.mode";
+const savedMode = (): OperatorMode => {
+  const value = typeof localStorage === "undefined" ? null : localStorage.getItem(MODE_KEY);
+  return value === "plan" || value === "auto" || value === "bypass" ? value : "auto";
+};
+const CLIENT_ONLY = new Set(["id", "pending", "diff", "startedAt", "endedAt", "call"]);
+
+/** Rebuilds the plan card from a stored session: the last proposal, and whether a later turn approved it. */
+function planOf(messages: StreamMessage[]): PlanState | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const call = messages[i]?.toolCalls?.find((c) => c.name === "plan");
+    if (!call) continue;
+    const later = messages.slice(i + 1).find((m) => m.role === "user");
+    const status: PlanStatus = !later ? "pending" : /^approved/i.test(later.text) ? "done" : "rejected";
+    return { callId: call.id, plan: readOperatorPlan(call.args), status, done: [], skipped: [] };
+  }
+  return null;
 }
 
 /**
@@ -77,7 +103,7 @@ export interface OperatorState {
  * check), feed the results back, and repeat up to 12 steps before asking to continue. Every turn is one checkpoint.
  */
 export function useOperator({ stage, profileId, locale, defaultLocale, branch, target }: { stage: StageBridge; profileId: string | null; locale: string; defaultLocale: string; branch: string | null; target: string | null }) {
-  const [state, setState] = useState<OperatorState>({ session: null, messages: [], running: false, paused: false, mode: "manual", focus: null, approval: null, usage: { input: 0, output: 0 }, error: null });
+  const [state, setState] = useState<OperatorState>({ session: null, messages: [], running: false, paused: false, mode: savedMode(), focus: null, approval: null, usage: { input: 0, output: 0 }, error: null, plan: null });
   // `live` is the source of truth; every write goes through patch/setMessages so the loop never reads a stale render.
   const live = useRef(state);
   const abort = useRef<AbortController | null>(null);
@@ -100,15 +126,16 @@ export function useOperator({ stage, profileId, locale, defaultLocale, branch, t
 
   const openSession = useCallback(async (id: string | null) => {
     abort.current?.abort();
-    if (!id) { patch({ session: null, messages: [], paused: false, focus: null, error: null }); return; }
+    if (!id) { patch({ session: null, messages: [], paused: false, focus: null, error: null, plan: null }); return; }
     const session = await api("GET /api/operator/sessions/:id", { params: { id } });
-    patch({ session, mode: session.mode, messages: session.messages.map((m) => ({ ...m, id: uid() })), paused: false, error: null });
+    const messages = session.messages.map((m) => ({ ...m, id: uid() }));
+    patch({ session, mode: session.mode === "manual" ? "auto" : session.mode, messages, paused: false, error: null, plan: planOf(messages) });
   }, [patch]);
 
   const persist = useCallback(async () => {
     const { session, messages, mode } = live.current;
     if (!session) return;
-    const stored = messages.filter((m) => !m.pending).slice(-300).map(({ id: _id, pending: _p, diff: _d, ...rest }) => rest);
+    const stored = messages.filter((m) => !m.pending).slice(-300).map((m) => Object.fromEntries(Object.entries(m).filter(([key]) => !CLIENT_ONLY.has(key))));
     await api("PUT /api/operator/sessions/:id", { params: { id: session.id }, body: { mode, messages: stored as unknown as Record<string, unknown>[], branch } }).catch(() => {});
   }, [branch]);
 
@@ -143,6 +170,11 @@ export function useOperator({ stage, profileId, locale, defaultLocale, branch, t
       approved = true;
     }
     if (signal.aborted) return { text: "Stopped.", isError: true, focus: reading, diff: null };
+    if (call.name === "plan") {
+      const plan = readOperatorPlan(call.args);
+      patch({ plan: { callId: call.id, plan, status: "pending", done: [], skipped: [] } });
+      return { text: `Plan with ${plan.steps.length} steps shown to the user. Stop here and wait: they approve, change or reject it.`, isError: false, focus: deriveAgentFocusTarget(call.name, call.args, "applied"), diff: null };
+    }
     if (call.name === "preview_inspect") {
       const slug = typeof call.args.slug === "string" ? call.args.slug : "home";
       if (call.args.action === "scroll" && typeof call.args.sectionId === "string") {
@@ -158,10 +190,19 @@ export function useOperator({ stage, profileId, locale, defaultLocale, branch, t
       patch({ focus: out.focus });
       const key = touchedOf(call);
       if (key && out.risk !== "read") turn.current?.touched.add(key);
+      markStep(call);
       return { text: JSON.stringify(out.result), isError: false, focus: out.focus, diff: before ? { before, after: { ...(before as object), ...(call.args.props as object) } } : null };
     } catch (error) {
       return { text: `Error: ${errorMessage(error)}`, isError: true, focus: reading, diff: null };
     }
+  };
+
+  /** Ticks the first open plan step that this call carries out. */
+  const markStep = (call: OperatorToolCall) => {
+    const plan = live.current.plan;
+    if (!plan || plan.status !== "running") return;
+    const index = plan.plan.steps.findIndex((step, i) => !plan.done.includes(i) && !plan.skipped.includes(i) && step.tool === call.name && (!step.action || step.action === call.args.action));
+    if (index >= 0) patch({ plan: { ...plan, done: [...plan.done, index] } });
   };
 
   const loop = useCallback(async (signal: AbortSignal) => {
@@ -175,7 +216,7 @@ export function useOperator({ stage, profileId, locale, defaultLocale, branch, t
         .map((m) => ({ role: m.role, text: m.text.slice(0, 20_000), ...(m.toolCalls?.length ? { toolCalls: m.toolCalls } : {}), ...(m.toolCallId ? { toolCallId: m.toolCallId } : {}), ...(m.toolName ? { toolName: m.toolName } : {}) }));
       const system = buildOperatorSystemPrompt({ brief: brief.current, mode: live.current.mode, locale, defaultLocale, branch, target, allowDirectMainCommit: repo.current?.allowDirectMainCommit ?? false });
       const assistantId = uid();
-      setMessages((prev) => [...prev, { id: assistantId, role: "assistant", text: "", thinking: "", toolCalls: [], turnId: current.id, at: now(), pending: true }]);
+      setMessages((prev) => [...prev, { id: assistantId, role: "assistant", text: "", thinking: "", toolCalls: [], turnId: current.id, at: now(), pending: true, startedAt: Date.now() }]);
       const calls: OperatorToolCall[] = [];
       let failed: string | null = null;
       try {
@@ -195,14 +236,18 @@ export function useOperator({ stage, profileId, locale, defaultLocale, branch, t
         if (signal.aborted) break;
         failed = error instanceof Error ? error.message : String(error);
       }
-      setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, pending: false } : m)));
+      setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, pending: false, endedAt: Date.now() } : m)));
       if (failed) { patch({ error: failed }); break; }
       if (calls.length === 0) break;
       for (const call of calls) {
         if (signal.aborted) break;
+        const cardId = uid();
+        setMessages((prev) => [...prev, { id: cardId, role: "tool", text: "", toolCallId: call.id, toolName: call.name, turnId: current.id, at: now(), pending: true, startedAt: Date.now(), call, focus: deriveAgentFocusTarget(call.name, call.args, "reading") }]);
         const out = await runTool(call, signal);
-        setMessages((prev) => [...prev, { id: uid(), role: "tool", text: out.text, toolCallId: call.id, toolName: call.name, isError: out.isError, focus: out.focus, turnId: current.id, at: now(), diff: out.diff }]);
+        setMessages((prev) => prev.map((m) => (m.id === cardId ? { ...m, text: out.text, isError: out.isError, focus: out.focus, diff: out.diff, pending: false, endedAt: Date.now() } : m)));
       }
+      // A proposed plan ends the turn: nothing else runs until the user answers it.
+      if (calls.some((call) => call.name === "plan")) break;
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locale, defaultLocale, branch, target, profileId, patch, setMessages]);
@@ -210,6 +255,8 @@ export function useOperator({ stage, profileId, locale, defaultLocale, branch, t
   const finishTurn = useCallback(async () => {
     const current = turn.current;
     if (!current) return;
+    const plan = live.current.plan;
+    if (plan?.status === "running" && !live.current.paused) patch({ plan: { ...plan, status: "done" } });
     if (!live.current.paused) {
       await api("POST /api/operator/checkpoints/:turnId/commit", { params: { turnId: current.id }, body: { touched: [...current.touched] } }).catch(() => {});
       turn.current = null;
@@ -258,8 +305,25 @@ export function useOperator({ stage, profileId, locale, defaultLocale, branch, t
     await persist();
   }, [persist, setMessages]);
 
-  const setMode = useCallback((mode: OperatorMode) => patch({ mode }), [patch]);
-  const cycleMode = useCallback(() => patch((prev) => ({ mode: nextOperatorMode(prev.mode) })), [patch]);
+  const setMode = useCallback((mode: OperatorMode) => { localStorage.setItem(MODE_KEY, mode); patch({ mode }); }, [patch]);
+  const cycleMode = useCallback(() => setMode(nextOperatorMode(live.current.mode)), [setMode]);
 
-  return { state, send, resume, stop, rewind, setMode, cycleMode, answerApproval, openSession };
+  /** Approve: switch to Auto (or keep Bypass) and run the plan as written, minus any step the user unticked. */
+  const approvePlan = useCallback(async (skipped: number[], bypass = false) => {
+    const plan = live.current.plan;
+    if (!plan || live.current.running) return;
+    setMode(bypass ? "bypass" : "auto");
+    patch({ plan: { ...plan, status: "running", skipped, done: [] } });
+    const keep = plan.plan.steps.map((step, i) => ({ n: i + 1, step })).filter(({ n }) => !skipped.includes(n - 1));
+    const lines = keep.map(({ n, step }) => `${n}. ${step.title}${step.args ? ` ${JSON.stringify(step.args)}` : ""}`).join("\n");
+    await send(`Approved. Run the plan exactly as written, in order, then verify.${skipped.length ? ` Skip step ${skipped.map((i) => i + 1).join(", ")}.` : ""}\n${lines}`);
+  }, [patch, send, setMode]);
+  const rejectPlan = useCallback(async (feedback: string) => {
+    const plan = live.current.plan;
+    if (!plan) return;
+    patch({ plan: { ...plan, status: "rejected" } });
+    if (feedback.trim()) await send(`Revise the plan: ${feedback.trim()}`);
+  }, [patch, send]);
+
+  return { state, send, resume, stop, rewind, setMode, cycleMode, answerApproval, openSession, approvePlan, rejectPlan };
 }
