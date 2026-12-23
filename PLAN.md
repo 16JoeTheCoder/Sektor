@@ -1,41 +1,39 @@
-# Sektor v0.5 (`v2.1.0`) — Architecture Plan & Frozen Contracts
+# Sektor v2.2.0 — Architecture Plan & Frozen Contracts
 
-## 1. Mission & Non-Negotiable Constraints
-- Single Cloudflare Worker (`Hono 5` + `Astro 7` + `@astrojs/cloudflare@14.4.11` + `React 19` + `D1/KV/R2` + `wrangler.jsonc` ONLY).
-- Exact **5 MCP tools** (`site_brief`, `cms_read`, `cms_patch`, `cms_verify`, `cms_memory`), `L0 <= 380` tokens (including installed Sectors summary).
-- **0 KB** Admin/React/Recharts/`AdminPanel` in public Astro chunks.
-- PBKDF2 default **`25000`** iterations (`SEKTOR_PBKDF2_ITERS`, clamped `10000..100000`) with transparent down-rehash on successful login when stored iterations exceed configured value.
-- `MIT OR Apache-2.0` license; zero paid Cloudflare add-ons; `kairosjakarta.com` merge-ready.
-- Reference directories `sektor-landing-design/` and `sektor-v05-admin-handoff/` are read-only inspiration and gitignored.
+Execution: solo, sequential passes. `corepack pnpm -r typecheck` after every coding pass; git checkpoints after Pass 0, 2, 4 and 6.
 
-## 2. Frozen Ownership Boundaries
-- **Core vs Site Upgrade Boundary (`sektor.core-files.json`)**:
-  - `corePaths`: `packages/core/**`, `packages/cli/**`, `apps/sektor/src/server/**`, `apps/sektor/src/admin/**`, `apps/sektor/src/styles/admin.css`, `apps/sektor/src/db/schema.sql`, `registry/sectors.json`.
-  - `siteOwnedPaths` (never touched by `.github/workflows/sektor-upgrade.yml`): `apps/sektor/sektor.schema.json`, `apps/sektor/wrangler.jsonc`, `apps/sektor/src/pages/**`, `apps/sektor/src/components/**`, `apps/sektor/src/layouts/**`, `apps/sektor/src/styles/site.css`, `apps/sektor/src/sectors/**`.
-- **RBAC Role Mapping**:
-  - Existing D1 `sektor_users.role` is `'owner' | 'editor' | 'viewer'`.
-  - **`owner`** = Admin role (full access: users, API tokens, backups, upgrade, revert, updater config, uninstall `--purge`).
-  - **`editor`** = Content & Sectors role (pages, media, blog, runtime/code sector install/toggle/CRUD, MCP). Returns `403 FORBIDDEN` on owner-only endpoints.
-  - **`viewer`** = Read-only across all admin views and endpoints. Returns `403 FORBIDDEN` on any mutation.
+## 0. Pass tracker
+- [x] Pass 0 — baseline audit, contract freeze (`packages/core/src/contracts.ts` §13 + §16–23), D1 DDL, 18-Sector registry, landing schema
+- [ ] Pass 1 — pure core packages (`blocks`, `operator`, `repo`, `i18n`, `templates`) + CLI `repo map`, `stock export`
+- [ ] Pass 2 — backend: Operator SSE proxy, sessions, playbooks, checkpoints; stock/redirects/webhooks code Sectors; templates, custom Sectors, i18n, custom themes, sidebar, urgent alerts; repo API; MCP extensions
+- [ ] Pass 3 — admin UX: SplitPane, full-fit ImageField + lightbox, 4 themes + custom builder, drag sidebar + urgent badges, locale pill, Zen blog studio, stock/redirects/webhooks panels, template drawer, 18-Sector store, settings tabs
+- [ ] Pass 4 — Sektor Operator workspace + drawer with Live Follow-Along stage
+- [ ] Pass 5 — landing page (3-mockup synthesis), Tier A/B zero-JS renderer, public i18n, preview bridge
+- [ ] Pass 6 — 5 gates (build/purity, backend smoke, operator+repo smoke, MCP agent, Playwright visual)
+- [ ] Pass 7 — critic loop, security audit, README, `V2_2_HANDOFF.md`
 
-## 3. Frozen Technical Specifications
-- **Canonical Sector Manifest SHA-256**:
-  - Deeply sort all object keys alphabetically while omitting the top-level `sha256` property, serialize via `JSON.stringify`, and compute lowercase hex SHA-256 via Web Crypto (`crypto.subtle.digest("SHA-256", ...)`).
-  - All 6 manifests in `registry/sectors.json` carry verified canonical SHA-256 digests.
-- **Tier 1 (Runtime) & Tier 2 (Code) Sectors**:
-  - Registry loaded from `SEKTOR_REGISTRY_URL` (KV-cached 15 min) with instant bundled `registry/sectors.json` fallback.
-  - Installing a Sector upserts into `sektor_modules` AND `sektor_sector_installs` atomically, restores archived records on reinstall, and invalidates KV `L0` brief cache.
-  - `DELETE /api/sectors/install/:slug` soft-archives by default (`archived = 1`, `enabled = 0`); `?purge=1` requires `owner` role and deletes module + records.
-  - `lead-forms` Tier 2 Code Sector registers via `createSektorApp({ codeSectors })` with zero circular imports; `POST /api/sectors/lead-forms/submit` returns `404` when uninstalled/disabled, `400` on filled `website` honeypot, `429` on sliding-window rate limit, and blocks non-HTTPS or private/loopback/link-local/internal webhook URLs (`400`).
-- **Auto-Updater, R2 Backups & Atomic Revert**:
-  - `sektor_updater_config` stores AES-GCM encrypted tokens (`github_token_enc`, `cf_token_enc`). Key derived from `env.SEKTOR_ENCRYPTION_KEY` when configured (`encryptionKeyHardened: true`), else auto-generated random key persisted in `sektor_meta` (`encryptionKeyHardened: false`). Secrets are NEVER echoed back.
-  - `BackupBundle` (`schemaVersion: 1`) snapshots content, schemas, facts, theme, modules, records, sector installs, blog, media metadata, admin prefs — NEVER `sektor_users`, `sektor_sessions`, or `sektor_api_tokens`.
-  - `POST /api/versions/revert` validates `backupId` & `schemaVersion`, creates a `pre-revert` safety backup first, restores content tables atomically via ordered `env.DB.batch([...])` (preserving active users/sessions), and invalidates KV `L0`.
-- **5 Fixed Admin Themes (`ADMIN_THEMES` in `@sektor/core`)**:
-  - `slate-blue`, `obsidian-carbon`, `midnight-cobalt` (Dark) and `architectural-vellum`, `crisp-paper` (Light).
-  - Applied via `data-admin-theme` CSS custom properties, persisted to `localStorage` + `PUT /api/settings/admin-theme`.
-- **Public Loader**:
-  - Export `loadPublicSector(env: Env, slug: string): Promise<PublicSectorData>` from `apps/sektor/src/server/public.ts` (and expose `loader.sector(slug)` on `PublicLoader`).
+## 1. Non-negotiable invariants
+- One Cloudflare Worker (`Hono 5` + `Astro 7` + `@astrojs/cloudflare@14.x` + `React 19` + D1/KV/R2), `wrangler.jsonc` only.
+- Exactly 5 MCP tools (`site_brief`, `cms_read`, `cms_patch`, `cms_verify`, `cms_memory`); `L0 <= 380` tokens with 18 Sectors and stock installed.
+- 0 KB React / admin / Recharts / Operator / GSAP JS in public Astro chunks; `src/components/props.ts` exports intact.
+- `SEKTOR_PBKDF2_ITERS=25000`; `MIT OR Apache-2.0`; zero proprietary libraries; pnpm only via `corepack pnpm`; Playwright runs locally.
+- `sektor.core-files.json` is the upgrade boundary (`corePaths` vs `siteOwnedPaths`); every listed path exists.
+
+## 2. Frozen v2.2.0 contracts (summary)
+- **Admin themes:** `obsidian-ember`, `nordic-vellum`, `forest-terminal`, `warm-sand` (+ radius/font personality). Legacy ids map through `LEGACY_ADMIN_THEME_ALIASES`. Custom themes (`custom:<id>`) pass `CUSTOM_THEME_CONTRAST_PAIRS` (APCA |Lc| ≥ 60 body, ≥ 45 accent) before save.
+- **i18n:** `SiteI18nConfig`; localized strings are `{ "$i18n": { "<code>": "…" } }`, plain strings stay valid everywhere.
+- **Templates:** `PRODUCT_TEMPLATE_IDS` (8) applied with `replace | merge`; custom field editor via `PUT /api/sectors/:slug/schema`; `POST /api/sectors/custom` creates Tier 1 Sectors on the fly.
+- **Stock:** `StockItem`, `StockMovement`, `ExternalStockConnector` (6 providers, 3 sync modes, AES-GCM `apiKeyEnc` never echoed).
+- **Alerts & sidebar:** `SidebarUrgentAlerts` (low/zero stock, broken Sector, HTTP 500, unaddressed lead only); `SidebarPrefs { order, hidden, collapsed }`.
+- **Operator:** `LlmProviderKind` (6), `OperatorMode` (4), exactly 10 `OPERATOR_TOOLS`, `AgentFocusTarget` on every tool call, `OperatorLaunchContext`, sessions, compound turn checkpoints, slash playbooks, normalized SSE events.
+- **Tiers:** 12 `TIER_A_PRIMITIVES` (schema-declared section types rendered by `src/components/sektor-blocks/**`), `block-tree` sections carrying a sanitized `BlockNode` tree, Tier C repo API (`repo:read`, `repo:write`, `allowDirectMainCommit`, `allowCorePathEdits`).
+- **Preview bridge:** adds `SEKTOR_TARGET_MODE/PICKED`, `SEKTOR_INSPECT_REQUEST/RESULT`, `SEKTOR_SCROLL_TO_SECTION`.
+- **D1:** 13 new tables + 3 guarded `ALTER`s on `sektor_updater_config`; bootstrap `SCHEMA_VERSION` 3 re-runs the idempotent DDL.
+- **Registry:** 18 Sectors (4 Tier 2 code: `stock-manager`, `lead-forms`, `redirects-manager`, `webhooks-automation`; 14 Tier 1 runtime). Digests via `node scripts/hash-registry.mjs`.
+
+## 3. RBAC (unchanged)
+- `owner` = admin (users, tokens, backups, upgrade, revert, updater + repo config, LLM profiles, stock connectors, purge).
+- `editor` = content, Sectors, stock quantities, Operator use. `viewer` = read only.
 
 ## 4. Design Craft & Production Audit Checklist (Distilled Rules)
 1. **Surface-mode discipline:** Persuade mode on public landing (clear POV, crisp hierarchy, memorable interactive proof); Operate mode in admin (calm density, scannable telemetry, predictable affordances).

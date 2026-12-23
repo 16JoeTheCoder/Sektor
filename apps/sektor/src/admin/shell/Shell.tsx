@@ -333,7 +333,7 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
   const sectors: SectorCatalogItem[] = registry.data?.sectors ?? [];
   const installedSectors: InstalledSectorState[] = registry.data?.installed ?? [];
   const registrySource = registry.data?.source ?? "bundled";
-  const appVersion = registry.data?.appVersion ?? "2.1.0";
+  const appVersion = registry.data?.appVersion ?? "2.2.0";
 
   const siteBrand = useMemo(() => resolveSiteBrand(facts.data, overviewSiteName), [facts.data, overviewSiteName]);
   useEffect(() => {

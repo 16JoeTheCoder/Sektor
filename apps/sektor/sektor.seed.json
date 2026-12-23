@@ -22,17 +22,24 @@
   "sampleEdits": [
     {
       "target": "page:home",
-      "path": "/sections/0/props/secondaryCta/label",
-      "before": "View pricing",
-      "label": "Clearer pricing button",
+      "path": "/sections/0/props/subtitle",
+      "before": "Pages, Sectors and media in one Worker. Agents edit through five tools.",
+      "label": "Mention stock in the hero",
       "daysAgo": 12
     },
     {
       "target": "page:home",
-      "path": "/sections/1/props/title",
-      "before": "Sektor in numbers",
-      "label": "Plainer metrics title",
+      "path": "/sections/2/props/title",
+      "before": "Watch the agent work",
+      "label": "Say it opens each tab",
       "daysAgo": 10
+    },
+    {
+      "target": "page:home",
+      "path": "/sections/5/props/headline",
+      "before": "Ship your site on Sektor.",
+      "label": "Ask the question first",
+      "daysAgo": 4
     },
     {
       "target": "page:pricing",
@@ -56,25 +63,11 @@
       "daysAgo": 5
     },
     {
-      "target": "page:home",
-      "path": "/sections/6/props/headline",
-      "before": "Set it up in minutes",
-      "label": "Name the number of commands",
-      "daysAgo": 4
-    },
-    {
       "target": "blog:why-one-worker",
       "path": "/excerpt",
       "before": "The API, the admin, the media library and the public pages share one deployment.",
       "label": "Fuller excerpt",
       "daysAgo": 3
-    },
-    {
-      "target": "page:home",
-      "path": "/sections/5/props/title",
-      "before": "Everything a site needs",
-      "label": "Say it is in one place",
-      "daysAgo": 1
     }
   ],
   "posts": [

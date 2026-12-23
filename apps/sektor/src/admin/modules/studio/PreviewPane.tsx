@@ -27,8 +27,10 @@ export function PreviewPane({ slug, sections, facts, theme, selectedId, onSelect
   const send = useCallback(() => frame.current?.contentWindow?.postMessage(latest.current, location.origin), []);
   useEffect(() => {
     const onMessage = (event: MessageEvent<unknown>) => {
-      if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || !isFromPreview(event.data) || event.data.slug !== slug) return;
-      if (event.data.type === "SEKTOR_PREVIEW_READY") { setReady(true); send(); } else onSelect(event.data.sectionId);
+      if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || !isFromPreview(event.data)) return;
+      const data = event.data;
+      if (data.type === "SEKTOR_PREVIEW_READY" && data.slug === slug) { setReady(true); send(); }
+      else if (data.type === "SEKTOR_SECTION_SELECT" && data.slug === slug) onSelect(data.sectionId);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);

@@ -1,8 +1,23 @@
 {
   "schemaVersion": 1,
-  "latest": "2.1.0",
-  "latestBeta": "2.1.0",
+  "latest": "2.2.0",
+  "latestBeta": "2.2.0",
   "releases": [
+    {
+      "version": "2.2.0",
+      "channel": "stable",
+      "tag": "v2.2.0",
+      "releasedAt": "2026-12-23T00:00:00Z",
+      "minCompatVersion": "2.0.0",
+      "breaking": false,
+      "notes": [
+        "Sektor Operator: multi-provider BYOK harness (Anthropic, OpenCode Go, OpenAI, Gemini, OpenRouter, custom) with Plan/Manual/Auto/Bypass permissions, turn rewind and a Live Follow-Along stage that opens the exact tab the agent edits.",
+        "18 installable Sectors including four Tier 2 code Sectors: Stock Manager with external sync connectors, Lead Forms, Redirects Manager and HMAC-signed Webhooks Automation.",
+        "Native multi-language content, product catalogue industry templates, on-the-fly custom Sectors and urgent-only sidebar alerts with drag-to-reorder navigation.",
+        "Four distinct admin themes plus an APCA-gated custom theme builder, resizable split panes, full-fit image viewer, writing-first blog studio with Zen mode.",
+        "Tier A primitives and sanitized Tier B block trees rendered with zero public JavaScript, a guarded full-repo API (repo:read / repo:write) and the same five MCP tools."
+      ]
+    },
     {
       "version": "2.1.0",
       "channel": "stable",

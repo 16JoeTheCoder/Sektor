@@ -390,7 +390,7 @@ export const userCreateSchema = setupSchema.extend({ role: roleSchema });
 export const passwordResetSchema = z.strictObject({ password: passwordSchema });
 export interface AuthStatus { needsSetup: boolean; authenticated: boolean }
 
-export const TOKEN_SCOPES = ["mcp:tools:sektor", "admin:write"] as const;
+export const TOKEN_SCOPES = ["mcp:tools:sektor", "admin:write", "repo:read", "repo:write"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 export interface ApiTokenInfo { id: string; name: string; prefix: string; scopes: TokenScope[]; createdAt: string; lastUsedAt: string | null }
 export const tokenCreateSchema = z.strictObject({ name: z.string().min(1).max(80), scopes: z.array(z.enum(TOKEN_SCOPES)).min(1) });
@@ -507,7 +507,12 @@ export const BRIEF_TOKEN_BUDGET = 380;
 export const mcpInputs = {
   site_brief: z.strictObject({ refresh: z.boolean().optional() }),
   cms_read: z.strictObject({
-    target: z.enum(["pages", "page", "section", "facts", "theme", "schema", "media", "blog", "post", "modules", "records"]),
+    target: z.enum(["pages", "page", "section", "facts", "theme", "schema", "media", "blog", "post", "modules", "records", "repo_tree", "repo_file", "stock"]),
+    /** v2.2: repository path for repo_file, or a sub-tree prefix for repo_tree. */
+    path: z.string().max(400).optional(),
+    /** v2.2: 1-based inclusive line slice for repo_file. */
+    start: z.number().int().min(1).optional(),
+    end: z.number().int().min(1).optional(),
     /** Page, post or module slug. */
     slug: z.string().max(64).optional(),
     /** Section id, or section type when target is "schema". */
@@ -516,12 +521,27 @@ export const mcpInputs = {
   }),
   cms_patch: z.strictObject({
     /** Ops apply to: page → {title, seo, sections}; theme → ThemeTokens; post → BlogInput; record → data. */
-    mode: z.enum(["page", "theme", "post", "record"]),
+    mode: z.enum(["page", "theme", "post", "record", "repo_commit", "create_sector", "add_section", "stock_adjust"]),
     slug: z.string().max(64).optional(),
     /** Record id for mode "record". Omit it (with an `add` at path "") to create one. */
     id: z.string().max(64).optional(),
-    _rev: z.number().int(),
-    ops: z.array(jsonPatchOpSchema).min(1).max(PATCH_LIMITS.maxOps),
+    /** Required by page, theme, post and record modes. */
+    _rev: z.number().int().default(0),
+    /** Required (at least one op) by page, theme, post and record modes. */
+    ops: z.array(jsonPatchOpSchema).max(PATCH_LIMITS.maxOps).default([]),
+    /** v2.2 repo_commit: files to write (content null deletes), commit message and target. */
+    files: z.array(z.strictObject({ path: z.string().min(1).max(400), content: z.string().max(200_000).nullable() })).max(20).optional(),
+    message: z.string().max(200).optional(),
+    target: z.enum(["branch", "direct_main"]).optional(),
+    /** v2.2 add_section: the section to append (or insert at `index`). */
+    section: z.record(z.string(), z.unknown()).optional(),
+    index: z.number().int().min(0).optional(),
+    /** v2.2 create_sector: name, fields and optional seed records. */
+    sector: z.record(z.string(), z.unknown()).optional(),
+    /** v2.2 stock_adjust: SKU and signed quantity delta. */
+    sku: z.string().max(64).optional(),
+    delta: z.number().int().min(-1_000_000).max(1_000_000).optional(),
+    reason: z.string().max(160).optional(),
     dryRun: z.boolean().optional(),
     publish: z.boolean().optional(),
     /** Write to this open branch instead of the draft. */
@@ -730,7 +750,23 @@ export interface PreviewUpdateMessage {
 export interface SectionSelectMessage { type: "SEKTOR_SECTION_SELECT"; slug: string; sectionId: string }
 /** iframe → Admin once its listener is attached; the admin answers with an update. */
 export interface PreviewReadyMessage { type: "SEKTOR_PREVIEW_READY"; slug: string }
-export type PreviewMessage = PreviewUpdateMessage | SectionSelectMessage | PreviewReadyMessage;
+/** v2.2: admin → iframe, turns the click-to-target crosshair on or off. */
+export interface TargetModeMessage { type: "SEKTOR_TARGET_MODE"; on: boolean }
+/** v2.2: iframe → admin, the element the user picked while target mode was on. */
+export interface TargetPickedMessage { type: "SEKTOR_TARGET_PICKED"; slug: string; sectionId: string | null; fieldPath: string | null; selector: string; text: string }
+/** v2.2: admin → iframe, asks for a compact viewport report. */
+export interface InspectRequestMessage { type: "SEKTOR_INSPECT_REQUEST"; requestId: string }
+/** v2.2: iframe → admin, the viewport report (sizes, visible sections, overflow, broken images). */
+export interface InspectResultMessage {
+  type: "SEKTOR_INSPECT_RESULT"; requestId: string; slug: string;
+  viewport: { width: number; height: number; scrollY: number; scrollHeight: number };
+  visibleSections: string[]; overflowX: number; brokenImages: number; consoleErrors: number;
+}
+/** v2.2: admin → iframe, smooth-scrolls to a section and pulses a highlight ring (Live Follow-Along). */
+export interface ScrollToSectionMessage { type: "SEKTOR_SCROLL_TO_SECTION"; sectionId: string; highlight?: boolean }
+export type PreviewMessage =
+  | PreviewUpdateMessage | SectionSelectMessage | PreviewReadyMessage
+  | TargetModeMessage | TargetPickedMessage | InspectRequestMessage | InspectResultMessage | ScrollToSectionMessage;
 /** Public pages run in preview mode when the URL has `?sektor_preview=1` and the visitor has a session. */
 export const PREVIEW_PARAM = "sektor_preview";
 
@@ -738,15 +774,28 @@ export const PREVIEW_PARAM = "sektor_preview";
 /* 13. v2.1.0 — Fixed Admin Themes (APCA-verified single source)       */
 /* ------------------------------------------------------------------ */
 
+/** v2.2.0: four truly distinct built-in themes. Legacy v2.1 ids resolve through LEGACY_ADMIN_THEME_ALIASES. */
 export const ADMIN_THEME_IDS = [
-  "slate-blue",
-  "obsidian-carbon",
-  "midnight-cobalt",
-  "architectural-vellum",
-  "crisp-paper",
+  "obsidian-ember",
+  "nordic-vellum",
+  "forest-terminal",
+  "warm-sand",
 ] as const;
 export const adminThemeIdSchema = z.enum(ADMIN_THEME_IDS);
 export type AdminThemeId = z.infer<typeof adminThemeIdSchema>;
+
+/** v2.1 theme ids kept working as clean aliases of the v2.2 built-ins. */
+export const LEGACY_ADMIN_THEME_ALIASES = {
+  "slate-blue": "obsidian-ember",
+  "obsidian-carbon": "obsidian-ember",
+  "midnight-cobalt": "forest-terminal",
+  "architectural-vellum": "nordic-vellum",
+  "crisp-paper": "nordic-vellum",
+} as const satisfies Record<string, AdminThemeId>;
+export type LegacyAdminThemeId = keyof typeof LEGACY_ADMIN_THEME_ALIASES;
+
+/** Typography personality per theme, so the four presets differ in more than colour. */
+export type AdminThemeFont = "grotesk" | "sans" | "mono";
 
 export interface AdminThemeDef {
   id: AdminThemeId;
@@ -766,110 +815,123 @@ export interface AdminThemeDef {
   warning: string;
   danger: string;
   charts: readonly [string, string, string, string, string];
+  /** Corner radius in px for cards and controls. */
+  radius: number;
+  font: AdminThemeFont;
 }
 
 export const ADMIN_THEMES: Record<AdminThemeId, AdminThemeDef> = {
-  "slate-blue": {
-    id: "slate-blue",
-    name: "Slate Blue",
+  "obsidian-ember": {
+    id: "obsidian-ember",
+    name: "Obsidian Ember",
     mode: "dark",
-    description: "Deep nautical slate with crisp cobalt accents.",
-    bg: "#060A13",
-    nav: "#0C1322",
-    card: "#111B2E",
-    cardAlt: "#16233B",
-    border: "#1F3050",
-    ink: "#F1F5F9",
-    muted: "#94A3B8",
-    accent: "#3B82F6",
-    accentInk: "#FFFFFF",
-    success: "#34D399",
-    warning: "#FBBF24",
-    danger: "#F87171",
-    charts: ["#3B82F6", "#38BDF8", "#34D399", "#FBBF24", "#A78BFA"],
-  },
-  "obsidian-carbon": {
-    id: "obsidian-carbon",
-    name: "Obsidian Carbon",
-    mode: "dark",
-    description: "Neutral graphite dark room with clear sky highlights.",
-    bg: "#09090B",
+    description: "Matte obsidian and carbon with warm bone ink and a signal-vermilion accent.",
+    bg: "#0B0B0D",
     nav: "#101013",
-    card: "#16161A",
-    cardAlt: "#1D1D23",
-    border: "#27272A",
-    ink: "#F4F4F5",
-    muted: "#A1A1AA",
-    accent: "#60A5FA",
-    accentInk: "#09090B",
+    card: "#141418",
+    cardAlt: "#1B1B20",
+    border: "#2A2A31",
+    ink: "#F3F1EC",
+    muted: "#A8A39A",
+    accent: "#E83B1F",
+    accentInk: "#FFFFFF",
     success: "#4ADE80",
-    warning: "#FACC15",
-    danger: "#FB7185",
-    charts: ["#60A5FA", "#4ADE80", "#FACC15", "#C084FC", "#FB7185"],
+    warning: "#F5B544",
+    danger: "#FF6B57",
+    charts: ["#E83B1F", "#F3F1EC", "#F5B544", "#8E8A82", "#FF8A65"],
+    radius: 6,
+    font: "grotesk",
   },
-  "midnight-cobalt": {
-    id: "midnight-cobalt",
-    name: "Midnight Cobalt",
-    mode: "dark",
-    description: "High-depth indigo canvas tuned for bright telemetry.",
-    bg: "#040817",
-    nav: "#081029",
-    card: "#0E1938",
-    cardAlt: "#14224A",
-    border: "#1D2F5E",
-    ink: "#EEF4FF",
-    muted: "#95B0DB",
-    accent: "#38BDF8",
-    accentInk: "#040817",
-    success: "#2DD4BF",
-    warning: "#FBBF24",
-    danger: "#FB7185",
-    charts: ["#38BDF8", "#818CF8", "#2DD4BF", "#FBBF24", "#F472B6"],
-  },
-  "architectural-vellum": {
-    id: "architectural-vellum",
-    name: "Architectural Vellum",
+  "nordic-vellum": {
+    id: "nordic-vellum",
+    name: "Nordic Vellum",
     mode: "light",
-    description: "Cool drafting-paper surface with precision navy ink.",
-    bg: "#F8FAFC",
+    description: "Cool drafting paper, pure white cards, navy ink and a blueprint-cobalt accent.",
+    bg: "#F6F8FB",
     nav: "#FFFFFF",
     card: "#FFFFFF",
-    cardAlt: "#F1F5F9",
-    border: "#D8E2F0",
+    cardAlt: "#EEF2F8",
+    border: "#D5DEEA",
     ink: "#0B1220",
-    muted: "#475569",
+    muted: "#46536A",
     accent: "#0B43C6",
     accentInk: "#FFFFFF",
     success: "#047857",
     warning: "#B45309",
     danger: "#B91C1C",
-    charts: ["#0B43C6", "#0284C7", "#047857", "#B45309", "#7C3AED"],
+    charts: ["#0B43C6", "#0284C7", "#047857", "#B45309", "#6D28D9"],
+    radius: 10,
+    font: "sans",
   },
-  "crisp-paper": {
-    id: "crisp-paper",
-    name: "Crisp Paper",
+  "forest-terminal": {
+    id: "forest-terminal",
+    name: "Forest Terminal",
+    mode: "dark",
+    description: "Deep pine and spruce with mint-ivory ink, emerald signals and amber warnings.",
+    bg: "#08110E",
+    nav: "#0B1713",
+    card: "#0F1D18",
+    cardAlt: "#14261F",
+    border: "#1F3A30",
+    ink: "#ECF6F1",
+    muted: "#93B3A5",
+    accent: "#10B981",
+    accentInk: "#04120C",
+    success: "#34D399",
+    warning: "#F59E0B",
+    danger: "#F87171",
+    charts: ["#10B981", "#F59E0B", "#6EE7B7", "#ECF6F1", "#F87171"],
+    radius: 2,
+    font: "mono",
+  },
+  "warm-sand": {
+    id: "warm-sand",
+    name: "Warm Sand",
     mode: "light",
-    description: "Neutral editorial daylight with high-legibility borders.",
-    bg: "#FAFAFA",
-    nav: "#FFFFFF",
-    card: "#FFFFFF",
-    cardAlt: "#F3F4F6",
-    border: "#E5E7EB",
-    ink: "#111827",
-    muted: "#4B5563",
-    accent: "#2563EB",
+    description: "Tactile cream and linen with espresso ink and a terracotta-copper accent.",
+    bg: "#F5F1E8",
+    nav: "#FBF8F1",
+    card: "#FFFDF9",
+    cardAlt: "#EFE8DA",
+    border: "#DCD1BD",
+    ink: "#1A1714",
+    muted: "#5E554A",
+    accent: "#B4532A",
     accentInk: "#FFFFFF",
-    success: "#15803D",
-    warning: "#A16207",
-    danger: "#DC2626",
-    charts: ["#2563EB", "#0891B2", "#15803D", "#D97706", "#9333EA"],
+    success: "#3F7D3A",
+    warning: "#9A5B07",
+    danger: "#A8321E",
+    charts: ["#B4532A", "#1A1714", "#3F7D3A", "#9A5B07", "#7B6A55"],
+    radius: 14,
+    font: "sans",
   },
 } as const;
 
-export const DEFAULT_ADMIN_THEME: AdminThemeId = "slate-blue";
-export const adminThemeUpdateSchema = z.strictObject({ themeId: adminThemeIdSchema });
+export const DEFAULT_ADMIN_THEME: AdminThemeId = "obsidian-ember";
+
+/** Custom theme ids are `custom:<slug>` in the selection. */
+export const CUSTOM_THEME_PREFIX = "custom:" as const;
+export type AdminThemeSelection = AdminThemeId | `custom:${string}`;
+
+/** Resolves a built-in id, a legacy alias or `custom:<id>` to its canonical selection; null when unknown. */
+export function resolveAdminThemeSelection(value: unknown): AdminThemeSelection | null {
+  if (typeof value !== "string") return null;
+  if ((ADMIN_THEME_IDS as readonly string[]).includes(value)) return value as AdminThemeId;
+  if (Object.hasOwn(LEGACY_ADMIN_THEME_ALIASES, value)) return LEGACY_ADMIN_THEME_ALIASES[value as LegacyAdminThemeId];
+  if (/^custom:[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/.test(value)) return value as `custom:${string}`;
+  return null;
+}
+
+export const adminThemeUpdateSchema = z.strictObject({
+  themeId: z.string().max(64).refine((value) => resolveAdminThemeSelection(value) !== null, "Unknown admin theme."),
+});
 export type AdminThemeUpdate = z.infer<typeof adminThemeUpdateSchema>;
-export interface AdminThemeState { themeId: AdminThemeId; updatedAt: string | null }
+export interface AdminThemeState {
+  themeId: AdminThemeSelection;
+  updatedAt: string | null;
+  /** Present when themeId is a custom theme. */
+  custom?: CustomAdminTheme | null;
+}
 
 /* ------------------------------------------------------------------ */
 /* 14. v2.1.0 — Tier 1 (Runtime) & Tier 2 (Code) Stackable Sectors     */
@@ -1174,4 +1236,473 @@ export interface HealthResponse {
   db: "ok" | "error";
   installedSectors: string[];
   pbkdf2Iters: number;
+}
+
+/* ================================================================== */
+/* v2.2.0 — append-only contract freeze                                */
+/* ================================================================== */
+
+/* ------------------------------------------------------------------ */
+/* 16. Custom admin themes & sidebar                                   */
+/* ------------------------------------------------------------------ */
+
+export const customThemeTokensSchema = z.strictObject({
+  bg: hexSchema, sidebar: hexSchema, card: hexSchema, border: hexSchema, ink: hexSchema,
+  muted: hexSchema, accent: hexSchema, danger: hexSchema, success: hexSchema,
+});
+export type CustomThemeTokens = z.infer<typeof customThemeTokensSchema>;
+export const customAdminThemeInputSchema = z.strictObject({
+  id: slugSchema.refine((value) => value.length <= 48, "Theme id can be up to 48 characters."),
+  name: z.string().min(1).max(48),
+  mode: z.enum(["dark", "light"]),
+  tokens: customThemeTokensSchema,
+});
+export type CustomAdminThemeInput = z.infer<typeof customAdminThemeInputSchema>;
+export interface CustomAdminTheme extends CustomAdminThemeInput { createdAt: string; updatedAt: string }
+/** APCA pairs a custom theme must pass before it can be saved: |Lc| >= 60 for body text, >= 45 for accents. */
+export const CUSTOM_THEME_CONTRAST_PAIRS: readonly { id: string; label: string; fg: keyof CustomThemeTokens; bg: keyof CustomThemeTokens; required: number }[] = [
+  { id: "ink-bg", label: "Text on background", fg: "ink", bg: "bg", required: 60 },
+  { id: "ink-card", label: "Text on cards", fg: "ink", bg: "card", required: 60 },
+  { id: "ink-sidebar", label: "Text in sidebar", fg: "ink", bg: "sidebar", required: 60 },
+  { id: "muted-card", label: "Muted text on cards", fg: "muted", bg: "card", required: 45 },
+  { id: "accent-card", label: "Accent on cards", fg: "accent", bg: "card", required: 45 },
+  { id: "accent-bg", label: "Accent on background", fg: "accent", bg: "bg", required: 45 },
+  { id: "danger-card", label: "Danger on cards", fg: "danger", bg: "card", required: 45 },
+];
+export interface CustomThemeContrast { id: string; label: string; lc: number; required: number; pass: boolean }
+
+/** Urgent-only sidebar badges. Never passive counts. */
+export const URGENT_ALERT_KINDS = ["stock_low", "stock_out", "sector_broken", "http_500", "lead_unaddressed"] as const;
+export type UrgentAlertKind = (typeof URGENT_ALERT_KINDS)[number];
+export interface UrgentAlert {
+  id: string;
+  kind: UrgentAlertKind;
+  /** Sidebar item the badge belongs to: `store`, `settings`, `sector/<slug>`, `dashboard`… */
+  navId: string;
+  title: string;
+  detail: string;
+  href: string;
+  severity: "critical" | "high";
+}
+export interface SidebarUrgentAlerts { total: number; byNav: Record<string, number>; alerts: UrgentAlert[] }
+
+export const sidebarPrefsSchema = z.strictObject({
+  order: z.array(z.string().min(1).max(80)).max(80),
+  hidden: z.array(z.string().min(1).max(80)).max(80),
+  collapsed: z.boolean(),
+});
+export type SidebarPrefs = z.infer<typeof sidebarPrefsSchema>;
+export const DEFAULT_SIDEBAR_PREFS: SidebarPrefs = { order: [], hidden: [], collapsed: false };
+
+/* ------------------------------------------------------------------ */
+/* 17. Native multi-language                                           */
+/* ------------------------------------------------------------------ */
+
+export const localeCodeSchema = z.string().regex(/^[a-z]{2,3}(?:-[A-Z]{2})?$/);
+export const siteLocaleSchema = z.strictObject({ code: localeCodeSchema, label: z.string().min(1).max(40), nativeLabel: z.string().min(1).max(40) });
+export type SiteLocale = z.infer<typeof siteLocaleSchema>;
+export const siteI18nConfigSchema = z.strictObject({
+  enabled: z.boolean(),
+  defaultLocale: localeCodeSchema,
+  locales: z.array(siteLocaleSchema).min(1).max(12),
+}).refine((value) => value.locales.some((locale) => locale.code === value.defaultLocale), "The default locale must be one of the locales.")
+  .refine((value) => new Set(value.locales.map((locale) => locale.code)).size === value.locales.length, "Locale codes must be unique.");
+export type SiteI18nConfig = z.infer<typeof siteI18nConfigSchema>;
+export const DEFAULT_I18N_CONFIG: SiteI18nConfig = { enabled: false, defaultLocale: "en", locales: [{ code: "en", label: "English", nativeLabel: "English" }] };
+/** Common locales offered as one-click adds in Settings → Languages. */
+export const LOCALE_PRESETS: readonly SiteLocale[] = [
+  { code: "en", label: "English", nativeLabel: "English" },
+  { code: "id", label: "Indonesian", nativeLabel: "Bahasa Indonesia" },
+  { code: "ms", label: "Malay", nativeLabel: "Bahasa Melayu" },
+  { code: "zh", label: "Chinese", nativeLabel: "中文" },
+  { code: "ja", label: "Japanese", nativeLabel: "日本語" },
+  { code: "es", label: "Spanish", nativeLabel: "Español" },
+  { code: "fr", label: "French", nativeLabel: "Français" },
+  { code: "de", label: "German", nativeLabel: "Deutsch" },
+];
+/**
+ * A localized string value stored in props: `{ "$i18n": { "en": "Hello", "id": "Halo" } }`.
+ * Plain strings stay valid and mean "the same in every locale".
+ */
+export const I18N_KEY = "$i18n" as const;
+export interface LocalizedText { [I18N_KEY]: Record<string, string> }
+
+/* ------------------------------------------------------------------ */
+/* 18. Product catalogue templates & custom sectors                    */
+/* ------------------------------------------------------------------ */
+
+export const PRODUCT_TEMPLATE_IDS = [
+  "tires-auto", "coffee-beverages", "kitchen-appliances", "apparel-fashion",
+  "electronics-hardware", "real-estate", "services-b2b", "blank-custom",
+] as const;
+export const productTemplateIdSchema = z.enum(PRODUCT_TEMPLATE_IDS);
+export type ProductTemplateId = z.infer<typeof productTemplateIdSchema>;
+export interface ProductTemplate {
+  id: ProductTemplateId;
+  name: string;
+  description: string;
+  icon: string;
+  fields: FieldDef[];
+  sampleRecords: Props[];
+}
+export const applyTemplateSchema = z.strictObject({
+  templateId: productTemplateIdSchema,
+  /** "replace" swaps the field set; "merge" keeps existing custom fields and adds the template's. */
+  strategy: z.enum(["replace", "merge"]).default("merge"),
+  seedSamples: z.boolean().optional(),
+});
+export const sectorSchemaUpdateSchema = z.strictObject({ fields: z.array(fieldDefSchema).min(1).max(48) });
+export const customSectorCreateSchema = z.strictObject({
+  slug: slugSchema,
+  name: z.string().min(1).max(64),
+  icon: z.string().max(40).default("Box"),
+  description: z.string().max(400).default(""),
+  publicApi: z.boolean().default(false),
+  fields: z.array(fieldDefSchema).min(1).max(48),
+  seed: z.array(propsSchema).max(200).optional(),
+});
+export type CustomSectorCreate = z.input<typeof customSectorCreateSchema>;
+export interface CustomSectorCreated { slug: string; seeded: number; ms: number; state: InstalledSectorState }
+
+/* ------------------------------------------------------------------ */
+/* 19. Stock manager & external sync connectors                         */
+/* ------------------------------------------------------------------ */
+
+export interface StockItem {
+  id: string; sku: string; name: string; productRecordId?: string; qty: number; reserved: number;
+  lowStockThreshold: number; unitCost?: number; location: string; updatedAt: string;
+}
+export const stockItemInputSchema = z.strictObject({
+  sku: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+  name: z.string().min(1).max(160),
+  productRecordId: z.string().max(64).optional(),
+  qty: z.number().int().min(0).max(100_000_000),
+  reserved: z.number().int().min(0).max(100_000_000).default(0),
+  lowStockThreshold: z.number().int().min(0).max(100_000_000).default(5),
+  unitCost: z.number().min(0).max(1e12).optional(),
+  location: z.string().max(80).default(""),
+});
+export type StockItemInput = z.input<typeof stockItemInputSchema>;
+export const stockItemPatchSchema = stockItemInputSchema.partial();
+export const stockBulkSchema = z.strictObject({
+  updates: z.array(z.strictObject({
+    id: z.string().max(64),
+    qty: z.number().int().min(0).max(100_000_000).optional(),
+    delta: z.number().int().min(-100_000_000).max(100_000_000).optional(),
+    reserved: z.number().int().min(0).max(100_000_000).optional(),
+    lowStockThreshold: z.number().int().min(0).max(100_000_000).optional(),
+  })).min(1).max(500),
+  reason: z.string().max(160).optional(),
+});
+export const STOCK_MOVEMENT_SOURCES = ["manual", "bulk", "import", "sync", "agent", "order"] as const;
+export interface StockMovement {
+  id: string; itemId: string; sku: string; delta: number; qtyAfter: number;
+  source: (typeof STOCK_MOVEMENT_SOURCES)[number]; reason: string; actor: string; createdAt: string;
+}
+export const STOCK_PROVIDERS = ["accurate-online", "shopify", "woocommerce", "square", "stripe", "generic-rest"] as const;
+export type StockProvider = (typeof STOCK_PROVIDERS)[number];
+export const STOCK_SYNC_MODES = ["in_house", "external_pull", "bidirectional"] as const;
+export type StockSyncMode = (typeof STOCK_SYNC_MODES)[number];
+/** Stored connector. `apiKeyEnc` is AES-GCM ciphertext and is never returned by the API. */
+export interface ExternalStockConnector {
+  id: string; name: string; provider: StockProvider; syncMode: StockSyncMode; endpointUrl: string;
+  authHeader: string; fieldMap: Record<string, string>; apiKeyEnc: string;
+  lastSyncAt: string | null; lastSyncStatus: "never" | "ok" | "error"; lastSyncMessage: string; createdAt: string; updatedAt: string;
+}
+export type ExternalStockConnectorInfo = Omit<ExternalStockConnector, "apiKeyEnc"> & { hasApiKey: boolean };
+export const stockConnectorInputSchema = z.strictObject({
+  name: z.string().min(1).max(80),
+  provider: z.enum(STOCK_PROVIDERS),
+  syncMode: z.enum(STOCK_SYNC_MODES).default("external_pull"),
+  endpointUrl: z.string().max(2048),
+  authHeader: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,63}$/).default("Authorization"),
+  fieldMap: z.record(z.string().max(64), z.string().max(128)).default({}),
+  apiKey: z.string().max(1024).optional(),
+});
+export type StockConnectorInput = z.input<typeof stockConnectorInputSchema>;
+export interface StockSyncResult { connectorId: string; pulled: number; updated: number; created: number; movements: number; status: "ok" | "error"; message: string; at: string }
+
+/* ------------------------------------------------------------------ */
+/* 20. Redirects & webhooks automation                                  */
+/* ------------------------------------------------------------------ */
+
+export const redirectRuleInputSchema = z.strictObject({
+  from: z.string().regex(/^\/[^\s?#]{0,511}$/),
+  to: z.string().min(1).max(2048),
+  status: z.union([z.literal(301), z.literal(302)]).default(301),
+  enabled: z.boolean().default(true),
+});
+export type RedirectRuleInput = z.input<typeof redirectRuleInputSchema>;
+export interface RedirectRule { id: string; from: string; to: string; status: 301 | 302; enabled: boolean; hits: number; lastHitAt: string | null; createdAt: string; updatedAt: string }
+
+export const WEBHOOK_EVENTS = ["page.published", "stock.low", "lead.created", "record.written", "blog.published"] as const;
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+export const webhookInputSchema = z.strictObject({
+  name: z.string().min(1).max(80),
+  url: z.string().max(2048),
+  events: z.array(z.enum(WEBHOOK_EVENTS)).min(1).max(WEBHOOK_EVENTS.length),
+  enabled: z.boolean().default(true),
+});
+export type WebhookInput = z.input<typeof webhookInputSchema>;
+/** `secret` (whsec_…) signs `X-Sektor-Signature: sha256=<hex HMAC of the raw body>`; shown in full once, on create. */
+export interface WebhookHook { id: string; name: string; url: string; events: WebhookEvent[]; enabled: boolean; secretPrefix: string; createdAt: string; updatedAt: string }
+export interface WebhookHookCreated extends WebhookHook { secret: string }
+export interface WebhookDelivery {
+  id: string; hookId: string; event: WebhookEvent; status: "delivered" | "failed" | "blocked"; httpStatus: number | null;
+  signature: string; durationMs: number; error: string; payload: string; attempt: number; createdAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* 21. Sektor Operator harness                                          */
+/* ------------------------------------------------------------------ */
+
+export const LLM_PROVIDER_KINDS = ["anthropic", "opencode-go", "openai", "gemini", "openrouter", "custom"] as const;
+export type LlmProviderKind = (typeof LLM_PROVIDER_KINDS)[number];
+/** Wire format each provider speaks; "custom" chooses one of these. */
+export type LlmWireFormat = "anthropic" | "openai" | "gemini";
+export const LLM_PROVIDER_PRESETS: Record<LlmProviderKind, { label: string; baseUrl: string; wire: LlmWireFormat; defaultModel: string }> = {
+  anthropic: { label: "Anthropic", baseUrl: "https://api.anthropic.com/v1", wire: "anthropic", defaultModel: "claude-sonnet-5-6" },
+  "opencode-go": { label: "OpenCode Go", baseUrl: "https://opencode.ai/zen/go/v1", wire: "openai", defaultModel: "kimi-k2" },
+  openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", wire: "openai", defaultModel: "gpt-5-mini" },
+  gemini: { label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta", wire: "gemini", defaultModel: "gemini-2.5-flash" },
+  openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", wire: "openai", defaultModel: "openrouter/auto" },
+  custom: { label: "Custom (OpenAI-compatible)", baseUrl: "", wire: "openai", defaultModel: "" },
+};
+export const llmProfileInputSchema = z.strictObject({
+  name: z.string().min(1).max(60),
+  provider: z.enum(LLM_PROVIDER_KINDS),
+  model: z.string().min(1).max(120),
+  baseUrl: z.string().max(2048).optional(),
+  wire: z.enum(["anthropic", "openai", "gemini"]).optional(),
+  apiKey: z.string().max(2048).optional(),
+  maxTokens: z.number().int().min(64).max(64_000).default(4096),
+  isDefault: z.boolean().optional(),
+});
+export type LlmProfileInput = z.input<typeof llmProfileInputSchema>;
+/** The key is stored AES-GCM encrypted and never echoed. */
+export interface LlmProfileInfo {
+  id: string; name: string; provider: LlmProviderKind; model: string; baseUrl: string; wire: LlmWireFormat;
+  maxTokens: number; isDefault: boolean; hasKey: boolean; keyHint: string; createdAt: string; updatedAt: string;
+}
+export const OPERATOR_MODES = ["plan", "manual", "auto", "bypass"] as const;
+export type OperatorMode = (typeof OPERATOR_MODES)[number];
+/** Exactly ten internal Operator tools (separate from the five public MCP tools). */
+export const OPERATOR_TOOLS = ["pages", "sections", "sectors", "stock", "media", "blog", "site_config", "ops", "repo_code", "preview_inspect"] as const;
+export type OperatorToolName = (typeof OPERATOR_TOOLS)[number];
+export type OperatorRisk = "read" | "write" | "destructive" | "protected";
+export interface OperatorToolCall { id: string; name: OperatorToolName; args: Record<string, unknown> }
+
+export const AGENT_FOCUS_KINDS = ["page", "blog", "media", "sector", "stock", "settings", "repo", "redirects", "webhooks"] as const;
+export type AgentFocusKind = (typeof AGENT_FOCUS_KINDS)[number];
+/** Emitted on every Operator tool call so the Live Follow-Along stage opens the exact tab the agent touches. */
+export interface AgentFocusTarget {
+  kind: AgentFocusKind; slug?: string; recordId?: string; sectionId?: string; fieldPath?: string;
+  filePath?: string; line?: number; label: string; status: "reading" | "editing" | "applied";
+}
+/** Context for every "✦ Edit with Agent" launch button. */
+export interface OperatorLaunchContext {
+  source: "pages" | "blog" | "sectors" | "stock" | "media" | "settings" | "repo" | "palette";
+  label: string;
+  /** `@page:home#hero`, `@sector:product-catalogue/rec_1`, `@stock:SKU-1`, `@media:med_1`, `@repo:path` */
+  targetRef: string;
+  focusTarget: AgentFocusTarget;
+  suggestedPrompt?: string;
+}
+export interface OperatorMessage {
+  role: "user" | "assistant" | "tool";
+  text: string;
+  thinking?: string;
+  toolCalls?: OperatorToolCall[];
+  toolCallId?: string;
+  toolName?: OperatorToolName;
+  isError?: boolean;
+  focus?: AgentFocusTarget;
+  turnId?: string;
+  at: string;
+}
+export interface OperatorSession {
+  id: string; title: string; profileId: string | null; mode: OperatorMode; locale: string;
+  branch: string | null; messages: OperatorMessage[]; createdAt: string; updatedAt: string;
+}
+export type OperatorSessionSummary = Omit<OperatorSession, "messages"> & { messageCount: number };
+export const operatorSessionInputSchema = z.strictObject({
+  title: z.string().min(1).max(120).optional(),
+  profileId: z.string().max(64).nullable().optional(),
+  mode: z.enum(OPERATOR_MODES).optional(),
+  locale: localeCodeSchema.optional(),
+  branch: slugSchema.nullable().optional(),
+  messages: z.array(z.record(z.string(), z.unknown())).max(400).optional(),
+});
+/** What one turn touched; `rewind` restores every snapshot atomically. */
+export interface OperatorTurnCheckpoint {
+  turnId: string; sessionId: string; status: "open" | "committed" | "rewound";
+  snapshot: Record<string, Array<Record<string, unknown>>>; touched: string[]; createdAt: string; updatedAt: string;
+}
+export const CHECKPOINT_SCOPES = ["pages", "facts", "theme", "sectors", "stock", "blog"] as const;
+export const checkpointBeginSchema = z.strictObject({
+  sessionId: z.string().max(64),
+  scopes: z.array(z.enum(CHECKPOINT_SCOPES)).min(1).max(CHECKPOINT_SCOPES.length).default([...CHECKPOINT_SCOPES]),
+});
+export const SLASH_PLAYBOOK_SEEDS = ["translate-id", "seo-audit", "new-promo", "build-sector", "restock-check"] as const;
+export interface SlashPlaybook { id: string; command: string; title: string; description: string; prompt: string; mode: OperatorMode; builtIn: boolean; createdAt: string }
+export const playbookInputSchema = z.strictObject({
+  command: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
+  title: z.string().min(1).max(80),
+  description: z.string().max(240).default(""),
+  prompt: z.string().min(1).max(4000),
+  mode: z.enum(OPERATOR_MODES).default("manual"),
+});
+export const operatorStreamSchema = z.strictObject({
+  sessionId: z.string().max(64),
+  profileId: z.string().max(64).optional(),
+  system: z.string().max(24_000),
+  messages: z.array(z.strictObject({
+    role: z.enum(["user", "assistant", "tool"]),
+    text: z.string().max(60_000),
+    toolCalls: z.array(z.strictObject({ id: z.string().max(80), name: z.enum(OPERATOR_TOOLS), args: z.record(z.string(), z.unknown()) })).max(16).optional(),
+    toolCallId: z.string().max(80).optional(),
+    toolName: z.enum(OPERATOR_TOOLS).optional(),
+  })).min(1).max(120),
+  tools: z.boolean().default(true),
+});
+/** Normalized SSE events streamed by POST /api/operator/stream (`event: <type>` + `data: <json>`). */
+export type OperatorStreamEvent =
+  | { type: "thinking_delta"; text: string }
+  | { type: "text_delta"; text: string }
+  | { type: "tool_call"; call: OperatorToolCall }
+  | { type: "usage"; inputTokens: number; outputTokens: number }
+  | { type: "done"; stopReason: string }
+  | { type: "error"; message: string };
+/** Steps the browser engine runs before it asks the user to Continue. */
+export const OPERATOR_LOOP_LIMIT = 12;
+
+/* ------------------------------------------------------------------ */
+/* 22. Tier A primitives, Tier B block trees, Tier C repo API           */
+/* ------------------------------------------------------------------ */
+
+export const TIER_A_PRIMITIVES = [
+  "hero-monolith", "brutalist-grid", "bento-grid", "split-media", "stat-bar", "comparison-table",
+  "pricing-cards", "faq-accordion", "testimonial-strip", "gallery-grid", "cta-banner", "rich-markdown",
+] as const;
+export type TierAPrimitiveType = (typeof TIER_A_PRIMITIVES)[number];
+/** Section type that carries a sanitized Tier B tree in `props.tree`. */
+export const BLOCK_TREE_SECTION = "block-tree" as const;
+export const BLOCK_NODE_TYPES = ["stack", "grid", "card", "heading", "text", "badge", "metric", "button", "image", "divider", "spacer"] as const;
+export type BlockNodeType = (typeof BLOCK_NODE_TYPES)[number];
+export const BLOCK_LIMITS = { maxDepth: 6, maxNodes: 80, maxText: 2000 } as const;
+/** Sanitized AST: no raw HTML, no event attributes, no `javascript:` links. Validated by `sanitizeBlockTree`. */
+export interface BlockNode {
+  type: BlockNodeType;
+  /** heading level (1-4), text, badge/metric label, button label, image alt */
+  text?: string;
+  /** metric value */
+  value?: string;
+  level?: 1 | 2 | 3 | 4;
+  href?: string;
+  src?: string;
+  width?: number;
+  height?: number;
+  /** grid columns 1-6 */
+  columns?: number;
+  gap?: "none" | "sm" | "md" | "lg";
+  align?: "start" | "center" | "end";
+  tone?: "default" | "muted" | "accent" | "inverse";
+  size?: "sm" | "md" | "lg" | "xl";
+  children?: BlockNode[];
+}
+
+export const REPO_SCOPES = ["repo:read", "repo:write"] as const;
+export interface RepoConfigStatus { allowDirectMainCommit: boolean; allowCorePathEdits: boolean; defaultBranch: string; githubRepo: string; githubConfigured: boolean; mock: boolean }
+export const repoConfigInputSchema = z.strictObject({
+  allowDirectMainCommit: z.boolean().optional(),
+  allowCorePathEdits: z.boolean().optional(),
+  defaultBranch: z.string().regex(/^[A-Za-z0-9._/-]{1,100}$/).optional(),
+});
+export type RepoPathClass = "site" | "core" | "config";
+export interface RepoTreeEntry { path: string; type: "blob" | "tree"; size: number; class: RepoPathClass }
+export interface RepoTreeResponse { ref: string; entries: RepoTreeEntry[]; compactMap: string; mapTokens: number; truncated: boolean; cached: boolean }
+export interface RepoFilePayload { path: string; ref: string; class: RepoPathClass; content: string; startLine: number; endLine: number; totalLines: number; sha: string }
+export const repoCommitRequestSchema = z.strictObject({
+  message: z.string().min(1).max(200),
+  files: z.array(z.strictObject({ path: z.string().min(1).max(400), content: z.string().max(200_000).nullable() })).min(1).max(20),
+  target: z.enum(["branch", "direct_main"]).default("branch"),
+  branch: z.string().regex(/^[A-Za-z0-9._/-]{1,100}$/).optional(),
+  dryRun: z.boolean().optional(),
+});
+export type RepoCommitRequest = z.input<typeof repoCommitRequestSchema>;
+export interface RepoCommitResult {
+  dryRun: boolean; target: "branch" | "direct_main"; branch: string; commitSha: string | null; prUrl: string | null;
+  files: { path: string; class: RepoPathClass; action: "write" | "delete" }[];
+}
+
+/* ------------------------------------------------------------------ */
+/* 23. v2.2.0 route map additions (interface merge, append only)        */
+/* ------------------------------------------------------------------ */
+
+export interface ApiRoutes {
+  "GET /api/operator/profiles": { res: LlmProfileInfo[] };
+  "POST /api/operator/profiles": { body: LlmProfileInput; res: LlmProfileInfo };
+  "PUT /api/operator/profiles/:id": { body: Partial<LlmProfileInput>; res: LlmProfileInfo };
+  "DELETE /api/operator/profiles/:id": { res: { deleted: true } };
+  /** text/event-stream of OperatorStreamEvent; one model turn, the browser runs the tool loop. */
+  "POST /api/operator/stream": { body: z.input<typeof operatorStreamSchema>; res: never };
+  "GET /api/operator/sessions": { res: OperatorSessionSummary[] };
+  "POST /api/operator/sessions": { body: z.input<typeof operatorSessionInputSchema>; res: OperatorSession };
+  "GET /api/operator/sessions/:id": { res: OperatorSession };
+  "PUT /api/operator/sessions/:id": { body: z.input<typeof operatorSessionInputSchema>; res: OperatorSession };
+  "DELETE /api/operator/sessions/:id": { res: { deleted: true } };
+  "GET /api/operator/playbooks": { res: SlashPlaybook[] };
+  "POST /api/operator/playbooks": { body: z.input<typeof playbookInputSchema>; res: SlashPlaybook };
+  "DELETE /api/operator/playbooks/:id": { res: { deleted: true } };
+  "POST /api/operator/checkpoints/begin": { body: z.input<typeof checkpointBeginSchema>; res: { turnId: string; scopes: string[] } };
+  "POST /api/operator/checkpoints/:turnId/commit": { body?: { touched?: string[] }; res: OperatorTurnCheckpoint };
+  "POST /api/operator/checkpoints/:turnId/rewind": { res: { rewound: true; restored: Record<string, number> } };
+
+  "GET /api/sectors/templates": { res: ProductTemplate[] };
+  "POST /api/sectors/:slug/apply-template": { body: z.input<typeof applyTemplateSchema>; res: InstalledSectorState };
+  "PUT /api/sectors/:slug/schema": { body: z.infer<typeof sectorSchemaUpdateSchema>; res: InstalledSectorState };
+  "POST /api/sectors/custom": { body: CustomSectorCreate; res: CustomSectorCreated };
+
+  "GET /api/settings/i18n": { res: SiteI18nConfig };
+  "PUT /api/settings/i18n": { body: SiteI18nConfig; res: SiteI18nConfig };
+  "GET /api/settings/custom-themes": { res: CustomAdminTheme[] };
+  "POST /api/settings/custom-themes": { body: CustomAdminThemeInput; res: CustomAdminTheme };
+  "PUT /api/settings/custom-themes/:id": { body: CustomAdminThemeInput; res: CustomAdminTheme };
+  "DELETE /api/settings/custom-themes/:id": { res: { deleted: true } };
+  "GET /api/settings/sidebar": { res: SidebarPrefs };
+  "PUT /api/settings/sidebar": { body: SidebarPrefs; res: SidebarPrefs };
+  "GET /api/alerts/urgent": { res: SidebarUrgentAlerts };
+
+  "GET /api/sectors/stock-manager/items": { res: { items: StockItem[]; total: number } };
+  "POST /api/sectors/stock-manager/items": { body: StockItemInput; res: StockItem };
+  "PUT /api/sectors/stock-manager/items/:id": { body: Partial<StockItemInput>; res: StockItem };
+  "DELETE /api/sectors/stock-manager/items/:id": { res: { deleted: true } };
+  "PATCH /api/sectors/stock-manager/items/bulk": { body: z.input<typeof stockBulkSchema>; res: { items: StockItem[]; movements: number } };
+  "GET /api/sectors/stock-manager/movements": { res: StockMovement[] };
+  "GET /api/sectors/stock-manager/export.csv": { res: never };
+  "POST /api/sectors/stock-manager/import": { body: { csv: string }; res: { created: number; updated: number; errors: string[] } };
+  "GET /api/sectors/stock-manager/connectors": { res: ExternalStockConnectorInfo[] };
+  "POST /api/sectors/stock-manager/connectors": { body: StockConnectorInput; res: ExternalStockConnectorInfo };
+  "PUT /api/sectors/stock-manager/connectors/:id": { body: Partial<StockConnectorInput>; res: ExternalStockConnectorInfo };
+  "DELETE /api/sectors/stock-manager/connectors/:id": { res: { deleted: true } };
+  "POST /api/sectors/stock-manager/connectors/:id/sync": { res: StockSyncResult };
+
+  "GET /api/sectors/redirects-manager/rules": { res: RedirectRule[] };
+  "POST /api/sectors/redirects-manager/rules": { body: RedirectRuleInput; res: RedirectRule };
+  "PUT /api/sectors/redirects-manager/rules/:id": { body: Partial<RedirectRuleInput>; res: RedirectRule };
+  "DELETE /api/sectors/redirects-manager/rules/:id": { res: { deleted: true } };
+
+  "GET /api/sectors/webhooks-automation/hooks": { res: WebhookHook[] };
+  "POST /api/sectors/webhooks-automation/hooks": { body: WebhookInput; res: WebhookHookCreated };
+  "PUT /api/sectors/webhooks-automation/hooks/:id": { body: Partial<WebhookInput>; res: WebhookHook };
+  "DELETE /api/sectors/webhooks-automation/hooks/:id": { res: { deleted: true } };
+  "POST /api/sectors/webhooks-automation/hooks/:id/test": { res: WebhookDelivery };
+  "GET /api/sectors/webhooks-automation/deliveries": { res: WebhookDelivery[] };
+  "POST /api/sectors/webhooks-automation/deliveries/:id/replay": { res: WebhookDelivery };
+
+  "GET /api/repo/config": { res: RepoConfigStatus };
+  "PUT /api/repo/config": { body: z.infer<typeof repoConfigInputSchema>; res: RepoConfigStatus };
+  "GET /api/repo/tree": { res: RepoTreeResponse };
+  "GET /api/repo/file": { res: RepoFilePayload };
+  "POST /api/repo/commit": { body: RepoCommitRequest; res: RepoCommitResult };
 }

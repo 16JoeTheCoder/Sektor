@@ -12,6 +12,7 @@ import { createBranch, discardBranch, listBranches, mergeBranch } from "./branch
 import { siteBrief } from "./dashboard";
 import { loadContext, newId, now, rows } from "./db";
 import { ApiException, defer, errorResponse, notFound, readJson, toApiException, validate, type AppContext, type AppEnv, type Principal } from "./http";
+import { EXTENDED_PATCH_MODES, extendedPatch, extendedRead } from "./mcp-extended";
 import { TOOL_DEFINITIONS } from "./mcp-tools";
 import { listMedia } from "./media";
 import { findRecord, getCustomModule, getModule, listModules, listRecords, setModuleConfig } from "./modules";
@@ -32,7 +33,7 @@ function need(value: string | undefined, name: string): string {
   return value;
 }
 
-async function read(env: Env, args: Args<"cms_read">, origin: string): Promise<ToolReply> {
+async function read(env: Env, args: Args<"cms_read">, origin: string, principal: Principal): Promise<ToolReply> {
   const limit = args.limit ?? 20;
   switch (args.target) {
     case "pages": {
@@ -92,6 +93,10 @@ async function read(env: Env, args: Args<"cms_read">, origin: string): Promise<T
       if (!record) throw notFound("The record");
       return { content: { record } };
     }
+    case "repo_tree":
+    case "repo_file":
+    case "stock":
+      return extendedRead(env, args, principal);
   }
 }
 
@@ -196,9 +201,11 @@ async function callTool(c: AppContext, name: McpToolName, raw: unknown, principa
       return { content: { brief, tokens: estimateTokens(brief), budget: BRIEF_TOKEN_BUDGET } };
     }
     case "cms_read":
-      return read(env, validate(mcpInputs.cms_read, raw), new URL(c.req.url).origin);
+      return read(env, validate(mcpInputs.cms_read, raw), new URL(c.req.url).origin, principal);
     case "cms_patch": {
-      const { result, saved, target } = await cmsPatch(env, validate(mcpInputs.cms_patch, raw), principal.label);
+      const args = validate(mcpInputs.cms_patch, raw);
+      if (EXTENDED_PATCH_MODES.has(args.mode)) return extendedPatch(env, args, principal);
+      const { result, saved, target } = await cmsPatch(env, args, principal.label);
       return { content: { ...result }, saved, target };
     }
     case "cms_verify":
