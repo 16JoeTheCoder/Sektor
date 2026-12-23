@@ -1,0 +1,265 @@
+import {
+  OPERATOR_LOOP_LIMIT, buildOperatorSystemPrompt, deriveAgentFocusTarget, evaluateOperatorPermission, isOperatorTool, nextOperatorMode,
+  type AgentFocusTarget, type InspectResultMessage, type OperatorMessage, type OperatorMode, type OperatorSession, type OperatorStreamEvent,
+  type OperatorToolCall, type PolicyContext, type RepoConfigStatus,
+} from "@sektor/core";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, errorMessage } from "../lib/api";
+
+export type ApprovalChoice = "approve" | "approve_auto" | "reject";
+export interface PendingApproval { call: OperatorToolCall; reason: string; risk: string; focus: AgentFocusTarget }
+export interface PlanStep { text: string; done: boolean }
+/** A message in the stream, with the turn it belongs to and whether that turn was rewound. */
+export type StreamMessage = OperatorMessage & { id: string; rewound?: boolean; pending?: boolean; diff?: { before: unknown; after: unknown } | null };
+
+export interface StageBridge {
+  /** Runs preview_inspect in the browser: scroll the live preview or read its viewport. */
+  scroll: (slug: string, sectionId: string) => void;
+  inspect: (slug: string) => Promise<InspectResultMessage | null>;
+}
+
+const uid = () => crypto.randomUUID().slice(0, 12);
+const now = () => new Date().toISOString();
+
+/** Reads `event: x\ndata: {...}\n\n` frames from the proxy as they arrive. */
+async function* readSse(response: Response, signal: AbortSignal): AsyncGenerator<OperatorStreamEvent> {
+  if (!response.body) return;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (!signal.aborted) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut = buffer.indexOf("\n\n");
+    while (cut >= 0) {
+      const frame = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      const data = frame.split("\n").find((line) => line.startsWith("data: "));
+      if (data) {
+        try { yield JSON.parse(data.slice(6)) as OperatorStreamEvent; } catch { /* a malformed frame is skipped */ }
+      }
+      cut = buffer.indexOf("\n\n");
+    }
+  }
+}
+
+/** Numbered lines in the assistant text become the plan checklist. */
+export function planFrom(text: string): PlanStep[] {
+  return [...text.matchAll(/^\s*(?:\d+[.)]|[-*]\s\[( |x)\])\s+(.+)$/gim)].slice(0, 12).map((m) => ({ text: m[2]!.trim(), done: m[1] === "x" }));
+}
+
+const touchedOf = (call: OperatorToolCall): string | null => {
+  const a = call.args as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  if (call.name === "pages" || call.name === "sections") return `page:${str(a.slug) || "home"}`;
+  if (call.name === "stock") return `stock:${str(a.sku)}`;
+  if (call.name === "sectors") return `sector:${str(a.slug)}`;
+  if (call.name === "blog") return `blog:${str(a.slug)}`;
+  if (call.name === "site_config") return `config:${str(a.key) || str(a.action)}`;
+  return null;
+};
+
+export interface OperatorState {
+  session: OperatorSession | null;
+  messages: StreamMessage[];
+  running: boolean;
+  paused: boolean;
+  mode: OperatorMode;
+  focus: AgentFocusTarget | null;
+  approval: PendingApproval | null;
+  usage: { input: number; output: number };
+  error: string | null;
+}
+
+/**
+ * The browser-orchestrated loop: stream one model turn through the proxy, run each tool call (after the permission
+ * check), feed the results back, and repeat up to 12 steps before asking to continue. Every turn is one checkpoint.
+ */
+export function useOperator({ stage, profileId, locale, defaultLocale, branch, target }: { stage: StageBridge; profileId: string | null; locale: string; defaultLocale: string; branch: string | null; target: string | null }) {
+  const [state, setState] = useState<OperatorState>({ session: null, messages: [], running: false, paused: false, mode: "manual", focus: null, approval: null, usage: { input: 0, output: 0 }, error: null });
+  // `live` is the source of truth; every write goes through patch/setMessages so the loop never reads a stale render.
+  const live = useRef(state);
+  const abort = useRef<AbortController | null>(null);
+  const approvalResolver = useRef<((choice: ApprovalChoice) => void) | null>(null);
+  const repo = useRef<RepoConfigStatus | null>(null);
+  const brief = useRef("");
+  const turn = useRef<{ id: string; touched: Set<string>; steps: number } | null>(null);
+
+  const patch = useCallback((change: Partial<OperatorState> | ((prev: OperatorState) => Partial<OperatorState>)) => {
+    const prev = live.current;
+    live.current = { ...prev, ...(typeof change === "function" ? change(prev) : change) };
+    setState(live.current);
+  }, []);
+  const setMessages = useCallback((change: (prev: StreamMessage[]) => StreamMessage[]) => patch((prev) => ({ messages: change(prev.messages) })), [patch]);
+
+  useEffect(() => {
+    api("GET /api/repo/config").then((config) => { repo.current = config; }).catch(() => {});
+    api("GET /api/agents/overview").then((overview) => { brief.current = overview.briefPreview; }).catch(() => {});
+  }, []);
+
+  const openSession = useCallback(async (id: string | null) => {
+    abort.current?.abort();
+    if (!id) { patch({ session: null, messages: [], paused: false, focus: null, error: null }); return; }
+    const session = await api("GET /api/operator/sessions/:id", { params: { id } });
+    patch({ session, mode: session.mode, messages: session.messages.map((m) => ({ ...m, id: uid() })), paused: false, error: null });
+  }, [patch]);
+
+  const persist = useCallback(async () => {
+    const { session, messages, mode } = live.current;
+    if (!session) return;
+    const stored = messages.filter((m) => !m.pending).slice(-300).map(({ id: _id, pending: _p, diff: _d, ...rest }) => rest);
+    await api("PUT /api/operator/sessions/:id", { params: { id: session.id }, body: { mode, messages: stored as unknown as Record<string, unknown>[], branch } }).catch(() => {});
+  }, [branch]);
+
+  const ensureSession = useCallback(async (title: string) => {
+    if (live.current.session) return live.current.session;
+    const session = await api("POST /api/operator/sessions", { body: { title: title.slice(0, 80) || "New session", mode: live.current.mode, locale, branch, ...(profileId ? { profileId } : {}) } });
+    patch({ session });
+    return session;
+  }, [locale, branch, profileId, patch]);
+
+  const policy = (): PolicyContext => ({ allowDirectMainCommit: repo.current?.allowDirectMainCommit ?? false, allowCorePathEdits: repo.current?.allowCorePathEdits ?? false, isCorePath: (path) => /^(packages\/|apps\/sektor\/src\/(server|admin)\/)/.test(path) });
+
+  const askApproval = (pending: PendingApproval) => new Promise<ApprovalChoice>((resolve) => {
+    approvalResolver.current = resolve;
+    patch({ approval: pending });
+  });
+  const answerApproval = useCallback((choice: ApprovalChoice) => {
+    approvalResolver.current?.(choice);
+    approvalResolver.current = null;
+    patch((prev) => ({ approval: null, ...(choice === "approve_auto" ? { mode: "auto" as const } : {}) }));
+  }, [patch]);
+
+  const runTool = async (call: OperatorToolCall, signal: AbortSignal): Promise<{ text: string; isError: boolean; focus: AgentFocusTarget; diff: StreamMessage["diff"] }> => {
+    const reading = deriveAgentFocusTarget(call.name, call.args, "reading");
+    patch({ focus: reading });
+    const decision = evaluateOperatorPermission(live.current.mode, call, policy());
+    if (decision.decision === "deny") return { text: `Not allowed: ${decision.reason}`, isError: true, focus: reading, diff: null };
+    let approved = decision.decision === "allow";
+    if (decision.decision === "ask") {
+      const choice = await askApproval({ call, reason: decision.reason, risk: decision.risk, focus: reading });
+      if (choice === "reject") return { text: "The user rejected this action. Ask what to do instead.", isError: true, focus: reading, diff: null };
+      approved = true;
+    }
+    if (signal.aborted) return { text: "Stopped.", isError: true, focus: reading, diff: null };
+    if (call.name === "preview_inspect") {
+      const slug = typeof call.args.slug === "string" ? call.args.slug : "home";
+      if (call.args.action === "scroll" && typeof call.args.sectionId === "string") {
+        stage.scroll(slug, call.args.sectionId);
+        return { text: JSON.stringify({ scrolled: call.args.sectionId }), isError: false, focus: deriveAgentFocusTarget(call.name, call.args, "applied"), diff: null };
+      }
+      const result = await stage.inspect(slug);
+      return { text: JSON.stringify(result ?? { error: "The preview did not answer." }), isError: !result, focus: deriveAgentFocusTarget(call.name, call.args, "applied"), diff: null };
+    }
+    const before = call.name === "pages" && call.args.action === "update_section" ? await api("GET /api/pages/:slug", { params: { slug: String(call.args.slug ?? "home") } }).then((p) => p.draftSections.find((s) => s.id === call.args.sectionId)?.props ?? null).catch(() => null) : null;
+    try {
+      const out = await api("POST /api/operator/tool", { body: { call: { name: call.name, args: call.args }, mode: live.current.mode, approved, branch } });
+      patch({ focus: out.focus });
+      const key = touchedOf(call);
+      if (key && out.risk !== "read") turn.current?.touched.add(key);
+      return { text: JSON.stringify(out.result), isError: false, focus: out.focus, diff: before ? { before, after: { ...(before as object), ...(call.args.props as object) } } : null };
+    } catch (error) {
+      return { text: `Error: ${errorMessage(error)}`, isError: true, focus: reading, diff: null };
+    }
+  };
+
+  const loop = useCallback(async (signal: AbortSignal) => {
+    const current = turn.current;
+    const session = live.current.session;
+    if (!current || !session) return;
+    while (!signal.aborted) {
+      if (current.steps >= OPERATOR_LOOP_LIMIT) { patch({ paused: true }); return; }
+      current.steps += 1;
+      const history = live.current.messages.filter((m) => !m.pending && !m.rewound && (m.role !== "assistant" || m.text || m.toolCalls?.length)).slice(-60)
+        .map((m) => ({ role: m.role, text: m.text.slice(0, 20_000), ...(m.toolCalls?.length ? { toolCalls: m.toolCalls } : {}), ...(m.toolCallId ? { toolCallId: m.toolCallId } : {}), ...(m.toolName ? { toolName: m.toolName } : {}) }));
+      const system = buildOperatorSystemPrompt({ brief: brief.current, mode: live.current.mode, locale, defaultLocale, branch, target, allowDirectMainCommit: repo.current?.allowDirectMainCommit ?? false });
+      const assistantId = uid();
+      setMessages((prev) => [...prev, { id: assistantId, role: "assistant", text: "", thinking: "", toolCalls: [], turnId: current.id, at: now(), pending: true }]);
+      const calls: OperatorToolCall[] = [];
+      let failed: string | null = null;
+      try {
+        const response = await fetch("/api/operator/stream", { method: "POST", signal, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: session.id, ...(profileId ? { profileId } : {}), system, messages: history, tools: true }) });
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+          throw new Error(payload?.error?.message ?? `The Operator answered ${response.status}.`);
+        }
+        for await (const event of readSse(response, signal)) {
+          if (event.type === "thinking_delta") setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, thinking: (m.thinking ?? "") + event.text } : m)));
+          else if (event.type === "text_delta") setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, text: m.text + event.text } : m)));
+          else if (event.type === "tool_call" && isOperatorTool(event.call.name)) { calls.push(event.call); setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, toolCalls: [...calls] } : m))); }
+          else if (event.type === "usage") patch((prev) => ({ usage: { input: prev.usage.input + event.inputTokens, output: prev.usage.output + event.outputTokens } }));
+          else if (event.type === "error") failed = event.message;
+        }
+      } catch (error) {
+        if (signal.aborted) break;
+        failed = error instanceof Error ? error.message : String(error);
+      }
+      setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, pending: false } : m)));
+      if (failed) { patch({ error: failed }); break; }
+      if (calls.length === 0) break;
+      for (const call of calls) {
+        if (signal.aborted) break;
+        const out = await runTool(call, signal);
+        setMessages((prev) => [...prev, { id: uid(), role: "tool", text: out.text, toolCallId: call.id, toolName: call.name, isError: out.isError, focus: out.focus, turnId: current.id, at: now(), diff: out.diff }]);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locale, defaultLocale, branch, target, profileId, patch, setMessages]);
+
+  const finishTurn = useCallback(async () => {
+    const current = turn.current;
+    if (!current) return;
+    if (!live.current.paused) {
+      await api("POST /api/operator/checkpoints/:turnId/commit", { params: { turnId: current.id }, body: { touched: [...current.touched] } }).catch(() => {});
+      turn.current = null;
+    }
+    patch({ running: false });
+    await persist();
+  }, [patch, persist]);
+
+  const send = useCallback(async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed || live.current.running) return;
+    patch({ running: true, error: null, paused: false });
+    try {
+      const session = await ensureSession(trimmed);
+      const begun = await api("POST /api/operator/checkpoints/begin", { body: { sessionId: session.id } });
+      turn.current = { id: begun.turnId, touched: new Set(), steps: 0 };
+      setMessages((prev) => [...prev, { id: uid(), role: "user", text: target ? `${trimmed}\n\nTarget: ${target}` : trimmed, turnId: begun.turnId, at: now() }]);
+      abort.current = new AbortController();
+      await loop(abort.current.signal);
+    } catch (error) {
+      patch({ error: errorMessage(error) });
+    }
+    await finishTurn();
+  }, [ensureSession, loop, finishTurn, patch, setMessages, target]);
+
+  const resume = useCallback(async () => {
+    if (!turn.current || live.current.running) return;
+    turn.current.steps = 0;
+    patch({ running: true, paused: false });
+    abort.current = new AbortController();
+    await loop(abort.current.signal);
+    await finishTurn();
+  }, [loop, finishTurn, patch]);
+
+  const stop = useCallback(() => {
+    abort.current?.abort();
+    approvalResolver.current?.("reject");
+    approvalResolver.current = null;
+    patch({ running: false, approval: null, paused: false });
+    void finishTurn();
+  }, [patch, finishTurn]);
+
+  const rewind = useCallback(async (turnId: string) => {
+    await api("POST /api/operator/checkpoints/:turnId/rewind", { params: { turnId } });
+    setMessages((prev) => prev.map((m) => (m.turnId === turnId ? { ...m, rewound: true } : m)));
+    await persist();
+  }, [persist, setMessages]);
+
+  const setMode = useCallback((mode: OperatorMode) => patch({ mode }), [patch]);
+  const cycleMode = useCallback(() => patch((prev) => ({ mode: nextOperatorMode(prev.mode) })), [patch]);
+
+  return { state, send, resume, stop, rewind, setMode, cycleMode, answerApproval, openSession };
+}

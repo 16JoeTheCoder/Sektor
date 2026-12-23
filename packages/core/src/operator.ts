@@ -1,0 +1,250 @@
+/**
+ * Sektor Operator core: lean system prompt, the ten internal tool schemas, the permission policy and the
+ * Live Follow-Along focus mapping. Pure functions, safe in the browser and the Worker.
+ */
+import {
+  OPERATOR_TOOLS,
+  type AgentFocusTarget, type OperatorMode, type OperatorRisk, type OperatorToolCall, type OperatorToolName,
+} from "./contracts";
+
+/* ---------------------------- tool schemas ---------------------------- */
+
+type JsonSchema = Record<string, unknown>;
+const str = (description: string, extra: JsonSchema = {}): JsonSchema => ({ type: "string", description, ...extra });
+const num = (description: string): JsonSchema => ({ type: "integer", description });
+const obj = (description: string): JsonSchema => ({ type: "object", description, additionalProperties: true });
+const tool = (name: OperatorToolName, description: string, actions: string[], properties: JsonSchema, required: string[] = []) => ({
+  name,
+  description,
+  input_schema: {
+    type: "object",
+    properties: { action: { type: "string", enum: actions }, ...properties },
+    required: ["action", ...required],
+    additionalProperties: false,
+  },
+});
+
+/** Exactly ten tools, each a small action router, so a weak model still sees a short list. */
+export const OPERATOR_TOOL_SCHEMAS = [
+  tool("pages", "Read and edit pages. patch takes RFC 6902 ops on {title, seo, sections} and the _rev you read.",
+    ["list", "get", "patch", "update_section", "publish"],
+    { slug: str("Page slug, home for /"), sectionId: str("Section id"), props: obj("Props to merge into the section"), ops: { type: "array", items: obj("JSON Patch op") }, _rev: num("Revision you read") }),
+  tool("sections", "Add, remove or move sections, list section types, or place a sanitized Tier B block tree.",
+    ["types", "add", "remove", "move", "block_tree"],
+    { slug: str("Page slug"), section: obj("{id,type,props} for add"), sectionId: str("Section id"), index: num("Target index"), tree: obj("BlockNode tree for block_tree") }),
+  tool("sectors", "Sectors: list the store, install, read and write records, create a custom Sector, apply an industry template.",
+    ["list", "install", "records", "create_record", "update_record", "create_custom", "apply_template"],
+    { slug: str("Sector slug"), id: str("Record id"), data: obj("Record data"), _rev: num("Record revision"), spec: obj("{slug,name,fields,seed} for create_custom"), templateId: str("Industry template id") }),
+  tool("stock", "Stock Manager: list items, list low stock, adjust by a delta, or set an absolute quantity.",
+    ["list", "low", "adjust", "set"],
+    { sku: str("SKU"), delta: num("Signed change"), qty: num("Absolute quantity"), reason: str("Why") }),
+  tool("media", "Media library: list assets, read one, or update alt text and focal point.",
+    ["list", "get", "update"],
+    { id: str("Asset id"), alt: str("Alt text"), focalX: { type: "number" }, focalY: { type: "number" } }),
+  tool("blog", "Blog posts: list, read, create, update fields, publish.",
+    ["list", "get", "create", "update", "publish"],
+    { slug: str("Post slug"), post: obj("Post fields"), _rev: num("Revision you read") }),
+  tool("site_config", "Facts, theme tokens and languages.",
+    ["facts", "update_fact", "theme", "i18n", "set_i18n"],
+    { key: str("Fact key"), value: { description: "Fact value" }, config: obj("SiteI18nConfig for set_i18n") }),
+  tool("ops", "Health and automation: verify the site, list urgent alerts, manage redirects, list webhooks.",
+    ["verify", "alerts", "redirects", "add_redirect", "webhooks"],
+    { scope: str("site, page or theme"), slug: str("Page slug for verify"), from: str("Redirect from path"), to: str("Redirect destination"), status: num("301 or 302") }),
+  tool("repo_code", "Full repository: tree map, read a file slice, commit files to a branch (direct main only when allowed).",
+    ["tree", "read", "commit"],
+    { path: str("Repo path"), start: num("First line"), end: num("Last line"), message: str("Commit message"), files: { type: "array", items: obj("{path, content|null}") }, target: str("branch or direct_main") }),
+  tool("preview_inspect", "Live preview: inspect the viewport (visible sections, overflow, broken images) or scroll to a section.",
+    ["inspect", "scroll"],
+    { slug: str("Page slug"), sectionId: str("Section id") }),
+] as const;
+
+export function isOperatorTool(name: string): name is OperatorToolName {
+  return (OPERATOR_TOOLS as readonly string[]).includes(name);
+}
+
+/** OpenAI / OpenAI-compatible function list. */
+export function openAiToolList(): JsonSchema[] {
+  return OPERATOR_TOOL_SCHEMAS.map((entry) => ({ type: "function", function: { name: entry.name, description: entry.description, parameters: entry.input_schema } }));
+}
+/** Gemini functionDeclarations (OpenAPI subset: no additionalProperties). */
+export function geminiToolList(): JsonSchema[] {
+  const strip = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(strip);
+    if (node && typeof node === "object") {
+      return Object.fromEntries(Object.entries(node).filter(([key]) => key !== "additionalProperties").map(([key, value]) => [key, strip(value)]));
+    }
+    return node;
+  };
+  return [{ functionDeclarations: OPERATOR_TOOL_SCHEMAS.map((entry) => ({ name: entry.name, description: entry.description, parameters: strip(entry.input_schema) })) }];
+}
+
+/* ---------------------------- system prompt ---------------------------- */
+
+export interface OperatorPromptInput {
+  brief: string;
+  mode: OperatorMode;
+  locale: string;
+  defaultLocale: string;
+  branch: string | null;
+  /** e.g. `@page:home#hero` */
+  target?: string | null;
+  allowDirectMainCommit?: boolean;
+}
+
+const MODE_RULES: Record<OperatorMode, string> = {
+  plan: "PLAN mode: only read. End with a numbered plan the user can approve. Do not call write actions.",
+  manual: "MANUAL mode: every write waits for the user's approval in the UI. Batch related edits.",
+  auto: "AUTO mode: reads and ordinary writes run; destructive actions wait for approval.",
+  bypass: "BYPASS mode: writes run without asking. Protected actions (auth, unbacked purge, core paths, direct main) still stop.",
+};
+
+/** Lean prompt: L0 brief + mode + locale + branch + target. Stays well under 1k tokens. */
+export function buildOperatorSystemPrompt(input: OperatorPromptInput): string {
+  return [
+    "You are Sektor Operator, an agent editing one Sektor site through ten tools. Read before you write, send the _rev you read, keep edits small, then verify.",
+    MODE_RULES[input.mode],
+    `Content locale: ${input.locale}${input.locale === input.defaultLocale ? "" : ` (default ${input.defaultLocale}; write localized text as {"$i18n":{"${input.locale}":"…"}})`}.`,
+    input.branch ? `Worktree branch: ${input.branch}. Page writes go to this branch until the user merges.` : "No worktree branch: page writes go to drafts; publish only when asked.",
+    input.target ? `User target: ${input.target}. Start there.` : "",
+    input.allowDirectMainCommit ? "" : "repo_code commits must use target \"branch\".",
+    "Site brief:",
+    input.brief,
+  ].filter(Boolean).join("\n");
+}
+
+/* ---------------------------- permission policy ---------------------------- */
+
+const READ_ACTIONS: Record<OperatorToolName, string[]> = {
+  pages: ["list", "get"], sections: ["types"], sectors: ["list", "records"], stock: ["list", "low"], media: ["list", "get"],
+  blog: ["list", "get"], site_config: ["facts", "theme", "i18n"], ops: ["verify", "alerts", "redirects", "webhooks"],
+  repo_code: ["tree", "read"], preview_inspect: ["inspect", "scroll"],
+};
+const DESTRUCTIVE: Record<string, true> = {
+  "sections.remove": true, "pages.publish": true, "blog.publish": true, "sectors.apply_template": true, "stock.set": true, "repo_code.commit": true,
+};
+
+export interface PolicyContext {
+  allowDirectMainCommit: boolean;
+  allowCorePathEdits: boolean;
+  /** Returns true when a repo path is a core path (see repo.ts classifyRepoPath). */
+  isCorePath?: (path: string) => boolean;
+}
+
+/** Read, write, destructive, or protected (never runs without an explicit setting and a human). */
+export function classifyOperatorCall(call: Pick<OperatorToolCall, "name" | "args">, ctx: PolicyContext): { risk: OperatorRisk; reason: string } {
+  const action = typeof call.args.action === "string" ? call.args.action : "";
+  if (READ_ACTIONS[call.name]?.includes(action)) return { risk: "read", reason: "Read only." };
+  const text = JSON.stringify(call.args).toLowerCase();
+  if (/sektor_(?:users|sessions|api_tokens)|\/api\/(?:auth|tokens|settings\/users)/.test(text)) {
+    return { risk: "protected", reason: "Touches sign-in, sessions or tokens (auth lockout risk)." };
+  }
+  if (/purge/.test(text)) return { risk: "protected", reason: "Purging deletes records without a backup." };
+  if (call.name === "repo_code" && action === "commit") {
+    const target = call.args.target === "direct_main" ? "direct_main" : "branch";
+    if (target === "direct_main" && !ctx.allowDirectMainCommit) return { risk: "protected", reason: "Direct commits to main are turned off in Settings." };
+    const files = Array.isArray(call.args.files) ? call.args.files : [];
+    const core = files.map((file) => (file && typeof file === "object" && typeof (file as { path?: unknown }).path === "string" ? (file as { path: string }).path : ""))
+      .filter((path) => path && ctx.isCorePath?.(path));
+    if (core.length && !ctx.allowCorePathEdits) return { risk: "protected", reason: `Core paths are locked: ${core.slice(0, 3).join(", ")}.` };
+  }
+  if (DESTRUCTIVE[`${call.name}.${action}`]) return { risk: "destructive", reason: "Publishes, removes or overwrites live data." };
+  return { risk: "write", reason: "Changes site data (draft or record)." };
+}
+
+export type PermissionDecision = { decision: "allow" | "ask" | "deny"; risk: OperatorRisk; reason: string };
+
+/** The four modes. Protected calls are denied unless the matching setting is on, and even then they ask. */
+export function evaluateOperatorPermission(mode: OperatorMode, call: Pick<OperatorToolCall, "name" | "args">, ctx: PolicyContext): PermissionDecision {
+  const { risk, reason } = classifyOperatorCall(call, ctx);
+  if (risk === "read") return { decision: "allow", risk, reason };
+  if (risk === "protected") return { decision: "deny", risk, reason };
+  switch (mode) {
+    case "plan": return { decision: "deny", risk, reason: "Plan mode only reads. Approve the plan, then switch modes." };
+    case "manual": return { decision: "ask", risk, reason };
+    case "auto": return { decision: risk === "destructive" ? "ask" : "allow", risk, reason };
+    case "bypass": return { decision: "allow", risk, reason };
+  }
+}
+
+export function nextOperatorMode(mode: OperatorMode): OperatorMode {
+  const order: OperatorMode[] = ["plan", "manual", "auto", "bypass"];
+  return order[(order.indexOf(mode) + 1) % order.length] ?? "manual";
+}
+
+/* ---------------------------- live follow-along ---------------------------- */
+
+const s = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
+const n = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+
+/** Maps every tool call to the exact workspace tab the stage should open. */
+export function deriveAgentFocusTarget(name: OperatorToolName, args: Record<string, unknown>, status: AgentFocusTarget["status"] = "reading"): AgentFocusTarget {
+  const action = s(args.action) ?? "";
+  switch (name) {
+    case "pages":
+    case "sections": {
+      const slug = s(args.slug) ?? "home";
+      const section = args.section && typeof args.section === "object" ? (args.section as { id?: unknown }).id : undefined;
+      const sectionId = s(args.sectionId) ?? s(section);
+      const ops = Array.isArray(args.ops) ? args.ops : [];
+      const firstPath = ops.length && ops[0] && typeof ops[0] === "object" ? s((ops[0] as { path?: unknown }).path) : undefined;
+      return { kind: "page", slug, sectionId, fieldPath: firstPath, label: `${slug === "home" ? "Home" : slug} page${sectionId ? ` → ${sectionId}` : action === "types" ? " → section types" : ""}`, status };
+    }
+    case "sectors": {
+      const slug = s(args.slug) ?? s((args.spec as { slug?: unknown } | undefined)?.slug);
+      const recordId = s(args.id);
+      const data = args.data && typeof args.data === "object" ? (args.data as Record<string, unknown>) : {};
+      const named = s(data.sku) ?? s(data.name) ?? recordId;
+      return { kind: "sector", slug, recordId, label: slug ? `${slug}${named ? ` → ${named}` : ""}` : "Sectors store", status };
+    }
+    case "stock": {
+      const sku = s(args.sku);
+      return { kind: "stock", recordId: sku, label: sku ? `Stock Manager → ${sku}` : action === "low" ? "Stock Manager → low stock" : "Stock Manager", status };
+    }
+    case "media": {
+      const id = s(args.id);
+      return { kind: "media", recordId: id, label: id ? `Media → ${id}` : "Media library", status };
+    }
+    case "blog": {
+      const slug = s(args.slug) ?? s((args.post as { slug?: unknown } | undefined)?.slug);
+      return { kind: "blog", slug, label: slug ? `Blog → ${slug}` : "Blog", status };
+    }
+    case "site_config": {
+      const key = s(args.key);
+      const tab = action === "theme" ? "theme" : action.includes("i18n") ? "languages" : "facts";
+      return { kind: "settings", slug: tab, fieldPath: key, label: `Settings → ${tab}${key ? ` → ${key}` : ""}`, status };
+    }
+    case "ops": {
+      if (action === "redirects" || action === "add_redirect") return { kind: "redirects", recordId: s(args.from), label: `Redirects${s(args.from) ? ` → ${s(args.from)}` : ""}`, status };
+      if (action === "webhooks") return { kind: "webhooks", label: "Webhooks", status };
+      return { kind: "page", slug: s(args.slug) ?? "home", label: action === "alerts" ? "Urgent alerts" : "Site verification", status };
+    }
+    case "repo_code": {
+      const files = Array.isArray(args.files) ? args.files : [];
+      const first = files[0] && typeof files[0] === "object" ? s((files[0] as { path?: unknown }).path) : undefined;
+      const filePath = s(args.path) ?? first;
+      return { kind: "repo", filePath, line: n(args.start), label: filePath ? `Repo → ${filePath}${n(args.start) ? `:${n(args.start)}` : ""}` : "Repo explorer", status };
+    }
+    case "preview_inspect": {
+      const slug = s(args.slug) ?? "home";
+      return { kind: "page", slug, sectionId: s(args.sectionId), label: `Live preview → ${slug}${s(args.sectionId) ? ` → ${s(args.sectionId)}` : ""}`, status };
+    }
+  }
+}
+
+/** Parses `@page:home#hero`, `@sector:slug/rec`, `@stock:SKU`, `@media:id`, `@repo:path` into a focus target. */
+export function parseTargetRef(ref: string): AgentFocusTarget | null {
+  const match = /^@(page|sector|stock|media|repo|blog):([^\s#/]+(?:\/[^\s#]+)?)(?:#([A-Za-z0-9_-]+))?$/.exec(ref.trim());
+  if (!match) return null;
+  const [, kind, rest = "", hash] = match;
+  switch (kind) {
+    case "page": return { kind: "page", slug: rest, sectionId: hash, label: `${rest}${hash ? ` → ${hash}` : ""}`, status: "reading" };
+    case "blog": return { kind: "blog", slug: rest, label: `Blog → ${rest}`, status: "reading" };
+    case "sector": {
+      const [slug, recordId] = rest.split("/");
+      return { kind: "sector", slug, recordId, label: `${slug}${recordId ? ` → ${recordId}` : ""}`, status: "reading" };
+    }
+    case "stock": return { kind: "stock", recordId: rest, label: `Stock → ${rest}`, status: "reading" };
+    case "media": return { kind: "media", recordId: rest, label: `Media → ${rest}`, status: "reading" };
+    default: return { kind: "repo", filePath: rest, label: `Repo → ${rest}`, status: "reading" };
+  }
+}

@@ -100,3 +100,9 @@ const firstEndpoint = sectors[0]?.endpoint || "/api/public/sectors/product-catal
     </div>
   </div>
 </section>
+
+<script>
+  // Only the legacy interactive sections ship this script; pages built from Sektor blocks ship no JS.
+  import { initSiteInteractions } from "../site-interactions";
+  initSiteInteractions();
+</script>

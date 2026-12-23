@@ -4,31 +4,116 @@
     "name": "Sektor",
     "tagline": "One Cloudflare Worker. Stackable Sectors. Five agent tools.",
     "nav": [
-      { "label": "Product", "href": "/" },
-      { "label": "Pricing", "href": "/pricing" },
-      { "label": "About", "href": "/about" },
-      { "label": "Blog", "href": "/blog" }
+      {
+        "label": "Home",
+        "href": "/"
+      },
+      {
+        "label": "Operator",
+        "href": "/#operator"
+      },
+      {
+        "label": "Sectors",
+        "href": "/#sectors"
+      },
+      {
+        "label": "Architecture",
+        "href": "/#architecture"
+      },
+      {
+        "label": "Docs",
+        "href": "/llms.txt"
+      }
     ],
-    "navCta": { "label": "Open admin", "href": "/admin" },
+    "navCta": {
+      "label": "Open admin",
+      "href": "/admin"
+    },
     "footer": {
       "note": "Open source under MIT or Apache 2.0. Built for Cloudflare Workers Free.",
       "links": [
-        { "label": "GitHub", "href": "https://github.com/16JoeTheCoder/Sektor" },
-        { "label": "Security", "href": "https://github.com/16JoeTheCoder/Sektor/security" },
-        { "label": "For agents", "href": "/llms.txt" }
+        {
+          "label": "GitHub",
+          "href": "https://github.com/16JoeTheCoder/Sektor"
+        },
+        {
+          "label": "Security",
+          "href": "https://github.com/16JoeTheCoder/Sektor/security"
+        },
+        {
+          "label": "For agents",
+          "href": "/llms.txt"
+        }
       ]
     }
   },
   "facts": [
-    { "key": "site_name", "label": "Site brand name", "type": "text", "value": "Sektor" },
-    { "key": "site_tagline", "label": "Site tagline", "type": "text", "value": "One Cloudflare Worker. Stackable Sectors. Five agent tools." },
-    { "key": "logo_media_id", "label": "Brand logo media ID", "type": "text", "value": "" },
-    { "key": "productName", "label": "Product name", "type": "text", "value": "Sektor" },
-    { "key": "version", "label": "Version", "type": "text", "value": "2.1.0" },
-    { "key": "toolCount", "label": "Agent tools", "type": "number", "value": 5 },
-    { "key": "moduleCount", "label": "Core Sectors", "type": "number", "value": 6 },
-    { "key": "briefBudget", "label": "Brief token budget", "type": "number", "value": 380 },
-    { "key": "license", "label": "License", "type": "text", "value": "MIT or Apache 2.0" }
+    {
+      "key": "site_name",
+      "label": "Site brand name",
+      "type": "text",
+      "value": "Sektor"
+    },
+    {
+      "key": "site_tagline",
+      "label": "Site tagline",
+      "type": "text",
+      "value": "One Cloudflare Worker. Stackable Sectors. Five agent tools."
+    },
+    {
+      "key": "logo_media_id",
+      "label": "Brand logo media ID",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "key": "productName",
+      "label": "Product name",
+      "type": "text",
+      "value": "Sektor"
+    },
+    {
+      "key": "version",
+      "label": "Version",
+      "type": "text",
+      "value": "2.2.0"
+    },
+    {
+      "key": "toolCount",
+      "label": "Agent tools",
+      "type": "number",
+      "value": 5
+    },
+    {
+      "key": "moduleCount",
+      "label": "Sectors in the store",
+      "type": "number",
+      "value": 18
+    },
+    {
+      "key": "briefBudget",
+      "label": "Brief token budget",
+      "type": "number",
+      "value": 380
+    },
+    {
+      "key": "license",
+      "label": "License",
+      "type": "text",
+      "value": "MIT or Apache 2.0"
+    },
+    {
+      "key": "sectorCount",
+      "label": "Sectors in the store",
+      "type": "number",
+      "value": 18
+    },
+    {
+      "key": "localeCount",
+      "label": "Languages",
+      "type": "number",
+      "value": 2
+    }
   ],
   "sections": [
     {
@@ -37,17 +122,51 @@
       "description": "Opening statement with actions, optional interactive prompt pills, or a product image.",
       "icon": "PanelTop",
       "fields": [
-        { "key": "eyebrow", "label": "Eyebrow", "type": "text", "max": 80 },
-        { "key": "headline", "label": "Headline", "type": "text", "required": true, "min": 4, "max": 90 },
-        { "key": "headlineAccent", "label": "Second line (accent)", "type": "text", "max": 90 },
-        { "key": "lede", "label": "Supporting text", "type": "textarea", "required": true, "max": 280 },
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 80
+        },
+        {
+          "key": "headline",
+          "label": "Headline",
+          "type": "text",
+          "required": true,
+          "min": 4,
+          "max": 90
+        },
+        {
+          "key": "headlineAccent",
+          "label": "Second line (accent)",
+          "type": "text",
+          "max": 90
+        },
+        {
+          "key": "lede",
+          "label": "Supporting text",
+          "type": "textarea",
+          "required": true,
+          "max": 280
+        },
         {
           "key": "primaryCta",
           "label": "Main button",
           "type": "object",
           "fields": [
-            { "key": "label", "label": "Label", "type": "text", "max": 40, "required": true },
-            { "key": "href", "label": "Link", "type": "url", "required": true }
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
           ]
         },
         {
@@ -55,8 +174,19 @@
           "label": "Second button",
           "type": "object",
           "fields": [
-            { "key": "label", "label": "Label", "type": "text", "max": 40, "required": false },
-            { "key": "href", "label": "Link", "type": "url", "required": false }
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": false
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": false
+            }
           ]
         },
         {
@@ -64,22 +194,51 @@
           "label": "Interactive agent prompts",
           "type": "array",
           "max": 6,
-          "item": { "key": "prompt", "label": "Prompt", "type": "text", "max": 64 }
+          "item": {
+            "key": "prompt",
+            "label": "Prompt",
+            "type": "text",
+            "max": 64
+          }
         },
-        { "key": "image", "label": "Product image", "type": "media" },
+        {
+          "key": "image",
+          "label": "Product image",
+          "type": "media"
+        },
         {
           "key": "layout",
           "label": "Layout",
           "type": "select",
           "default": "console",
           "options": [
-            { "value": "console", "label": "Interactive agent console" },
-            { "value": "split", "label": "Text beside image" },
-            { "value": "stacked", "label": "Text above image" }
+            {
+              "value": "console",
+              "label": "Interactive agent console"
+            },
+            {
+              "value": "split",
+              "label": "Text beside image"
+            },
+            {
+              "value": "stacked",
+              "label": "Text above image"
+            }
           ]
         },
-        { "key": "glow", "label": "Glow color", "type": "color", "default": "#2563EB", "help": "Soft ambient light behind the hero." },
-        { "key": "showGrid", "label": "Show grid lines", "type": "boolean", "default": true }
+        {
+          "key": "glow",
+          "label": "Glow color",
+          "type": "color",
+          "default": "#2563EB",
+          "help": "Soft ambient light behind the hero."
+        },
+        {
+          "key": "showGrid",
+          "label": "Show grid lines",
+          "type": "boolean",
+          "default": true
+        }
       ]
     },
     {
@@ -88,9 +247,25 @@
       "description": "Interactive rack of stackable Sectors showing runtime and code tiers.",
       "icon": "Blocks",
       "fields": [
-        { "key": "eyebrow", "label": "Eyebrow", "type": "text", "max": 60 },
-        { "key": "title", "label": "Title", "type": "text", "required": true, "max": 90 },
-        { "key": "intro", "label": "Intro", "type": "textarea", "max": 280 },
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 280
+        },
         {
           "key": "sectors",
           "label": "Sectors",
@@ -103,15 +278,49 @@
             "label": "Sector",
             "type": "object",
             "fields": [
-              { "key": "slug", "label": "Slug", "type": "text", "required": true, "max": 48 },
-              { "key": "name", "label": "Name", "type": "text", "required": true, "max": 48 },
-              { "key": "tier", "label": "Tier label", "type": "text", "required": true, "max": 32 },
-              { "key": "summary", "label": "Summary", "type": "text", "required": true, "max": 140 },
-              { "key": "endpoint", "label": "Route", "type": "text", "max": 80 }
+              {
+                "key": "slug",
+                "label": "Slug",
+                "type": "text",
+                "required": true,
+                "max": 48
+              },
+              {
+                "key": "name",
+                "label": "Name",
+                "type": "text",
+                "required": true,
+                "max": 48
+              },
+              {
+                "key": "tier",
+                "label": "Tier label",
+                "type": "text",
+                "required": true,
+                "max": 32
+              },
+              {
+                "key": "summary",
+                "label": "Summary",
+                "type": "text",
+                "required": true,
+                "max": 140
+              },
+              {
+                "key": "endpoint",
+                "label": "Route",
+                "type": "text",
+                "max": 80
+              }
             ]
           }
         },
-        { "key": "footline", "label": "Status bar note", "type": "text", "max": 160 }
+        {
+          "key": "footline",
+          "label": "Status bar note",
+          "type": "text",
+          "max": 160
+        }
       ]
     },
     {
@@ -120,9 +329,25 @@
       "description": "Interactive 5-tool MCP showcase with safety gates and example calls.",
       "icon": "Bot",
       "fields": [
-        { "key": "eyebrow", "label": "Eyebrow", "type": "text", "max": 60 },
-        { "key": "title", "label": "Title", "type": "text", "required": true, "max": 90 },
-        { "key": "intro", "label": "Intro", "type": "textarea", "max": 280 },
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 280
+        },
         {
           "key": "tools",
           "label": "Tools",
@@ -135,9 +360,27 @@
             "label": "Tool",
             "type": "object",
             "fields": [
-              { "key": "name", "label": "Tool name", "type": "text", "required": true, "max": 32 },
-              { "key": "summary", "label": "Summary", "type": "text", "required": true, "max": 140 },
-              { "key": "example", "label": "Example payload", "type": "text", "required": true, "max": 220 }
+              {
+                "key": "name",
+                "label": "Tool name",
+                "type": "text",
+                "required": true,
+                "max": 32
+              },
+              {
+                "key": "summary",
+                "label": "Summary",
+                "type": "text",
+                "required": true,
+                "max": 140
+              },
+              {
+                "key": "example",
+                "label": "Example payload",
+                "type": "text",
+                "required": true,
+                "max": 220
+              }
             ]
           }
         },
@@ -146,7 +389,12 @@
           "label": "Safety gates",
           "type": "array",
           "max": 6,
-          "item": { "key": "gate", "label": "Gate", "type": "text", "max": 60 }
+          "item": {
+            "key": "gate",
+            "label": "Gate",
+            "type": "text",
+            "max": 60
+          }
         }
       ]
     },
@@ -156,12 +404,45 @@
       "description": "Live interactive proof showing 1:1 sektor.schema.json binding.",
       "icon": "Code2",
       "fields": [
-        { "key": "eyebrow", "label": "Eyebrow", "type": "text", "max": 60 },
-        { "key": "title", "label": "Title", "type": "text", "required": true, "max": 90 },
-        { "key": "intro", "label": "Intro", "type": "textarea", "max": 280 },
-        { "key": "demoHeadline", "label": "Sample headline", "type": "text", "required": true, "max": 80 },
-        { "key": "demoButtonLabel", "label": "Sample button label", "type": "text", "required": true, "max": 40 },
-        { "key": "demoBadge", "label": "Sample badge", "type": "text", "max": 48 }
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 280
+        },
+        {
+          "key": "demoHeadline",
+          "label": "Sample headline",
+          "type": "text",
+          "required": true,
+          "max": 80
+        },
+        {
+          "key": "demoButtonLabel",
+          "label": "Sample button label",
+          "type": "text",
+          "required": true,
+          "max": 40
+        },
+        {
+          "key": "demoBadge",
+          "label": "Sample badge",
+          "type": "text",
+          "max": 48
+        }
       ]
     },
     {
@@ -170,7 +451,12 @@
       "description": "A row of short, checkable numbers.",
       "icon": "Gauge",
       "fields": [
-        { "key": "title", "label": "Title", "type": "text", "max": 90 },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 90
+        },
         {
           "key": "metrics",
           "label": "Metrics",
@@ -183,9 +469,26 @@
             "label": "Metric",
             "type": "object",
             "fields": [
-              { "key": "value", "label": "Value", "type": "text", "required": true, "max": 16 },
-              { "key": "unit", "label": "Unit", "type": "text", "max": 12 },
-              { "key": "label", "label": "Label", "type": "text", "required": true, "max": 80 }
+              {
+                "key": "value",
+                "label": "Value",
+                "type": "text",
+                "required": true,
+                "max": 16
+              },
+              {
+                "key": "unit",
+                "label": "Unit",
+                "type": "text",
+                "max": 12
+              },
+              {
+                "key": "label",
+                "label": "Label",
+                "type": "text",
+                "required": true,
+                "max": 80
+              }
             ]
           }
         },
@@ -195,8 +498,14 @@
           "type": "select",
           "default": "canvas",
           "options": [
-            { "value": "canvas", "label": "Canvas" },
-            { "value": "surface", "label": "Surface" }
+            {
+              "value": "canvas",
+              "label": "Canvas"
+            },
+            {
+              "value": "surface",
+              "label": "Surface"
+            }
           ]
         }
       ]
@@ -207,9 +516,27 @@
       "description": "Capabilities with an icon, a title and one sentence.",
       "icon": "LayoutGrid",
       "fields": [
-        { "key": "title", "label": "Title", "type": "text", "required": true, "max": 90 },
-        { "key": "intro", "label": "Intro", "type": "textarea", "max": 280 },
-        { "key": "columns", "label": "Columns", "type": "number", "default": 3, "min": 2, "max": 4 },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 280
+        },
+        {
+          "key": "columns",
+          "label": "Columns",
+          "type": "number",
+          "default": 3,
+          "min": 2,
+          "max": 4
+        },
         {
           "key": "features",
           "label": "Features",
@@ -228,21 +555,67 @@
                 "type": "select",
                 "default": "Box",
                 "options": [
-                  { "value": "Box", "label": "Box" },
-                  { "value": "Database", "label": "Database" },
-                  { "value": "Image", "label": "Image" },
-                  { "value": "Bot", "label": "Agent" },
-                  { "value": "ShieldCheck", "label": "Shield" },
-                  { "value": "Palette", "label": "Palette" },
-                  { "value": "GitBranch", "label": "Branch" },
-                  { "value": "Rocket", "label": "Rocket" },
-                  { "value": "Layers", "label": "Layers" },
-                  { "value": "Terminal", "label": "Terminal" }
+                  {
+                    "value": "Box",
+                    "label": "Box"
+                  },
+                  {
+                    "value": "Database",
+                    "label": "Database"
+                  },
+                  {
+                    "value": "Image",
+                    "label": "Image"
+                  },
+                  {
+                    "value": "Bot",
+                    "label": "Agent"
+                  },
+                  {
+                    "value": "ShieldCheck",
+                    "label": "Shield"
+                  },
+                  {
+                    "value": "Palette",
+                    "label": "Palette"
+                  },
+                  {
+                    "value": "GitBranch",
+                    "label": "Branch"
+                  },
+                  {
+                    "value": "Rocket",
+                    "label": "Rocket"
+                  },
+                  {
+                    "value": "Layers",
+                    "label": "Layers"
+                  },
+                  {
+                    "value": "Terminal",
+                    "label": "Terminal"
+                  }
                 ]
               },
-              { "key": "title", "label": "Title", "type": "text", "required": true, "max": 60 },
-              { "key": "body", "label": "Description", "type": "textarea", "required": true, "max": 240 },
-              { "key": "href", "label": "Link", "type": "url" }
+              {
+                "key": "title",
+                "label": "Title",
+                "type": "text",
+                "required": true,
+                "max": 60
+              },
+              {
+                "key": "body",
+                "label": "Description",
+                "type": "textarea",
+                "required": true,
+                "max": 240
+              },
+              {
+                "key": "href",
+                "label": "Link",
+                "type": "url"
+              }
             ]
           }
         },
@@ -252,8 +625,14 @@
           "type": "select",
           "default": "canvas",
           "options": [
-            { "value": "canvas", "label": "Canvas" },
-            { "value": "surface", "label": "Surface" }
+            {
+              "value": "canvas",
+              "label": "Canvas"
+            },
+            {
+              "value": "surface",
+              "label": "Surface"
+            }
           ]
         }
       ]
@@ -264,8 +643,19 @@
       "description": "Plans side by side, with one highlighted.",
       "icon": "CreditCard",
       "fields": [
-        { "key": "title", "label": "Title", "type": "text", "required": true, "max": 90 },
-        { "key": "intro", "label": "Intro", "type": "textarea", "max": 280 },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 280
+        },
         {
           "key": "plans",
           "label": "Plans",
@@ -278,31 +668,79 @@
             "label": "Plan",
             "type": "object",
             "fields": [
-              { "key": "name", "label": "Name", "type": "text", "required": true, "max": 40 },
-              { "key": "price", "label": "Price", "type": "text", "required": true, "max": 16 },
-              { "key": "period", "label": "Period", "type": "text", "max": 24 },
-              { "key": "summary", "label": "Summary", "type": "textarea", "max": 200 },
+              {
+                "key": "name",
+                "label": "Name",
+                "type": "text",
+                "required": true,
+                "max": 40
+              },
+              {
+                "key": "price",
+                "label": "Price",
+                "type": "text",
+                "required": true,
+                "max": 16
+              },
+              {
+                "key": "period",
+                "label": "Period",
+                "type": "text",
+                "max": 24
+              },
+              {
+                "key": "summary",
+                "label": "Summary",
+                "type": "textarea",
+                "max": 200
+              },
               {
                 "key": "features",
                 "label": "Included",
                 "type": "array",
                 "max": 10,
-                "item": { "key": "line", "label": "Line", "type": "text", "max": 100 }
+                "item": {
+                  "key": "line",
+                  "label": "Line",
+                  "type": "text",
+                  "max": 100
+                }
               },
               {
                 "key": "cta",
                 "label": "Button",
                 "type": "object",
                 "fields": [
-                  { "key": "label", "label": "Label", "type": "text", "max": 40, "required": true },
-                  { "key": "href", "label": "Link", "type": "url", "required": true }
+                  {
+                    "key": "label",
+                    "label": "Label",
+                    "type": "text",
+                    "max": 40,
+                    "required": true
+                  },
+                  {
+                    "key": "href",
+                    "label": "Link",
+                    "type": "url",
+                    "required": true
+                  }
                 ]
               },
-              { "key": "highlighted", "label": "Highlight this plan", "type": "boolean", "default": false }
+              {
+                "key": "highlighted",
+                "label": "Highlight this plan",
+                "type": "boolean",
+                "default": false
+              }
             ]
           }
         },
-        { "key": "footnote", "label": "Footnote", "type": "textarea", "max": 300 }
+        {
+          "key": "footnote",
+          "label": "Footnote",
+          "type": "textarea",
+          "max": 300
+        }
       ]
     },
     {
@@ -311,15 +749,43 @@
       "description": "One closing message with up to two actions.",
       "icon": "Megaphone",
       "fields": [
-        { "key": "headline", "label": "Headline", "type": "text", "required": true, "max": 90 },
-        { "key": "body", "label": "Supporting text", "type": "textarea", "max": 240 },
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "headline",
+          "label": "Headline",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "body",
+          "label": "Supporting text",
+          "type": "textarea",
+          "max": 240
+        },
         {
           "key": "primaryCta",
           "label": "Main button",
           "type": "object",
           "fields": [
-            { "key": "label", "label": "Label", "type": "text", "max": 40, "required": true },
-            { "key": "href", "label": "Link", "type": "url", "required": true }
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
           ]
         },
         {
@@ -327,11 +793,44 @@
           "label": "Second button",
           "type": "object",
           "fields": [
-            { "key": "label", "label": "Label", "type": "text", "max": 40, "required": false },
-            { "key": "href", "label": "Link", "type": "url", "required": false }
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": false
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": false
+            }
           ]
         },
-        { "key": "background", "label": "Background color", "type": "color", "default": "#12234A", "contrastWith": "ink" }
+        {
+          "key": "background",
+          "label": "Background color",
+          "type": "color",
+          "default": "#12234A",
+          "contrastWith": "ink"
+        },
+        {
+          "key": "variant",
+          "label": "Variant",
+          "type": "select",
+          "options": [
+            {
+              "value": "band",
+              "label": "Band"
+            },
+            {
+              "value": "launch",
+              "label": "Footer launch"
+            }
+          ],
+          "default": "band"
+        }
       ]
     },
     {
@@ -340,20 +839,838 @@
       "description": "Long-form Markdown with an optional image.",
       "icon": "BookOpenText",
       "fields": [
-        { "key": "title", "label": "Title", "type": "text", "required": true, "max": 90 },
-        { "key": "body", "label": "Story", "type": "markdown", "required": true, "max": 12000 },
-        { "key": "image", "label": "Image", "type": "media" },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "body",
+          "label": "Story",
+          "type": "markdown",
+          "required": true,
+          "max": 12000
+        },
+        {
+          "key": "image",
+          "label": "Image",
+          "type": "media"
+        },
         {
           "key": "imageSide",
           "label": "Image side",
           "type": "select",
           "default": "right",
           "options": [
-            { "value": "left", "label": "Left" },
-            { "value": "right", "label": "Right" }
+            {
+              "value": "left",
+              "label": "Left"
+            },
+            {
+              "value": "right",
+              "label": "Right"
+            }
           ]
         },
-        { "key": "sourceFact", "label": "Closing fact", "type": "fact_ref", "help": "Shown as a highlighted line under the story." }
+        {
+          "key": "sourceFact",
+          "label": "Closing fact",
+          "type": "fact_ref",
+          "help": "Shown as a highlighted line under the story."
+        }
+      ]
+    },
+    {
+      "type": "hero-monolith",
+      "label": "Monolith hero",
+      "description": "Full-viewport atmospheric stage with a glowing vertical beam, oversized headline and flanking proof metrics.",
+      "icon": "RectangleVertical",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "headline",
+          "label": "Headline",
+          "type": "text",
+          "required": true,
+          "min": 4,
+          "max": 60
+        },
+        {
+          "key": "headlineSecond",
+          "label": "Headline second line",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtitle",
+          "type": "textarea",
+          "max": 200
+        },
+        {
+          "key": "metrics",
+          "label": "Proof metrics",
+          "type": "array",
+          "max": 4,
+          "item": {
+            "key": "stat",
+            "label": "Stat",
+            "type": "object",
+            "fields": [
+              {
+                "key": "value",
+                "label": "Value",
+                "type": "text",
+                "required": true,
+                "max": 32
+              },
+              {
+                "key": "unit",
+                "label": "Unit",
+                "type": "text",
+                "max": 12
+              },
+              {
+                "key": "label",
+                "label": "Label",
+                "type": "text",
+                "required": true,
+                "max": 80
+              }
+            ]
+          }
+        },
+        {
+          "key": "trigger",
+          "label": "Beam link",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": false
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": false
+            }
+          ]
+        },
+        {
+          "key": "beamColor",
+          "label": "Beam color",
+          "type": "color",
+          "default": "#E83B1F"
+        }
+      ]
+    },
+    {
+      "type": "brutalist-grid",
+      "label": "Brutalist grid",
+      "description": "Interlocking bone blocks spelling a statement, CAD leader lines into a schematic, engineering copy and a CTA bar.",
+      "icon": "LayoutGrid",
+      "fields": [
+        {
+          "key": "rows",
+          "label": "Rows",
+          "type": "array",
+          "required": true,
+          "min": 1,
+          "max": 4,
+          "item": {
+            "key": "row",
+            "label": "Row",
+            "type": "object",
+            "fields": [
+              {
+                "key": "cells",
+                "label": "Cells",
+                "type": "array",
+                "required": true,
+                "min": 1,
+                "max": 6,
+                "item": {
+                  "key": "cell",
+                  "label": "Cell",
+                  "type": "object",
+                  "fields": [
+                    {
+                      "key": "word",
+                      "label": "Word",
+                      "type": "text",
+                      "max": 16
+                    },
+                    {
+                      "key": "label",
+                      "label": "Corner label",
+                      "type": "text",
+                      "max": 32
+                    },
+                    {
+                      "key": "span",
+                      "label": "Width (1-6)",
+                      "type": "number",
+                      "min": 1,
+                      "max": 6,
+                      "default": 1
+                    },
+                    {
+                      "key": "tone",
+                      "label": "Tone",
+                      "type": "select",
+                      "options": [
+                        {
+                          "value": "bone",
+                          "label": "Bone"
+                        },
+                        {
+                          "value": "accent",
+                          "label": "Accent word"
+                        },
+                        {
+                          "value": "void",
+                          "label": "Empty"
+                        }
+                      ],
+                      "default": "bone"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "key": "schematic",
+          "label": "Schematic",
+          "type": "select",
+          "options": [
+            {
+              "value": "architecture",
+              "label": "Single-Worker architecture"
+            },
+            {
+              "value": "none",
+              "label": "None"
+            }
+          ],
+          "default": "architecture"
+        },
+        {
+          "key": "copy",
+          "label": "Engineering copy",
+          "type": "array",
+          "max": 4,
+          "item": {
+            "key": "paragraph",
+            "label": "Paragraph",
+            "type": "textarea",
+            "max": 280
+          }
+        },
+        {
+          "key": "cta",
+          "label": "CTA bar",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": false
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "bento-grid",
+      "label": "Bento grid",
+      "description": "Asymmetric bento of feature cards, each with its own live CSS visual.",
+      "icon": "LayoutDashboard",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 280
+        },
+        {
+          "key": "cards",
+          "label": "Cards",
+          "type": "array",
+          "required": true,
+          "min": 1,
+          "max": 8,
+          "item": {
+            "key": "card",
+            "label": "Card",
+            "type": "object",
+            "fields": [
+              {
+                "key": "kicker",
+                "label": "Kicker",
+                "type": "text",
+                "max": 32
+              },
+              {
+                "key": "title",
+                "label": "Title",
+                "type": "text",
+                "required": true,
+                "max": 60
+              },
+              {
+                "key": "body",
+                "label": "Body",
+                "type": "textarea",
+                "max": 240
+              },
+              {
+                "key": "size",
+                "label": "Size",
+                "type": "select",
+                "options": [
+                  {
+                    "value": "sm",
+                    "label": "Small"
+                  },
+                  {
+                    "value": "md",
+                    "label": "Medium"
+                  },
+                  {
+                    "value": "lg",
+                    "label": "Large"
+                  },
+                  {
+                    "value": "xl",
+                    "label": "Extra large"
+                  }
+                ],
+                "default": "md"
+              },
+              {
+                "key": "visual",
+                "label": "Visual",
+                "type": "select",
+                "options": [
+                  {
+                    "value": "none",
+                    "label": "None"
+                  },
+                  {
+                    "value": "stream",
+                    "label": "Tool stream"
+                  },
+                  {
+                    "value": "modes",
+                    "label": "Permission modes"
+                  },
+                  {
+                    "value": "rewind",
+                    "label": "Turn rewind"
+                  },
+                  {
+                    "value": "follow",
+                    "label": "Live follow-along"
+                  },
+                  {
+                    "value": "target",
+                    "label": "Click to target"
+                  },
+                  {
+                    "value": "tiers",
+                    "label": "Tier A/B/C"
+                  },
+                  {
+                    "value": "keys",
+                    "label": "One key, full repo"
+                  }
+                ],
+                "default": "none"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "split-media",
+      "label": "Split media",
+      "description": "Text beside a full-fit image.",
+      "icon": "Columns2",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "body",
+          "label": "Body",
+          "type": "markdown",
+          "max": 4000
+        },
+        {
+          "key": "image",
+          "label": "Image",
+          "type": "media"
+        },
+        {
+          "key": "reverse",
+          "label": "Image on the left",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "cta",
+          "label": "Button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": false
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "stat-bar",
+      "label": "Stat bar",
+      "description": "A row of large tabular metrics.",
+      "icon": "Gauge",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 90
+        },
+        {
+          "key": "stats",
+          "label": "Stats",
+          "type": "array",
+          "required": true,
+          "min": 1,
+          "max": 6,
+          "item": {
+            "key": "stat",
+            "label": "Stat",
+            "type": "object",
+            "fields": [
+              {
+                "key": "value",
+                "label": "Value",
+                "type": "text",
+                "required": true,
+                "max": 32
+              },
+              {
+                "key": "unit",
+                "label": "Unit",
+                "type": "text",
+                "max": 12
+              },
+              {
+                "key": "label",
+                "label": "Label",
+                "type": "text",
+                "required": true,
+                "max": 80
+              }
+            ]
+          }
+        },
+        {
+          "key": "tone",
+          "label": "Tone",
+          "type": "select",
+          "options": [
+            {
+              "value": "dark",
+              "label": "Dark"
+            },
+            {
+              "value": "bone",
+              "label": "Bone"
+            },
+            {
+              "value": "accent",
+              "label": "Accent"
+            }
+          ],
+          "default": "dark"
+        }
+      ]
+    },
+    {
+      "type": "comparison-table",
+      "label": "Comparison table",
+      "description": "Rows against columns, with highlighted rows.",
+      "icon": "Table2",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 280
+        },
+        {
+          "key": "columns",
+          "label": "Columns",
+          "type": "array",
+          "required": true,
+          "min": 1,
+          "max": 6,
+          "item": {
+            "key": "column",
+            "label": "Column",
+            "type": "text",
+            "max": 40
+          }
+        },
+        {
+          "key": "rows",
+          "label": "Rows",
+          "type": "array",
+          "required": true,
+          "min": 1,
+          "max": 20,
+          "item": {
+            "key": "row",
+            "label": "Row",
+            "type": "object",
+            "fields": [
+              {
+                "key": "label",
+                "label": "Label",
+                "type": "text",
+                "required": true,
+                "max": 60
+              },
+              {
+                "key": "values",
+                "label": "Values",
+                "type": "array",
+                "max": 6,
+                "item": {
+                  "key": "value",
+                  "label": "Value",
+                  "type": "text",
+                  "max": 60
+                }
+              },
+              {
+                "key": "highlight",
+                "label": "Highlight",
+                "type": "boolean",
+                "default": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "faq-accordion",
+      "label": "FAQ accordion",
+      "description": "Native disclosure accordion, zero JavaScript.",
+      "icon": "CircleHelp",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "items",
+          "label": "Questions",
+          "type": "array",
+          "required": true,
+          "min": 1,
+          "max": 20,
+          "item": {
+            "key": "item",
+            "label": "Question",
+            "type": "object",
+            "fields": [
+              {
+                "key": "question",
+                "label": "Question",
+                "type": "text",
+                "required": true,
+                "max": 160
+              },
+              {
+                "key": "answer",
+                "label": "Answer",
+                "type": "textarea",
+                "required": true,
+                "max": 1200
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "testimonial-strip",
+      "label": "Testimonial strip",
+      "description": "Quotes with names and roles.",
+      "icon": "Quote",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 90
+        },
+        {
+          "key": "quotes",
+          "label": "Quotes",
+          "type": "array",
+          "required": true,
+          "min": 1,
+          "max": 6,
+          "item": {
+            "key": "quote",
+            "label": "Quote",
+            "type": "object",
+            "fields": [
+              {
+                "key": "quote",
+                "label": "Quote",
+                "type": "textarea",
+                "required": true,
+                "max": 400
+              },
+              {
+                "key": "name",
+                "label": "Name",
+                "type": "text",
+                "required": true,
+                "max": 80
+              },
+              {
+                "key": "role",
+                "label": "Role",
+                "type": "text",
+                "max": 80
+              },
+              {
+                "key": "avatar",
+                "label": "Avatar",
+                "type": "media"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "gallery-grid",
+      "label": "Gallery grid",
+      "description": "Full-fit images on a neutral matte.",
+      "icon": "Images",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 90
+        },
+        {
+          "key": "columns",
+          "label": "Columns",
+          "type": "number",
+          "min": 2,
+          "max": 4,
+          "default": 3
+        },
+        {
+          "key": "images",
+          "label": "Images",
+          "type": "array",
+          "required": true,
+          "min": 1,
+          "max": 24,
+          "item": {
+            "key": "image",
+            "label": "Image",
+            "type": "media"
+          }
+        }
+      ]
+    },
+    {
+      "type": "rich-markdown",
+      "label": "Rich markdown",
+      "description": "Long-form Markdown with safe rendering.",
+      "icon": "FileText",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 90
+        },
+        {
+          "key": "body",
+          "label": "Body",
+          "type": "markdown",
+          "required": true,
+          "max": 20000
+        },
+        {
+          "key": "width",
+          "label": "Width",
+          "type": "select",
+          "options": [
+            {
+              "value": "narrow",
+              "label": "Narrow"
+            },
+            {
+              "value": "wide",
+              "label": "Wide"
+            }
+          ],
+          "default": "narrow"
+        }
+      ]
+    },
+    {
+      "type": "block-tree",
+      "label": "Block tree",
+      "description": "Agent-composed layout from a sanitized node tree (stack, grid, card, heading, text, badge, metric, button, image, divider, spacer).",
+      "icon": "Network",
+      "fields": [
+        {
+          "key": "label",
+          "label": "Label",
+          "type": "text",
+          "max": 80
+        },
+        {
+          "key": "tree",
+          "label": "Tree",
+          "type": "object",
+          "help": "Validated by sanitizeBlockTree: no HTML, no scripts, depth 6, 80 nodes.",
+          "fields": [
+            {
+              "key": "type",
+              "label": "Root node",
+              "type": "select",
+              "options": [
+                {
+                  "value": "stack",
+                  "label": "Stack"
+                },
+                {
+                  "value": "grid",
+                  "label": "Grid"
+                },
+                {
+                  "value": "card",
+                  "label": "Card"
+                }
+              ],
+              "default": "stack"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sector-matrix",
+      "label": "Sector matrix",
+      "description": "The installable Sectors from the registry, grouped by category, with a cost proof.",
+      "icon": "Blocks",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 280
+        },
+        {
+          "key": "proofValue",
+          "label": "Proof value",
+          "type": "text",
+          "max": 16
+        },
+        {
+          "key": "proofLabel",
+          "label": "Proof label",
+          "type": "text",
+          "max": 80
+        }
       ]
     }
   ],
@@ -362,154 +1679,264 @@
       "slug": "home",
       "title": "Home",
       "seo": {
-        "title": "Sektor v2.1: One Cloudflare Worker CMS with Stackable Sectors",
-        "description": "Sektor runs your public Astro 7 site, React 19 admin, stackable Sectors, R2 backups, and 5-tool MCP server in a single Cloudflare Worker."
+        "title": "Sektor: one Worker CMS built for agents",
+        "description": "Open-source CMS that runs in a single Cloudflare Worker: 5 MCP tools, 18 stackable Sectors, a BYOK Operator that edits your site while you watch, on Workers Free."
       },
       "sections": [
         {
           "id": "hero",
-          "type": "hero",
+          "type": "hero-monolith",
           "props": {
-            "eyebrow": "v{{facts.version}} · {{facts.license}} · One Cloudflare Worker",
-            "headline": "Breaks in sectors.",
-            "headlineAccent": "Fixes in one.",
-            "lede": "{{facts.productName}} runs your Astro pages, React admin, stackable Sectors, and {{facts.toolCount}} MCP tools in one Cloudflare Worker. Every headline, metric, and catalogue SKU stays 1:1 bound to your schema.",
-            "primaryCta": { "label": "Open the admin", "href": "/admin" },
-            "secondaryCta": { "label": "See pricing", "href": "/pricing" },
-            "pills": [
-              "add a product SKU to catalogue",
-              "update hero headline & publish",
-              "check contrast before shipping",
-              "roll back last agent edit"
+            "eyebrow": "Sektor v{{facts.version}}",
+            "headline": {
+              "$i18n": {
+                "en": "One Worker CMS",
+                "id": "Satu Worker CMS"
+              }
+            },
+            "headlineSecond": {
+              "$i18n": {
+                "en": "Built for agents",
+                "id": "Dibuat untuk agen"
+              }
+            },
+            "subtitle": {
+              "$i18n": {
+                "en": "Pages, Sectors, stock and media in a single Cloudflare Worker. Agents edit through five tools. You watch every change land.",
+                "id": "Halaman, Sektor, stok, dan media dalam satu Cloudflare Worker. Agen mengedit lewat lima alat. Anda melihat setiap perubahan terjadi."
+              }
+            },
+            "metrics": [
+              {
+                "value": "{{facts.briefBudget}}",
+                "unit": "tok",
+                "label": "L0 ceiling"
+              },
+              {
+                "value": "{{facts.toolCount}}",
+                "unit": "tools",
+                "label": "MCP ceiling"
+              },
+              {
+                "value": "{{facts.sectorCount}}",
+                "unit": "sectors",
+                "label": "Modular store"
+              }
             ],
-            "image": { "url": "", "alt": "" },
-            "layout": "console",
-            "glow": "#2563EB",
-            "showGrid": true
+            "trigger": {
+              "label": "Discover architecture",
+              "href": "#architecture"
+            },
+            "beamColor": "#E83B1F"
           }
         },
         {
-          "id": "metrics",
-          "type": "metrics-strip",
+          "id": "architecture",
+          "type": "brutalist-grid",
           "props": {
-            "title": "Engineered for Cloudflare Workers Free",
-            "metrics": [
-              { "value": "1", "unit": "", "label": "Cloudflare Worker per site (SSR + API + Admin + MCP)" },
-              { "value": "5", "unit": "", "label": "MCP tools covering every content and Sector workflow" },
-              { "value": "380", "unit": "tok", "label": "Maximum L0 site brief budget with Sectors active" },
-              { "value": "0", "unit": "KB", "label": "Admin, React, or chart code shipped to public visitors" }
+            "rows": [
+              {
+                "cells": [
+                  {
+                    "word": "Built",
+                    "label": "[01]",
+                    "span": 2,
+                    "tone": "bone"
+                  },
+                  {
+                    "word": "",
+                    "label": "Plan-driven",
+                    "span": 1,
+                    "tone": "bone"
+                  },
+                  {
+                    "word": "to",
+                    "label": "",
+                    "span": 1,
+                    "tone": "bone"
+                  },
+                  {
+                    "word": "",
+                    "label": "Edge native",
+                    "span": 2,
+                    "tone": "bone"
+                  }
+                ]
+              },
+              {
+                "cells": [
+                  {
+                    "word": "",
+                    "label": "Zero bloat",
+                    "span": 1,
+                    "tone": "bone"
+                  },
+                  {
+                    "word": "Deliver",
+                    "label": "[02]",
+                    "span": 3,
+                    "tone": "bone"
+                  },
+                  {
+                    "word": "",
+                    "label": "",
+                    "span": 2,
+                    "tone": "void"
+                  }
+                ]
+              },
+              {
+                "cells": [
+                  {
+                    "word": "Designed",
+                    "label": "[03]",
+                    "span": 3,
+                    "tone": "bone"
+                  },
+                  {
+                    "word": "to",
+                    "label": "",
+                    "span": 1,
+                    "tone": "bone"
+                  },
+                  {
+                    "word": "Perform",
+                    "label": "MCP x5",
+                    "span": 2,
+                    "tone": "accent"
+                  }
+                ]
+              }
             ],
-            "tone": "surface"
-          },
-          "bindings": {
-            "/metrics/1/value": "toolCount",
-            "/metrics/2/value": "briefBudget"
+            "schematic": "architecture",
+            "copy": [
+              "Every request lands on one Worker. Hono answers the API and the five MCP tools, Astro renders the public site, React runs only inside /admin.",
+              "D1 holds pages, Sectors and stock, KV caches the L0 brief, R2 keeps media and backups. GitHub is Tier C: agents commit code only through a guarded repo API."
+            ],
+            "cta": {
+              "label": "Deploy Sektor free",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            }
+          }
+        },
+        {
+          "id": "operator",
+          "type": "bento-grid",
+          "props": {
+            "eyebrow": "Sektor Operator",
+            "title": "Watch the agent work, tab by tab",
+            "intro": "Bring your own key. The Operator plans, asks, edits and opens the exact tab it is touching, so nothing happens off-screen.",
+            "cards": [
+              {
+                "kicker": "BYOK",
+                "title": "Any model, your key",
+                "body": "Anthropic, OpenCode Go, OpenAI, Gemini, OpenRouter or any compatible endpoint. Keys stay encrypted in D1.",
+                "size": "lg",
+                "visual": "stream"
+              },
+              {
+                "kicker": "Permissions",
+                "title": "Plan, Manual, Auto, Bypass",
+                "body": "Shift+Tab through four modes. Protected actions always stop and ask.",
+                "size": "md",
+                "visual": "modes"
+              },
+              {
+                "kicker": "Live follow-along",
+                "title": "The right tab opens itself",
+                "body": "Edit a section and the preview scrolls to it. Touch a SKU and the stock row flashes.",
+                "size": "xl",
+                "visual": "follow"
+              },
+              {
+                "kicker": "Checkpoints",
+                "title": "Rewind any turn",
+                "body": "Every turn is a compound checkpoint across pages, facts, theme, Sectors and stock.",
+                "size": "sm",
+                "visual": "rewind"
+              },
+              {
+                "kicker": "Click to target",
+                "title": "Point at it, then ask",
+                "body": "Crosshair any element in the live preview to pin it as @target.",
+                "size": "sm",
+                "visual": "target"
+              },
+              {
+                "kicker": "Tier A / B / C",
+                "title": "Sections without a push",
+                "body": "Twelve primitives, sanitized block trees, and full-repo commits when you allow them.",
+                "size": "md",
+                "visual": "tiers"
+              },
+              {
+                "kicker": "One key",
+                "title": "Full repo, guarded",
+                "body": "repo:read and repo:write scopes. Core paths and direct main commits stay locked until you open them.",
+                "size": "md",
+                "visual": "keys"
+              }
+            ]
           }
         },
         {
           "id": "sectors",
-          "type": "sector-showcase",
+          "type": "sector-matrix",
           "props": {
-            "eyebrow": "01 · Stackable Sectors",
-            "title": "Add features without redeploying.",
-            "intro": "Install Tier 1 Runtime Sectors in under 100 ms or activate Tier 2 Code Sectors for custom endpoints and admin inboxes. Click any Sector below to inspect its isolation and route.",
-            "sectors": [
-              { "slug": "product-catalogue", "name": "Product Catalogue", "tier": "Runtime · Instant", "summary": "Typed SKUs, stock badges, Markdown specs, and public JSON feed.", "endpoint": "/api/public/sectors/product-catalogue" },
-              { "slug": "lead-forms", "name": "Lead Forms", "tier": "Code Sector", "summary": "Honeypot spam guard, rate limiting, HTTPS webhooks, and Admin Inbox.", "endpoint": "/api/sectors/lead-forms/submit" },
-              { "slug": "dealer-locator", "name": "Dealer Locator", "tier": "Runtime · Instant", "summary": "Multi-branch addresses, lat/lng coordinates, and WhatsApp links.", "endpoint": "/api/public/sectors/dealer-locator" },
-              { "slug": "testimonials", "name": "Testimonials", "tier": "Runtime · Instant", "summary": "Verified customer quotes with ratings and R2 avatars.", "endpoint": "/api/public/sectors/testimonials" },
-              { "slug": "faq-builder", "name": "FAQ Builder", "tier": "Runtime · Instant", "summary": "Categorized Markdown Q&A with deterministic sort ordering.", "endpoint": "/api/public/sectors/faq-builder" },
-              { "slug": "seo-pack", "name": "SEO Pack", "tier": "Runtime · Instant", "summary": "Per-route JSON-LD structured data and OpenGraph defaults.", "endpoint": "/api/public/sectors/seo-pack" }
-            ],
-            "footline": "Public site stays UP even if an individual Sector is disabled or rolled back."
+            "eyebrow": "Stackable Sectors",
+            "title": "{{facts.sectorCount}} Sectors, installed in one click",
+            "intro": "Catalogue with industry templates, stock with live sync, lead forms, redirects, signed webhooks and more. Runtime Sectors install in under 100 ms with no redeploy.",
+            "proofValue": "$0",
+            "proofLabel": "per month on Workers Free"
           }
         },
         {
-          "id": "tools",
-          "type": "tools-rail",
+          "id": "proof",
+          "type": "stat-bar",
           "props": {
-            "eyebrow": "02 · Five-Tool MCP",
-            "title": "Five tools. Nothing else.",
-            "intro": "Agents work through the exact same schema, contrast, and revision guards as human editors—within a {{facts.briefBudget}}-token site brief.",
-            "tools": [
-              { "name": "site_brief", "summary": "Whole site map, facts, and installed Sectors in <= 380 tokens.", "example": "{ \"refresh\": false } -> pages, theme, installedSectors, rev map" },
-              { "name": "cms_read", "summary": "Fetch only the page, section schema, or Sector records needed.", "example": "{ \"target\": \"records\", \"slug\": \"product-catalogue\", \"limit\": 10 }" },
-              { "name": "cms_patch", "summary": "RFC 6902 JSON Patch with _rev lock, dryRun diff, and APCA checks.", "example": "{ \"mode\": \"page\", \"slug\": \"home\", \"_rev\": 2, \"ops\": [...] }" },
-              { "name": "cms_verify", "summary": "Score launch readiness (SEO, alt text, links, contrast) before publish.", "example": "{ \"scope\": \"page\", \"slug\": \"home\" } -> score 100/100, passed: true" },
-              { "name": "cms_memory", "summary": "Cascade canonical facts, manage branches, or roll back any snapshot.", "example": "{ \"action\": \"flight_rollback\", \"id\": \"snap_01\" }" }
-            ],
-            "gates": ["Optimistic _rev lock", "Dry-run diff preview", "APCA contrast gate", "One-click rollback"]
-          }
-        },
-        {
-          "id": "schema",
-          "type": "schema-preview",
-          "props": {
-            "eyebrow": "03 · One Schema, Two Surfaces",
-            "title": "Write the schema. Get the admin.",
-            "intro": "Every section on this page is declared once in sektor.schema.json. Edit a variable in the form or via MCP and the live Astro route stays in sync.",
-            "demoHeadline": "Built to merge into your existing site",
-            "demoButtonLabel": "Inspect sektor.schema.json",
-            "demoBadge": "1:1 Schema Bound · 0 Drift"
-          }
-        },
-        {
-          "id": "features",
-          "type": "feature-grid",
-          "props": {
-            "title": "Production operations without the stack tax",
-            "intro": "Starts with {{facts.moduleCount}} core Sectors, R2 backups, path-scoped upgrades, and five APCA-checked admin themes.",
-            "columns": 3,
-            "features": [
+            "title": "",
+            "stats": [
               {
-                "icon": "Layers",
-                "title": "Core vs. site upgrade boundary",
-                "body": "sektor.core-files.json separates core upgrades from your site pages, schema, and custom Sectors so auto-updates never overwrite your brand.",
-                "href": ""
+                "value": "0",
+                "unit": "KB",
+                "label": "JS on landing pages"
               },
               {
-                "icon": "Database",
-                "title": "R2 backups and atomic revert",
-                "body": "Snapshot D1 content tables to R2 with SHA-256 checksums and revert atomically in one click while keeping active users signed in.",
-                "href": ""
+                "value": "{{facts.localeCount}}",
+                "unit": "+",
+                "label": "Languages per site"
               },
               {
-                "icon": "Palette",
-                "title": "Five APCA-verified themes",
-                "body": "Switch between Slate Blue, Obsidian Carbon, Midnight Cobalt, Architectural Vellum, and Crisp Paper without contrast regressions.",
-                "href": ""
+                "value": "25k",
+                "unit": "iter",
+                "label": "PBKDF2 tuned for Workers Free"
               },
               {
-                "icon": "ShieldCheck",
-                "title": "Workers Free PBKDF2 & RBAC",
-                "body": "Default 25,000 PBKDF2 iterations fit comfortably inside Workers Free CPU limits, with strict owner, editor, and viewer permissions.",
-                "href": ""
-              },
-              {
-                "icon": "Image",
-                "title": "R2 media with usage tracking",
-                "body": "Ingest local assets via CLI with SHA-256 deduplication, set focal points, and see every page referencing a file before deletion.",
-                "href": ""
-              },
-              {
-                "icon": "Terminal",
-                "title": "Zero public JavaScript bloat",
-                "body": "Visitors receive pure Astro 7 SSR HTML and lean CSS—zero React, zero Recharts, and zero admin bundles ever touch public routes.",
-                "href": ""
+                "value": "1",
+                "unit": "Worker",
+                "label": "API, MCP, admin, site"
               }
             ],
-            "tone": "surface"
+            "tone": "bone"
           }
         },
         {
-          "id": "cta",
+          "id": "launch",
           "type": "cta-banner",
           "props": {
-            "headline": "Read every line. Deploy in four commands.",
-            "body": "{{facts.productName}} v{{facts.version}} runs on your own Cloudflare account under {{facts.license}}. Fork it, inspect it, and merge it into your production site.",
-            "primaryCta": { "label": "View on GitHub", "href": "https://github.com/16JoeTheCoder/Sektor" },
-            "secondaryCta": { "label": "Open admin demo", "href": "/admin" },
-            "background": "#12234A"
+            "eyebrow": "",
+            "headline": "Have a site to ship? Launch on Sektor.",
+            "body": "Fork it, deploy it with four commands, and hand your agents a key. Open source under {{facts.license}}.",
+            "primaryCta": {
+              "label": "Start on GitHub",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            },
+            "secondaryCta": {
+              "label": "Open admin",
+              "href": "/admin"
+            },
+            "background": "#141416",
+            "variant": "launch"
           }
         }
       ]
@@ -530,10 +1957,19 @@
             "headline": "The software is free.",
             "headlineAccent": "Your account, your data.",
             "lede": "{{facts.productName}} is open source under {{facts.license}}. Run it on your own Cloudflare account with zero paid add-ons required.",
-            "primaryCta": { "label": "Get the code", "href": "https://github.com/16JoeTheCoder/Sektor" },
-            "secondaryCta": { "label": "Open admin", "href": "/admin" },
+            "primaryCta": {
+              "label": "Get the code",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            },
+            "secondaryCta": {
+              "label": "Open admin",
+              "href": "/admin"
+            },
             "pills": [],
-            "image": { "url": "", "alt": "" },
+            "image": {
+              "url": "",
+              "alt": ""
+            },
             "layout": "stacked",
             "glow": "#2563EB",
             "showGrid": true
@@ -555,9 +1991,12 @@
                   "100,000 requests per day",
                   "5 GB D1 SQLite storage",
                   "10 GB R2 media & backups",
-                  "All 6 Sectors & 5-tool MCP"
+                  "All 18 Sectors & 5-tool MCP"
                 ],
-                "cta": { "label": "Start free", "href": "https://github.com/16JoeTheCoder/Sektor" },
+                "cta": {
+                  "label": "Start free",
+                  "href": "https://github.com/16JoeTheCoder/Sektor"
+                },
                 "highlighted": true
               },
               {
@@ -571,7 +2010,10 @@
                   "Usage-based D1 & R2 scaling",
                   "Path-scoped GitHub auto-upgrades"
                 ],
-                "cta": { "label": "Cloudflare pricing", "href": "https://developers.cloudflare.com/workers/platform/pricing/" },
+                "cta": {
+                  "label": "Cloudflare pricing",
+                  "href": "https://developers.cloudflare.com/workers/platform/pricing/"
+                },
                 "highlighted": false
               }
             ],
@@ -584,8 +2026,14 @@
           "props": {
             "headline": "Test locally before deploying",
             "body": "Boot the unified Worker on your machine with local D1, KV, and R2 via Wrangler. Nothing touches Cloudflare until you deploy.",
-            "primaryCta": { "label": "Open the admin", "href": "/admin" },
-            "secondaryCta": { "label": "Read the story", "href": "/about" },
+            "primaryCta": {
+              "label": "Open the admin",
+              "href": "/admin"
+            },
+            "secondaryCta": {
+              "label": "Read the story",
+              "href": "/about"
+            },
             "background": "#12234A"
           }
         }
@@ -605,7 +2053,10 @@
           "props": {
             "title": "Why one Worker beats a plugin stack",
             "body": "Traditional CMS stacks split your site across a host, a plugin runtime, an asset CDN, and a separate frontend build. When something breaks, half your time goes to finding which layer drifted.\n\nSektor v{{facts.version}} puts the entire stack into one TypeScript Cloudflare Worker. Hono serves the REST API, R2 media streaming, and 5-tool MCP server. Astro 7 renders fast, zero-bloat public HTML. React 19 runs the admin studio at `/admin`—never bundled into public routes.\n\n## Stackable Sectors without redeploys\n\nNeed a product catalogue, dealer locator, FAQ, or lead intake inbox? Install a Sector from the built-in store. Tier 1 Runtime Sectors activate in D1 in under 100 ms; Tier 2 Code Sectors wire hardened custom endpoints like SSRF-protected lead webhooks.\n\n## Safe upgrades for real production sites\n\n`sektor.core-files.json` freezes the boundary between core CMS files and your site's pages, components, and schema. Upgrades snapshot D1 to R2 first and never touch your site-owned files.",
-            "image": { "url": "", "alt": "" },
+            "image": {
+              "url": "",
+              "alt": ""
+            },
             "imageSide": "right",
             "sourceFact": "license"
           }
@@ -618,10 +2069,30 @@
             "intro": "",
             "columns": 2,
             "features": [
-              { "icon": "Terminal", "title": "TypeScript end to end", "body": "One frozen contracts file shared across core, server, admin, public Astro pages, and CLI.", "href": "" },
-              { "icon": "Database", "title": "Your Cloudflare account", "body": "All rows live in your D1 database and R2 bucket. Zero third-party SaaS lock-in.", "href": "" },
-              { "icon": "Rocket", "title": "White-label merge ready", "body": "Site name, tagline, logo, and theme resolve from D1 so any business site can adopt Sektor cleanly.", "href": "" },
-              { "icon": "GitBranch", "title": "Reversible by default", "body": "Page revisions, MCP flight snapshots, and full R2 D1 backups make every change safely reversible.", "href": "" }
+              {
+                "icon": "Terminal",
+                "title": "TypeScript end to end",
+                "body": "One frozen contracts file shared across core, server, admin, public Astro pages, and CLI.",
+                "href": ""
+              },
+              {
+                "icon": "Database",
+                "title": "Your Cloudflare account",
+                "body": "All rows live in your D1 database and R2 bucket. Zero third-party SaaS lock-in.",
+                "href": ""
+              },
+              {
+                "icon": "Rocket",
+                "title": "White-label merge ready",
+                "body": "Site name, tagline, logo, and theme resolve from D1 so any business site can adopt Sektor cleanly.",
+                "href": ""
+              },
+              {
+                "icon": "GitBranch",
+                "title": "Reversible by default",
+                "body": "Page revisions, MCP flight snapshots, and full R2 D1 backups make every change safely reversible.",
+                "href": ""
+              }
             ],
             "tone": "surface"
           }
@@ -632,8 +2103,14 @@
           "props": {
             "headline": "Inspect the codebase",
             "body": "Every line of Sektor is open source under {{facts.license}} and auditable in an afternoon.",
-            "primaryCta": { "label": "View on GitHub", "href": "https://github.com/16JoeTheCoder/Sektor" },
-            "secondaryCta": { "label": "Read the blog", "href": "/blog" },
+            "primaryCta": {
+              "label": "View on GitHub",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            },
+            "secondaryCta": {
+              "label": "Read the blog",
+              "href": "/blog"
+            },
             "background": "#12234A"
           }
         }

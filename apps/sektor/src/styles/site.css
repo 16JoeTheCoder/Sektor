@@ -262,7 +262,7 @@ button { background: none; border: 0; cursor: pointer; }
 }
 .wordmark-mark i:nth-child(2) { opacity: 0.65; }
 .wordmark-mark i:nth-child(3) { opacity: 0.85; }
-.wordmark-mark i:nth-child(4) { background: var(--ok); }
+.wordmark-mark i:nth-child(4) { opacity: 0.4; }
 
 .nav-wide {
   display: flex;
@@ -2180,6 +2180,15 @@ button { background: none; border: 0; cursor: pointer; }
   outline-offset: -2px;
 }
 [data-preview] .site-header { position: relative; }
+/* Click-to-target crosshair and the agent's follow-along pulse */
+[data-targeting], [data-targeting] * { cursor: crosshair !important; }
+[data-targeting] [data-target-hover] { outline: 2px dashed var(--accent); outline-offset: 2px; background-color: color-mix(in oklab, var(--accent) 8%, transparent); }
+[data-preview] [data-section-id][data-agent-focus] { animation: agent-focus 2.4s ease-out; }
+@keyframes agent-focus {
+  0% { box-shadow: inset 0 0 0 3px var(--accent); }
+  70% { box-shadow: inset 0 0 0 3px color-mix(in oklab, var(--accent) 60%, transparent); }
+  100% { box-shadow: inset 0 0 0 0 transparent; }
+}
 [data-preview] { scroll-padding-top: 0; }
 
 /* Reduced motion */
@@ -2191,3 +2200,8 @@ button { background: none; border: 0; cursor: pointer; }
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Language switcher (zero JS: ?lang= sets the cookie server-side) */
+.lang-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 999px; }
+.lang-switch a { min-width: 2.25rem; min-height: 2rem; display: grid; place-items: center; padding: 0 0.5rem; border-radius: 999px; font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; color: var(--muted); }
+.lang-switch a[aria-current="true"] { background: var(--accent); color: var(--accent-ink); }

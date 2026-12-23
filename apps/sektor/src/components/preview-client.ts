@@ -1,4 +1,4 @@
-import { PREVIEW_PARAM, resolveSections, type FactValue, type PreviewReadyMessage, type PreviewUpdateMessage, type SectionInstance, type SectionSelectMessage } from "@sektor/core";
+import { PREVIEW_PARAM, resolveSections, type FactValue, type InspectResultMessage, type PreviewMessage, type PreviewReadyMessage, type PreviewUpdateMessage, type SectionInstance, type SectionSelectMessage, type TargetPickedMessage } from "@sektor/core";
 import { renderMarkdown } from "./markdown";
 import { isRecord } from "./props";
 import { initSiteInteractions } from "./site-interactions";
@@ -46,7 +46,50 @@ export function startPreview(): void {
   let request: AbortController | null = null;
 
   const section = (id: string) => main.querySelector<HTMLElement>(`:scope > [data-section-id="${CSS.escape(id)}"]`);
-  const post = (message: SectionSelectMessage | PreviewReadyMessage) => window.parent.postMessage(message, location.origin);
+  const post = (message: SectionSelectMessage | PreviewReadyMessage | TargetPickedMessage | InspectResultMessage) => window.parent.postMessage(message, location.origin);
+  let targeting = false;
+  let hovered: HTMLElement | null = null;
+  let consoleErrors = 0;
+  window.addEventListener("error", () => { consoleErrors += 1; });
+  const smooth = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
+  /** Click-to-target: outline what is under the pointer, report the nearest field or section on click. */
+  function setTargeting(on: boolean): void {
+    targeting = on;
+    document.documentElement.toggleAttribute("data-targeting", on);
+    hovered?.removeAttribute("data-target-hover");
+    hovered = null;
+  }
+  const pickable = (element: Element | null) => element?.closest<HTMLElement>("[data-f], [data-md], [data-section-id]") ?? null;
+  document.addEventListener("pointerover", (event) => {
+    if (!targeting) return;
+    const next = pickable(event.target instanceof Element ? event.target : null);
+    if (next === hovered) return;
+    hovered?.removeAttribute("data-target-hover");
+    hovered = next;
+    hovered?.setAttribute("data-target-hover", "");
+  });
+
+  function inspect(requestId: string): void {
+    const view = { width: innerWidth, height: innerHeight, scrollY: Math.round(scrollY), scrollHeight: document.documentElement.scrollHeight };
+    const visibleSections = [...main!.querySelectorAll<HTMLElement>(":scope > [data-section-id]")].filter((node) => {
+      const box = node.getBoundingClientRect();
+      return box.bottom > 0 && box.top < innerHeight;
+    }).map((node) => node.dataset.sectionId ?? "");
+    const brokenImages = [...document.images].filter((img) => img.complete && img.naturalWidth === 0).length;
+    post({ type: "SEKTOR_INSPECT_RESULT", requestId, slug: slug!, viewport: view, visibleSections, overflowX: Math.max(0, document.documentElement.scrollWidth - innerWidth), brokenImages, consoleErrors });
+  }
+
+  function scrollToSection(id: string, highlight: boolean): void {
+    const target = section(id);
+    if (!target) return;
+    target.scrollIntoView({ block: "start", behavior: smooth() });
+    if (!highlight) return;
+    target.removeAttribute("data-agent-focus");
+    void target.offsetWidth;
+    target.setAttribute("data-agent-focus", "");
+    window.setTimeout(() => target.removeAttribute("data-agent-focus"), 2400);
+  }
 
   function select(id: string | null, scroll: boolean): void {
     selected = id;
@@ -54,7 +97,7 @@ export function startPreview(): void {
     const target = id ? section(id) : null;
     if (!target) return;
     target.setAttribute("data-selected", "");
-    if (scroll) target.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (scroll) target.scrollIntoView({ block: "start", behavior: smooth() });
   }
 
   /** Applies text-only edits directly. Returns false when the markup itself has to change. */
@@ -159,7 +202,12 @@ export function startPreview(): void {
 
   window.addEventListener("message", (event: MessageEvent<unknown>) => {
     if (event.origin !== location.origin || event.source !== window.parent) return;
-    if (isUpdate(event.data) && event.data.slug === slug) update(event.data, latest !== null);
+    if (isUpdate(event.data)) { if (event.data.slug === slug) update(event.data, latest !== null); return; }
+    const data = event.data as PreviewMessage;
+    if (!isRecord(data)) return;
+    if (data.type === "SEKTOR_TARGET_MODE") setTargeting(data.on === true);
+    else if (data.type === "SEKTOR_INSPECT_REQUEST" && typeof data.requestId === "string") inspect(data.requestId);
+    else if (data.type === "SEKTOR_SCROLL_TO_SECTION" && typeof data.sectionId === "string") scrollToSection(data.sectionId, data.highlight !== false);
   });
 
   document.addEventListener("click", (event) => {
@@ -167,6 +215,16 @@ export function startPreview(): void {
     if (!target) return;
     if (target.closest("a, button, summary")) event.preventDefault();
     const id = target.closest<HTMLElement>("[data-section-id]")?.dataset.sectionId;
+    if (targeting) {
+      event.preventDefault();
+      event.stopPropagation();
+      const picked = pickable(target);
+      const field = picked?.dataset.f ?? picked?.dataset.md ?? null;
+      const tag = picked ? picked.tagName.toLowerCase() : target.tagName.toLowerCase();
+      post({ type: "SEKTOR_TARGET_PICKED", slug, sectionId: id ?? null, fieldPath: field, selector: id ? `[data-section-id="${id}"]${field ? ` [data-f="${field}"]` : ""}` : tag, text: (picked?.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 160) });
+      setTargeting(false);
+      return;
+    }
     if (!id) return;
     select(id, false);
     post({ type: "SEKTOR_SECTION_SELECT", slug, sectionId: id });

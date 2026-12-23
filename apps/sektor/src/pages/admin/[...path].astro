@@ -4,22 +4,30 @@ import "../../styles/admin.css";
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 <!doctype html>
-<html lang="en" data-admin-theme="slate-blue">
+<html lang="en" data-admin-theme="obsidian-ember">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <meta name="theme-color" content="#060A13" />
+    <meta name="theme-color" content="#0B0B0D" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Sektor admin</title>
     <script is:inline>
       (function () {
+        // Paint the saved theme before React boots, so the admin never flashes the default.
         try {
-          var valid = ["slate-blue", "obsidian-carbon", "midnight-cobalt", "architectural-vellum", "crisp-paper"];
-          var stored = localStorage.getItem("sektor.admin.theme");
-          if (stored && valid.indexOf(stored) !== -1) {
-            document.documentElement.dataset.adminTheme = stored;
+          var root = document.documentElement;
+          var legacy = { "slate-blue": "obsidian-ember", "obsidian-carbon": "obsidian-ember", "midnight-cobalt": "forest-terminal", "architectural-vellum": "nordic-vellum", "crisp-paper": "nordic-vellum" };
+          var valid = ["obsidian-ember", "nordic-vellum", "forest-terminal", "warm-sand"];
+          var stored = localStorage.getItem("sektor.admin.theme") || "";
+          stored = legacy[stored] || stored;
+          if (valid.indexOf(stored) !== -1) root.dataset.adminTheme = stored;
+          else if (stored.indexOf("custom:") === 0) {
+            var vars = JSON.parse(localStorage.getItem("sektor.admin.theme.vars") || "{}");
+            root.dataset.adminTheme = "custom";
+            for (var key in vars) if (/^--adm-[a-z0-9-]+$/.test(key) && /^#[0-9a-fA-F]{6}$/.test(vars[key])) root.style.setProperty(key, vars[key]);
+            if (vars.mode === "light") root.style.colorScheme = "light";
           }
         } catch (e) {}
       })();

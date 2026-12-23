@@ -1,6 +1,14 @@
-# Sektor v2.1.0
+# Sektor v2.2.0
 
-A complete, production-hardened CMS in **one Cloudflare Worker**. The public Astro 7 site, React 19 admin, Stackable Sectors Store, R2 backups, path-scoped auto-updater, media library, REST API, and a fixed five-tool MCP server ship as a single deploy that fits the Cloudflare Workers Free plan.
+One Cloudflare Worker CMS built for agents: pages, 18 stackable Sectors, stock, media and a live Operator, with an MCP server that exposes exactly five tools.
+
+## What is new in v2.2.0
+
+- **Operator:** BYOK model profiles (OpenCode Go default, Anthropic, OpenAI, Gemini, OpenRouter, custom), Plan / Manual / Auto / Bypass modes on Shift+Tab, permission cards, a checkpoint per turn with one-click rewind, and a live stage that follows the agent into the preview, the active admin tab or the repo explorer. Cmd/Ctrl+J opens it anywhere.
+- **18 Sectors** including code Sectors for stock (spreadsheet, movement log, low-stock alerts), redirects and signed webhooks.
+- **Admin:** 4 themes plus a custom theme builder with a live APCA meter, red urgent badges only, drag-to-reorder sidebar, split-pane studio, localized editing with a locale pill, blog Zen Mode.
+- **Public site:** zero-JS landing blocks (Tier A), sanitized agent block trees (Tier B), CSS scroll-driven motion with reduced-motion fallbacks, `?lang` / cookie locale resolution.
+- **Repo API (Tier C):** scoped `repo:read` / `repo:write` tokens; secrets, core paths and direct main commits stay locked until you open them.
 
 ## Architecture
 
@@ -19,9 +27,9 @@ Install Sectors from `/admin/store` (with Steam-style detail pages and live 4-ta
 - **Tier 1 Runtime Sectors (instant D1 activation, 0 ms redeploy):** `product-catalogue`, `dealer-locator`, `testimonials`, `faq-builder`, `seo-pack` — with public read-only JSON feeds at `/api/public/sectors/:slug` and direct Astro SSR access via `loadPublicSector(env, slug)`.
 - **Tier 2 Code Sectors:** `lead-forms` — activates `POST /api/sectors/lead-forms/submit` (honeypot guard, sliding-window rate limit, HTTPS-only SSRF-protected webhooks) plus a dedicated Submission Inbox in `/admin/sector/lead-forms`.
 
-## 5 Fixed APCA-Verified Admin Themes
+## Admin Themes
 
-Switch live from the top bar or **Settings → Appearance** across three dark rooms and two daylight surfaces: `slate-blue`, `obsidian-carbon`, `midnight-cobalt`, `architectural-vellum`, and `crisp-paper`.
+Switch live from the top bar or **Settings → Appearance**: `obsidian-ember` (default), `nordic-vellum`, `forest-terminal` and `warm-sand`, or build your own palette. Every pair is APCA-checked in the browser and again on the server. Older theme names map to the new ones.
 
 ## Auto-Updater, R2 Backups & Atomic Revert
 
@@ -48,7 +56,9 @@ corepack pnpm --filter @sektor/app exec wrangler login
 corepack pnpm --filter @sektor/app exec wrangler deploy --domain your-site.example
 ```
 
-For merging Sektor v2.1.0 into an existing production site (such as `kairosjakarta.com`), see [`MERGE_GUIDE.md`](MERGE_GUIDE.md).
+Step-by-step and agent-driven deploys (Cloudflare and Firebase notes) are in [`SETUP.md`](SETUP.md).
+
+For merging Sektor into an existing production site (such as `kairosjakarta.com`), see [`MERGE_GUIDE.md`](MERGE_GUIDE.md).
 
 ## 5-Tool MCP Server (`/mcp`)
 
@@ -62,12 +72,18 @@ Create a `mcp:tools:sektor` Bearer token under **Agents → Connect**. Exactly 5
 
 ## Verification Suite
 
+Run from the repo root (any terminal: Ubuntu/WSL, macOS or PowerShell):
+
 ```bash
 corepack pnpm -r typecheck
-corepack pnpm run test:live
-corepack pnpm run test:mcp
-corepack pnpm run test:visual
+corepack pnpm -r build
+corepack pnpm run test:live        # Gates 1+2: build, purity, core boundary, backend smoke
+corepack pnpm run test:operator    # Gate 3: Operator, permissions, rewind, repo API
+corepack pnpm run test:mcp         # Gate 4: five-tool MCP agent run
+corepack pnpm run test:visual      # Gate 5: Playwright at 1440x900 and 390x844
 ```
+
+Gate 5 writes screenshots to `.tmp-v22-audit/` (git-ignored). Set `SEKTOR_CHROMIUM_PATH` to use a system Chromium.
 
 ## License
 

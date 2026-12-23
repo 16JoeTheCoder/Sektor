@@ -46,16 +46,21 @@ export async function upgrade(args: Args): Promise<number> {
     "apps/sektor/src/admin",
     "apps/sektor/src/styles/admin.css",
     "apps/sektor/src/db/schema.sql",
+    "apps/sektor/src/components/sektor-blocks",
+    "apps/sektor/src/sectors/server-registry.ts",
+    "apps/sektor/src/sectors/admin-registry.ts",
     "registry/sectors.json",
   ];
   let siteOwnedPaths: string[] = [
     "apps/sektor/sektor.schema.json",
+    "apps/sektor/sektor.seed.json",
     "apps/sektor/wrangler.jsonc",
     "apps/sektor/src/pages",
-    "apps/sektor/src/components",
     "apps/sektor/src/layouts",
     "apps/sektor/src/styles/site.css",
-    "apps/sektor/src/sectors",
+    "apps/sektor/src/components/sections",
+    "apps/sektor/src/components/landing",
+    "apps/sektor/src/sectors/custom",
   ];
   if (existsSync(coreFilesPath)) {
     try {

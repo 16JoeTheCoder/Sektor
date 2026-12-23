@@ -1,5 +1,5 @@
 ---
-import type { FactValue, PublicSite } from "@sektor/core";
+import type { FactValue, PublicSite, SiteI18nConfig } from "@sektor/core";
 import Icon from "./Icon.astro";
 import { safeUrl } from "./markdown";
 import { resolveFactsText } from "./props";
@@ -10,9 +10,12 @@ interface Props {
   brandName?: string;
   logoUrl?: string;
   path: string;
+  i18n?: SiteI18nConfig;
+  locale?: string;
 }
 
-const { site, facts = {}, brandName, logoUrl = "", path } = Astro.props;
+const { site, facts = {}, brandName, logoUrl = "", path, i18n, locale } = Astro.props;
+const locales = i18n?.enabled && i18n.locales.length > 1 ? i18n.locales : [];
 const displayBrand = brandName || resolveFactsText(facts.site_name || site.name, facts) || site.name;
 const clean = path.replace(/\/+$/, "") || "/";
 const nav = site.nav.map((item) => ({
@@ -40,6 +43,11 @@ const current = (href: string) => href === clean || (href !== "/" && clean.start
         <a href={item.href} aria-current={current(item.href) ? "page" : undefined}>{item.label}</a>
       ))}
     </nav>
+    {locales.length > 0 && (
+      <nav class="lang-switch" aria-label="Language">
+        {locales.map((item) => <a href={`?lang=${item.code}`} hreflang={item.code} lang={item.code} aria-current={item.code === locale ? "true" : undefined} title={item.nativeLabel}>{item.code}</a>)}
+      </nav>
+    )}
     <a class="btn btn-quiet header-cta" href={ctaHref}>{ctaLabel}</a>
     <button class="menu-button" type="button" popovertarget="site-menu" aria-label="Open navigation menu">
       <Icon name="Menu" size={22} />

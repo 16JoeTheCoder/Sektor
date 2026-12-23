@@ -4,8 +4,8 @@ import { z } from "zod";
 
 const DESCRIPTIONS: Record<McpToolName, string> = {
   site_brief: "Summary of the whole site in at most 380 tokens. Call it first.",
-  cms_read: "Read one target: a page, section, post, record, fact, theme or schema. Returns the _rev that cms_patch needs.",
-  cms_patch: "Change a page, theme, post or record with RFC 6902 ops. Send the _rev you read. Use dryRun to preview; publish makes it live. To create a page, post or record, send _rev 0 and one add op at path \"\".",
+  cms_read: "Read one target: a page, section, post, record, fact, theme, schema, stock, or (repo:read) repo_tree / repo_file with path, start, end. Returns the _rev that cms_patch needs.",
+  cms_patch: "Change a page, theme, post or record with RFC 6902 ops and the _rev you read; dryRun previews, publish goes live, _rev 0 + add at \"\" creates. Also: add_section (slug, _rev, section), create_sector (sector), stock_adjust (sku, delta), repo_commit (repo:write; message, files, target branch|direct_main).",
   cms_verify: "Run the publishing checks on a page, the theme or the whole site.",
   cms_memory: "Decisions, facts, branches, change history with rollback, open alerts and module settings.",
 };

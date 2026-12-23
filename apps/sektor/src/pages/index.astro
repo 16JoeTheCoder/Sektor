@@ -10,6 +10,9 @@ const loader = createPublicLoader(env, Astro.request);
 const preview = Astro.url.searchParams.get(PREVIEW_PARAM) === "1" && (await loader.canPreview());
 const [site, page] = await Promise.all([loader.site(), loader.page("home", { draft: preview })]);
 if (!page) Astro.response.status = 404;
+// ?lang= picks a language for this visit and remembers it; the page then varies by that cookie.
+if (site.i18n?.enabled) Astro.response.headers.append("Vary", "Cookie");
+if (site.locale && Astro.url.searchParams.get("lang") === site.locale) Astro.cookies.set("sektor_lang", site.locale, { path: "/", maxAge: 31_536_000, sameSite: "lax" });
 ---
 {page ? (
   <SiteLayout site={site} seo={page.seo} previewSlug={preview ? "home" : null} draft={page.draft || preview}>

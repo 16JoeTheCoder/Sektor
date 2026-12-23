@@ -7,10 +7,23 @@ import { ApiException } from "./http";
 import { buildSeed } from "./seed";
 import { syncManifest } from "./schemas";
 
-const SCHEMA_VERSION = "2";
+const SCHEMA_VERSION = "3";
 
 /** One statement per ';' once comment lines are removed. */
-const statements = ddl.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n").split(";").map((sql) => sql.trim()).filter(Boolean);
+const allStatements = ddl.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n").split(";").map((sql) => sql.trim()).filter(Boolean);
+const statements = allStatements.filter((sql) => !/^ALTER\s/i.test(sql));
+/** Guarded column additions: SQLite has no ADD COLUMN IF NOT EXISTS, so each runs alone and a duplicate is ignored. */
+const alters = allStatements.filter((sql) => /^ALTER\s/i.test(sql));
+
+async function runGuardedAlters(env: Env): Promise<void> {
+  for (const sql of alters) {
+    try {
+      await env.DB.prepare(sql).run();
+    } catch (error) {
+      if (!(error instanceof Error && /duplicate column/i.test(error.message))) throw error;
+    }
+  }
+}
 
 /** FNV-1a: only used to notice that a deploy carries a different manifest. */
 function checksum(text: string): string {
@@ -82,6 +95,7 @@ export async function ensureReady(env: Env): Promise<void> {
   }
   if (meta.get("schema_version") !== SCHEMA_VERSION) {
     await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)));
+    await runGuardedAlters(env);
     if (meta.has("schema_version")) await env.DB.prepare("UPDATE sektor_meta SET value = ?1 WHERE key = 'schema_version'").bind(SCHEMA_VERSION).run();
     else await seed(env);
   } else if (meta.get("bundle_hash") !== bundleHash) {

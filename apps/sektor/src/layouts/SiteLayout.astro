@@ -7,7 +7,9 @@ import SiteHeader from "../components/SiteHeader.astro";
 import { safeUrl } from "../components/markdown";
 import { resolveFactsText, resolveLogoUrl } from "../components/props";
 import { themeAssets } from "../components/theme";
+import archivo from "@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2?url";
 import "../styles/site.css";
+import "../components/sektor-blocks/blocks.css";
 
 interface Props {
   site: PublicSite;
@@ -34,7 +36,7 @@ const description = resolveFactsText(seo.description, site.facts) || brandTaglin
 if (draft) Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 <!doctype html>
-<html lang="en">
+<html lang={site.locale ?? "en"}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -53,7 +55,8 @@ if (draft) Astro.response.headers.set("Cache-Control", "private, no-store");
     <meta name="theme-color" content={site.theme.canvas} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {preload.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin="anonymous" />)}
-    <style is:inline set:html={css}></style>
+    <link rel="preload" href={archivo} as="font" type="font/woff2" crossorigin="anonymous" />
+    <style is:inline set:html={`@font-face{font-family:"Archivo Sektor";font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url("${archivo}") format("woff2")}${css}`}></style>
     {!previewSlug && !draft && <Beacon />}
   </head>
   <body>
@@ -64,6 +67,8 @@ if (draft) Astro.response.headers.set("Cache-Control", "private, no-store");
       brandName={brandName}
       logoUrl={logoUrl}
       path={Astro.url.pathname}
+      i18n={site.i18n}
+      locale={site.locale}
     />
     <main id="main" data-sections={previewSlug ? "" : undefined}><slot /></main>
     <SiteFooter
@@ -74,9 +79,5 @@ if (draft) Astro.response.headers.set("Cache-Control", "private, no-store");
       logoUrl={logoUrl}
     />
     {previewSlug && <PreviewBridge slug={previewSlug} />}
-    <script>
-      import { initSiteInteractions } from "../components/site-interactions";
-      initSiteInteractions();
-    </script>
   </body>
 </html>

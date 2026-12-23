@@ -10,6 +10,19 @@ import RichStory from "./sections/RichStory.astro";
 import SchemaPreview from "./sections/SchemaPreview.astro";
 import SectorShowcase from "./sections/SectorShowcase.astro";
 import ToolsRail from "./sections/ToolsRail.astro";
+import BentoGrid from "./sektor-blocks/BentoGrid.astro";
+import BlockTreeRenderer from "./sektor-blocks/BlockTreeRenderer.astro";
+import BrutalistGrid from "./sektor-blocks/BrutalistGrid.astro";
+import ComparisonTable from "./sektor-blocks/ComparisonTable.astro";
+import FaqAccordion from "./sektor-blocks/FaqAccordion.astro";
+import GalleryGrid from "./sektor-blocks/GalleryGrid.astro";
+import HeroMonolith from "./sektor-blocks/HeroMonolith.astro";
+import LaunchBanner from "./sektor-blocks/LaunchBanner.astro";
+import RichMarkdown from "./sektor-blocks/RichMarkdown.astro";
+import SectorMatrix from "./sektor-blocks/SectorMatrix.astro";
+import SplitMedia from "./sektor-blocks/SplitMedia.astro";
+import StatBar from "./sektor-blocks/StatBar.astro";
+import TestimonialStrip from "./sektor-blocks/TestimonialStrip.astro";
 
 interface Props { sections: SectionInstance[]; facts: Record<string, FactValue>; edit?: boolean }
 const { sections, facts, edit = false } = Astro.props;
@@ -25,11 +38,26 @@ const COMPONENTS = {
   "pricing-cards": PricingCards,
   "cta-banner": CtaBanner,
   "rich-story": RichStory,
+  "hero-monolith": HeroMonolith,
+  "brutalist-grid": BrutalistGrid,
+  "bento-grid": BentoGrid,
+  "split-media": SplitMedia,
+  "stat-bar": StatBar,
+  "comparison-table": ComparisonTable,
+  "faq-accordion": FaqAccordion,
+  "testimonial-strip": TestimonialStrip,
+  "gallery-grid": GalleryGrid,
+  "rich-markdown": RichMarkdown,
+  "block-tree": BlockTreeRenderer,
+  "sector-matrix": SectorMatrix,
 } as const;
 
-const pick = (type: string) => (Object.hasOwn(COMPONENTS, type) ? COMPONENTS[type as keyof typeof COMPONENTS] : Generic);
+const pick = (section: SectionInstance) => {
+  if (section.type === "cta-banner" && section.props.variant === "launch") return LaunchBanner;
+  return Object.hasOwn(COMPONENTS, section.type) ? COMPONENTS[section.type as keyof typeof COMPONENTS] : Generic;
+};
 ---
 {resolved.map((section, index) => {
-  const Section = pick(section.type);
+  const Section = pick(section);
   return <Section section={section} facts={facts} index={index} edit={edit} />;
 })}
