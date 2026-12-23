@@ -48,7 +48,7 @@ async function seed(env: Env): Promise<void> {
     insert(`INSERT OR IGNORE INTO sektor_pages (slug, title, status, rev, draft_sections, live_sections, seo, live_seo, live_title, launch_score, sort_order, updated_at)
       SELECT value->>'slug', value->>'title', 'published', 1, value->>'sections', value->>'sections', value->>'seo', value->>'seo', value->>'title', value->>'score', value->>'sort', value->>'at'`, data.pages),
     insert(`INSERT OR IGNORE INTO sektor_page_revisions (slug, rev, title, kind, author, launch_score, sections, seo, created_at)
-      SELECT value->>'slug', 1, value->>'title', 'seed', 'Sektor', value->>'score', value->>'sections', value->>'seo', value->>'at'`, data.pages),
+      SELECT value->>'slug', 1, value->>'title', 'seed', value->>'author', value->>'score', value->>'sections', value->>'seo', value->>'at'`, data.pages),
     insert(`INSERT OR IGNORE INTO sektor_blog_posts (slug, title, excerpt, body, cover, tags, author, seo, status, rev, seo_score, reading_minutes, published_at, updated_at)
       SELECT value->>'slug', value->>'title', value->>'excerpt', value->>'body', NULL, value->>'tags', value->>'author', value->>'seo', 'published', 1, value->>'score', value->>'minutes', value->>'at', value->>'at'`, data.posts),
     insert(`INSERT OR IGNORE INTO sektor_facts (key, label, type, value, updated_at)

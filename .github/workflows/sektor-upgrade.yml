@@ -70,8 +70,10 @@ jobs:
             const fs = require("node:fs");
             const { execFileSync } = require("node:child_process");
             const manifest = JSON.parse(fs.readFileSync("sektor.core-files.json", "utf8"));
-            const changed = execFileSync("git", ["diff", "--name-only"], { encoding: "utf8" })
-              .split(/\r?\n/).filter(Boolean);
+            const changed = [...new Set([
+              ...execFileSync("git", ["diff", "--cached", "--name-only"], { encoding: "utf8" }).split(/\r?\n/),
+              ...execFileSync("git", ["diff", "--name-only"], { encoding: "utf8" }).split(/\r?\n/),
+            ].filter(Boolean))];
             const sitePrefixes = (manifest.siteOwnedPaths || []).map((p) => p.replace(/\/\*\*$/, ""));
             const violations = changed.filter((f) => sitePrefixes.some((sp) => f === sp || f.startsWith(sp + "/")));
             if (violations.length > 0) {

@@ -65,14 +65,13 @@ const average = (values: number[]) => {
 const NAIVE_TOOL_LIST = 26 * 100;
 function compareTasks(pages: { slug: string; content: PageContent }[]): DashboardOverview["tokenComparison"] {
   const size = (value: unknown) => estimateTokens(JSON.stringify(value) ?? "");
-  const tasks = [["home", "hero", "Change a headline"], ["pricing", "pricing-cards", "Update a price"], ["about", "rich-story", "Rewrite a paragraph"]] as const;
-  return tasks.flatMap(([slug, type, task]) => {
-    const content = pages.find((page) => page.slug === slug)?.content;
-    const section = content?.sections.find((entry) => entry.type === type);
-    if (!content || !section) return [];
+  return pages.flatMap(({ slug, content }) => {
+    const section = content.sections[0];
+    if (!section) return [];
+    const task = `Edit ${slug} ${section.type}`;
     const document = size(content);
     return [{ task, sektor: toolListTokens() + BRIEF_TOKEN_BUDGET + size(section) + 90 + 120, naive: NAIVE_TOOL_LIST + document * 2 }];
-  });
+  }).slice(0, 3);
 }
 
 const AUDIT_ACTION_LABELS: Record<string, string> = {

@@ -2,7 +2,6 @@
 import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import type { Hono } from "hono";
 import { z } from "zod";
-import bundledReleaseManifest from "../../../../release-manifest.json";
 import {
   APP_VERSION, backupTriggerSchema, compareSemver, findAvailableUpdate, releaseManifestSchema,
   revertRequestSchema, sha256Hex, updaterConfigInputSchema, upgradeRequestSchema, validateBackupBundle,
@@ -25,6 +24,21 @@ const envString = (env: Env, key: keyof SektorVersionsEnvExt): string | undefine
 
 const MANIFEST_CACHE_KEY = "sektor:release-manifest:v1";
 const MANIFEST_TTL_SECONDS = 600; // 10 minutes
+const DEFAULT_RELEASE_MANIFEST_URL = "https://raw.githubusercontent.com/16JoeTheCoder/Sektor/main/release-manifest.json";
+const FALLBACK_RELEASE_MANIFEST: ReleaseManifest = {
+  schemaVersion: 1,
+  latest: APP_VERSION,
+  latestBeta: APP_VERSION,
+  releases: [{
+    version: APP_VERSION,
+    channel: "stable",
+    tag: `v${APP_VERSION}`,
+    releasedAt: "2026-12-20T00:00:00Z",
+    minCompatVersion: "2.0.0",
+    breaking: false,
+    notes: ["Sektor core runtime release."],
+  }],
+};
 const BACKUP_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -132,17 +146,16 @@ async function decryptSecret(env: Env, stored: string): Promise<string> {
 /* ---------------------------- release manifest ---------------------------- */
 
 function parsedBundledManifest(): ReleaseManifest {
-  const parsed = releaseManifestSchema.safeParse(bundledReleaseManifest);
+  const parsed = releaseManifestSchema.safeParse(FALLBACK_RELEASE_MANIFEST);
   if (!parsed.success) {
-    throw new ApiException("INTERNAL", "Bundled release-manifest.json is invalid.");
+    throw new ApiException("INTERNAL", "Fallback release manifest is invalid.");
   }
   return parsed.data;
 }
 
 async function loadReleaseManifest(env: Env, force = false): Promise<ReleaseManifest> {
   const fallback = parsedBundledManifest();
-  const remoteUrl = envString(env, "SEKTOR_RELEASE_MANIFEST_URL");
-  if (!remoteUrl) return fallback;
+  const remoteUrl = envString(env, "SEKTOR_RELEASE_MANIFEST_URL") ?? DEFAULT_RELEASE_MANIFEST_URL;
 
   if (!force) {
     const cached = await env.KV.get(MANIFEST_CACHE_KEY).catch(() => null);

@@ -5,7 +5,47 @@ import {
   type BlogInput, type FieldChange, type JsonPatchOp, type ModuleGroup, type SiteSchemaManifest,
 } from "@sektor/core";
 import { base64Url, randomBytes } from "./random";
-import { SEED_POSTS } from "./seed-posts";
+
+/** Optional site-owned seed content in apps/sektor/sektor.seed.json. Core never ships site copy. */
+export interface SeedPost {
+  slug: string;
+  title: string;
+  excerpt: string;
+  body: string;
+  tags: string[];
+  seo: BlogInput["seo"];
+  daysAgo: number;
+}
+export interface SeedEdit { target: string; path: string; before: string; label: string; daysAgo: number }
+export interface SeedConfig {
+  schemaVersion?: number;
+  author?: string;
+  telemetryPaths?: { path: string; base: number }[];
+  sampleEdits?: SeedEdit[];
+  posts?: SeedPost[];
+}
+
+const FALLBACK_SEED: Required<Omit<SeedConfig, "schemaVersion">> = {
+  author: "Site Owner",
+  telemetryPaths: [{ path: "/", base: 70 }],
+  sampleEdits: [],
+  posts: [],
+};
+
+function loadSeedConfig(): Required<Omit<SeedConfig, "schemaVersion">> {
+  const modules = import.meta.glob("../../sektor.seed.json", { eager: true, import: "default" }) as Record<string, unknown>;
+  const raw = Object.values(modules)[0];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return FALLBACK_SEED;
+  const value = raw as SeedConfig;
+  return {
+    author: typeof value.author === "string" && value.author.trim() ? value.author.trim() : FALLBACK_SEED.author,
+    telemetryPaths: Array.isArray(value.telemetryPaths) && value.telemetryPaths.length > 0 ? value.telemetryPaths : FALLBACK_SEED.telemetryPaths,
+    sampleEdits: Array.isArray(value.sampleEdits) ? value.sampleEdits : FALLBACK_SEED.sampleEdits,
+    posts: Array.isArray(value.posts) ? value.posts : FALLBACK_SEED.posts,
+  };
+}
+
+export const SEED = loadSeedConfig();
 
 const DAY = 86_400_000;
 export const SAMPLE_PREFIX = "sample:";
@@ -30,7 +70,7 @@ function sequence(seed: number): () => number {
 
 function telemetry(today: number) {
   const random = sequence(20_26);
-  const paths = [["/", 70], ["/pricing", 34], ["/about", 18], ["/blog", 26]] as const;
+  const paths = SEED.telemetryPaths;
   const tools: Record<(typeof MCP_TOOLS)[number], number> = { site_brief: 5, cms_read: 11, cms_patch: 6, cms_verify: 5, cms_memory: 2 };
   const rows: { day: string; kind: string; key: string; count: number; samples: number[]; tokens: number }[] = [];
   for (let ago = 13; ago >= 0; ago--) {
@@ -39,7 +79,7 @@ function telemetry(today: number) {
     const growth = 0.8 + ((13 - ago) / 13) * 0.45;
     const day = date.toISOString().slice(0, 10);
     const amount = (base: number) => Math.max(1, Math.round(base * weekend * growth * (0.75 + random() * 0.5)));
-    for (const [path, base] of paths) {
+    for (const { path, base } of paths) {
       const samples = Array.from({ length: 12 }, () => Math.round(24 + random() * 38 + (random() > 0.9 ? 70 * random() : 0)));
       rows.push({ day, kind: "pageview", key: SAMPLE_PREFIX + path, count: amount(base), samples, tokens: 0 });
     }
@@ -52,31 +92,20 @@ function telemetry(today: number) {
   return rows;
 }
 
-interface SampleEdit { target: string; path: string; before: string; label: string; daysAgo: number }
-
 /** Each entry is an edit that could have led to today's text. The "after" value is read from the live document. */
-const EDITS: SampleEdit[] = [
-  { target: "page:home", path: "/sections/0/props/secondaryCta/label", before: "View pricing", label: "Clearer pricing button", daysAgo: 12 },
-  { target: "page:home", path: "/sections/1/props/title", before: "Sektor in numbers", label: "Plainer metrics title", daysAgo: 10 },
-  { target: "page:pricing", path: "/sections/1/props/intro", before: "Both plans run the same code.", label: "Say that modules are included", daysAgo: 9 },
-  { target: "page:about", path: "/sections/1/props/title", before: "Our principles", label: "Plainer principles title", daysAgo: 7 },
-  { target: "theme", path: "/muted", before: "#AEBBD0", label: "Lighter muted text", daysAgo: 5 },
-  { target: "page:home", path: "/sections/6/props/headline", before: "Set it up in minutes", label: "Name the number of commands", daysAgo: 4 },
-  { target: "blog:why-one-worker", path: "/excerpt", before: "The API, the admin, the media library and the public pages share one deployment.", label: "Fuller excerpt", daysAgo: 3 },
-  { target: "page:home", path: "/sections/5/props/title", before: "Everything a site needs", label: "Say it is in one place", daysAgo: 1 },
-];
+const EDITS: SeedEdit[] = SEED.sampleEdits;
 
 export function buildSeed(manifest: SiteSchemaManifest, at: Date) {
   const stamp = (daysAgo: number, hour = 0) => new Date(at.getTime() - daysAgo * DAY - hour * 3_600_000).toISOString();
   const nowIso = at.toISOString();
   const facts = Object.fromEntries(manifest.facts.map((fact) => [fact.key, fact.value]));
-  const knownPaths = ["/", "/blog", ...manifest.pages.map((page) => (page.slug === "home" ? "/" : `/${page.slug}`)), ...SEED_POSTS.map((post) => `/blog/${post.slug}`)];
+  const knownPaths = ["/", "/blog", ...manifest.pages.map((page) => (page.slug === "home" ? "/" : `/${page.slug}`)), ...SEED.posts.map((post) => `/blog/${post.slug}`)];
 
   const pages = manifest.pages.map((page, i) => ({
-    slug: page.slug, title: page.title, seo: JSON.stringify(page.seo), sections: JSON.stringify(page.sections), sort: i, at: stamp(13 - Math.min(i, 12)),
+    slug: page.slug, title: page.title, author: SEED.author, seo: JSON.stringify(page.seo), sections: JSON.stringify(page.sections), sort: i, at: stamp(13 - Math.min(i, 12)),
     score: evaluatePage({ title: page.title, seo: page.seo, sections: page.sections, schemas: manifest.sections, facts, theme: DEFAULT_THEME, knownPaths }).score,
   }));
-  const posts = SEED_POSTS.map(({ daysAgo, ...post }) => {
+  const posts = SEED.posts.map(({ daysAgo, ...post }) => {
     const input: BlogInput = { ...post, cover: null, author: manifest.site.name };
     return { input, daysAgo, score: evaluatePost(input).score, minutes: Math.max(1, Math.round(countWords(post.body) / 220)) };
   });

@@ -17,7 +17,8 @@ import { toRecord } from "./modules";
 interface SektorEnvExt {
   SEKTOR_REGISTRY_URL?: string;
 }
-const registryUrlOf = (env: Env): string | undefined => (env as Env & SektorEnvExt).SEKTOR_REGISTRY_URL?.trim() || undefined;
+const DEFAULT_REGISTRY_URL = "https://raw.githubusercontent.com/16JoeTheCoder/Sektor/main/registry/sectors.json";
+const registryUrlOf = (env: Env): string => (env as Env & SektorEnvExt).SEKTOR_REGISTRY_URL?.trim() || DEFAULT_REGISTRY_URL;
 
 const REGISTRY_CACHE_KEY = "sektor:registry:v1";
 const REGISTRY_TTL_SECONDS = 900; // 15 minutes
@@ -62,7 +63,6 @@ function parsedBundledRegistry(): SectorRegistryDocument {
 export async function loadSectorRegistry(env: Env): Promise<{ source: "remote" | "bundled"; doc: SectorRegistryDocument }> {
   const fallback = parsedBundledRegistry();
   const remoteUrl = registryUrlOf(env);
-  if (!remoteUrl) return { source: "bundled", doc: fallback };
 
   const cached = await env.KV.get(REGISTRY_CACHE_KEY).catch(() => null);
   if (cached) {

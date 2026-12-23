@@ -13,6 +13,7 @@
   ],
   "siteOwnedPaths": [
     "apps/sektor/sektor.schema.json",
+    "apps/sektor/sektor.seed.json",
     "apps/sektor/wrangler.jsonc",
     "apps/sektor/src/pages/**",
     "apps/sektor/src/components/**",
