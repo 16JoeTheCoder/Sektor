@@ -195,13 +195,59 @@ export async function* normalize(wire: ProfileRow["wire"], body: ReadableStream<
  * Scripted turns for tests and demos: the last user message picks a tool call, a tool result gets a short summary.
  * `[[tool:{json}]]` in the user text forces an exact call.
  */
-export function mockTurn(messages: Msg[]): OperatorStreamEvent[] {
+const chunk = (type: "thinking_delta" | "text_delta", text: string): OperatorStreamEvent[] =>
+  (text.match(/\S+\s*/g) ?? [text]).map((part) => ({ type, text: part }) as OperatorStreamEvent);
+
+/** The deterministic model behind SEKTOR_MOCK_LLM: enough to drive every UI path (plan, approval, tools, streaming). */
+export function mockTurn(messages: Msg[], system = ""): OperatorStreamEvent[] {
   const last = messages.at(-1);
   const id = () => `call_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
-  if (!last || last.role === "tool") {
-    return [{ type: "thinking_delta", text: "Checked the tool result." }, { type: "text_delta", text: "Done. The change is applied and visible in the live stage." }, { type: "usage", inputTokens: 120, outputTokens: 14 }, { type: "done", stopReason: "end_turn" }];
+  const planMode = system.includes("PLAN mode");
+  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+  const userIndex = lastUser ? messages.lastIndexOf(lastUser) : -1;
+  const ask = lastUser?.text ?? "";
+  const quoted = /"([^"]{2,120})"/.exec(ask)?.[1];
+  const proposal = [...messages].reverse().flatMap((m) => m.toolCalls ?? []).find((c) => c.name === "plan");
+  const skip = (/Skip step ([\d, ]+)/.exec(ask)?.[1] ?? "").split(/[ ,]+/).map(Number).filter(Boolean);
+  const steps = ((proposal?.args.steps as { tool?: string; args?: Record<string, unknown> }[] | undefined) ?? []).filter((_, i) => !skip.includes(i + 1));
+  const toolsSinceUser = messages.slice(userIndex + 1).filter((m) => m.role === "tool");
+  const out = (thinking: string, text: string, call: OperatorToolCall | null, usage = 160): OperatorStreamEvent[] => [
+    ...chunk("thinking_delta", thinking), ...chunk("text_delta", text), ...(call ? [{ type: "tool_call", call } as OperatorStreamEvent] : []),
+    { type: "usage", inputTokens: usage, outputTokens: Math.round((thinking.length + text.length) / 4) }, { type: "done", stopReason: call ? "tool_use" : "end_turn" },
+  ];
+
+  // Approved plan: run its steps in order, one per model turn.
+  if (!planMode && /^approved/i.test(ask) && steps.length) {
+    const next = steps[toolsSinceUser.length];
+    if (next?.tool && isOperatorTool(next.tool)) return out(`Step ${toolsSinceUser.length + 1} of ${steps.length}: ${next.tool}.${String(next.args?.action ?? "")}.`, toolsSinceUser.length ? "" : "Running the approved plan.", { id: id(), name: next.tool, args: next.args ?? {} });
+    return out("Every step ran. Checking the results before I report.", `All ${steps.length} steps ran. The draft changed, nothing is published, and the live stage shows the result.`, null);
   }
-  const text = last.text;
+  if (last?.role === "tool") {
+    if (planMode && !proposal) {
+      let page: { slug?: string; sections?: { id: string; type: string; props?: Record<string, unknown> }[] } = {};
+      try { page = JSON.parse(last.text) as typeof page; } catch { page = {}; }
+      const textOf = (value: unknown): string | null => typeof value === "string" ? value : value && typeof value === "object" && "$i18n" in value ? String(Object.values((value as { $i18n: Record<string, unknown> }).$i18n)[0] ?? "") : null;
+      const hero = page.sections?.find((section) => textOf(section.props?.headline) !== null || textOf(section.props?.title) !== null);
+      const field = hero && textOf(hero.props?.headline) !== null ? "headline" : "title";
+      const before = textOf(hero?.props?.[field]) ?? "";
+      const after = quoted ?? `${before.replace(/\.$/, "")}. Edited by Agent.`;
+      const slug = page.slug ?? "home";
+      const args = {
+        action: "propose",
+        summary: `Change the ${hero?.type ?? "hero"} ${field} on the ${slug} page, keep everything else, then audit SEO so nothing regressed. Drafts only; nothing is published.`,
+        steps: [
+          { title: `Update the ${field}`, tool: "pages", action: "update_section", target: `page ${slug} → ${hero?.id ?? "hero"}`, why: "This is the change you asked for.", risk: "write", changes: [{ field, before, after }], args: { action: "update_section", slug, sectionId: hero?.id ?? "hero", props: { [field]: after } } },
+          { title: "Audit SEO", tool: "seo", action: "audit", target: "every page", why: "A headline change can shift the page title and description scores.", risk: "read", changes: [], args: { action: "audit" } },
+          { title: "Verify the page", tool: "ops", action: "verify", target: `page ${slug}`, why: "Checks the draft renders and every reference resolves.", risk: "read", changes: [], args: { action: "verify", scope: "page", slug } },
+        ],
+        affected: [`page:${slug}#${hero?.id ?? "hero"}`],
+        questions: quoted ? [] : ["You did not give exact wording, so the new text is a placeholder. Edit it in the plan or tell me what it should say."],
+      };
+      return out(`I read ${slug}: ${page.sections?.length ?? 0} sections. The ${field} lives in ${hero?.id ?? "the first section"}. One write, two read-only checks.`, "Here is the plan. Nothing changes until you approve it.", { id: id(), name: "plan", args }, 420);
+    }
+    return out("Checked the tool result.", "Done. The change is applied and visible in the live stage.", null, 120);
+  }
+  const text = last?.text ?? "";
   const forced = /\[\[tool:(\{.*\})\]\]/s.exec(text);
   let call: OperatorToolCall | null = null;
   if (forced) {
@@ -209,14 +255,13 @@ export function mockTurn(messages: Msg[]): OperatorStreamEvent[] {
       const parsed = JSON.parse(forced[1] ?? "{}") as { name?: string; args?: Record<string, unknown> };
       if (parsed.name && isOperatorTool(parsed.name)) call = { id: id(), name: parsed.name, args: parsed.args ?? {} };
     } catch { call = null; }
-  } else if (/stock|restock|sku/i.test(text)) call = { id: id(), name: "stock", args: { action: "low" } };
+  } else if (planMode) call = { id: id(), name: "pages", args: { action: "get", slug: /@page:([a-z0-9-]+)/.exec(text)?.[1] ?? "home" } };
+  else if (/\bseo\b/i.test(text)) call = { id: id(), name: "seo", args: { action: "audit" } };
+  else if (/stock|restock|sku/i.test(text)) call = { id: id(), name: "stock", args: { action: "low" } };
   else if (/repo|file|code/i.test(text)) call = { id: id(), name: "repo_code", args: { action: "read", path: "apps/sektor/sektor.schema.json", start: 1, end: 20 } };
   else if (/hero|section|headline|page/i.test(text)) call = { id: id(), name: "pages", args: { action: "get", slug: "home" } };
-  const events: OperatorStreamEvent[] = [{ type: "thinking_delta", text: "Planning the smallest change that answers the request." }];
-  if (call) events.push({ type: "text_delta", text: `Working on it with ${call.name}.` }, { type: "tool_call", call });
-  else events.push({ type: "text_delta", text: "Tell me which page, Sector, SKU or file to work on." });
-  events.push({ type: "usage", inputTokens: 180, outputTokens: 22 }, { type: "done", stopReason: call ? "tool_use" : "end_turn" });
-  return events;
+  const thinking = planMode ? "Plan mode, so I only read. First the page, then a written plan with every change spelled out." : "Planning the smallest change that answers the request.";
+  return out(thinking, call ? `Working on it with ${call.name}.` : "Tell me which page, Sector, SKU or file to work on.", call, 180);
 }
 
 export function registerStream(app: Hono<AppEnv>): void {
@@ -229,8 +274,18 @@ export function registerStream(app: Hono<AppEnv>): void {
     const headers = { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" };
 
     if (envFlag(c.env, "SEKTOR_MOCK_LLM") && !preview) {
-      const events = mockTurn(body.messages);
-      return new Response(events.map(frame).join(""), { headers });
+      const events = mockTurn(body.messages, body.system);
+      // Paced like a real provider so the client really streams.
+      const paced = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for (const event of events) {
+            controller.enqueue(encoder.encode(frame(event)));
+            if (event.type === "thinking_delta" || event.type === "text_delta") await new Promise((resolve) => setTimeout(resolve, 18));
+          }
+          controller.close();
+        },
+      });
+      return new Response(paced, { headers });
     }
 
     const { row, key } = await loadProfile(c.env, body.profileId);

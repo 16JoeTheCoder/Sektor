@@ -212,7 +212,7 @@ await withWorker(async ({ base }) => {
     }
 
     const revertedHtml = await fetch(`${base}/`).then((r) => r.text());
-    assert.match(revertedHtml, /One Worker CMS/);
+    assert.match(revertedHtml, /Your whole site, one Worker\./);
     assert.doesNotMatch(revertedHtml, new RegExp(agentHeadline));
   });
 

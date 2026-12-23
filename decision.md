@@ -16,3 +16,16 @@ Short record of choices made mid-build, newest last.
 - **Localized values always collapse.** Public pages resolve `$i18n` even when i18n is off, so turning languages off never prints raw objects.
 - **Firebase is not used.** Sektor needs D1/KV/R2 bindings that only Workers provide; SETUP.md tells a Firebase-holding deploy agent to do nothing for Sektor.
 - **Release cutover order.** Merging publishes `release-manifest.json` with `latest: 2.2.0`, so the `v2.2.0` GitHub Release should be cut on the merge commit right after.
+
+## v2.2.1 round (landing, pages, upgrade, agent, SEO)
+
+- **Still v2.2.0.** PR #1 merged but was never released, so this PR completes 2.2.0 instead of bumping; cut the `v2.2.0` Release after this merges.
+- **Upgrade 404 root cause.** The repo and workflow exist and are public, so a 404 on dispatch means the saved token cannot see the configured repo (wrong owner/name, or a fine-grained token that did not select it). It would then fail anyway because no `v2.2.0` tag exists yet. Fix: a preflight (`POST /api/versions/github/check`) runs before every dispatch and names the exact failing step; the drawer shows a 6-step walkthrough and a manual CLI path.
+- **Modes: Plan, Auto, Bypass.** Shift+Tab cycles those three. `manual` stays in core and the API (stricter Auto for scripts and old sessions); old sessions saved as manual open in Auto.
+- **Plan is a tool, not prose.** `plan.propose` carries steps (tool, action, target, why, risk, exact args, field before/after), affected items and open questions. It runs in the browser, ends the turn, and nothing writes until Approve. Approve switches to Auto (or Bypass) and sends the plan back verbatim; unticked steps are skipped.
+- **Visibility is display only.** Low/Med/High changes what the chat shows (thinking, streamed text, call detail); the model and the stored session are the same at every level.
+- **12 Operator tools.** Added `seo` and `plan`; `pages` gained `create` and `set_seo`. The public MCP surface is unchanged at 5 tools.
+- **SEO lives in core.** `sektor_seo_config` (SCHEMA_VERSION 4), `/robots.txt`, `/sitemap.xml`, audit/autoconfig/fix API, JSON-LD in `SiteLayout`. `seo.autoconfig` counts as destructive (asks in Auto) because it rewrites many drafts at once.
+- **SiteLayout is site-owned.** Existing sites get the SEO API and admin on upgrade, but the JSON-LD/title-template head tags only after they take the new `SiteLayout.astro` (noted in the upgrade guide).
+- **L0 brief reserves room.** The core brief now leaves space for the stock, locale and Sector lines so the extra pages never push them out (376/380).
+- **No real LLM call was made.** No provider key exists in this environment; every agent path was tested with `SEKTOR_MOCK_LLM`, which streams paced deltas so the UI is exercised as with a real provider.

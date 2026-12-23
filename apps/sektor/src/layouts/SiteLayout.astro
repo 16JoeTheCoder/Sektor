@@ -28,10 +28,20 @@ const brandTagline = resolveFactsText(site.facts.site_tagline || site.manifest.s
 const logoUrl = resolveLogoUrl(site.facts.logo_media_id);
 
 const canonical = new URL(Astro.url.pathname.replace(/\/+$/, "") || "/", Astro.url.origin).href;
-const og = safeUrl(seo.ogImage);
+const seoConfig = site.seo;
+const og = safeUrl(seo.ogImage || seoConfig?.defaultOgImage || "");
 const ogImage = og ? new URL(og, Astro.url.origin).href : "";
-const title = resolveFactsText(seo.title, site.facts) || brandName;
-const description = resolveFactsText(seo.description, site.facts) || brandTagline;
+const rawTitle = resolveFactsText(seo.title, site.facts) || brandName;
+// The site title template ("%s | Brand") applies unless the page title already names the brand.
+const template = seoConfig?.titleTemplate ?? "%s";
+const title = template.includes("%s") && !rawTitle.toLowerCase().includes(brandName.toLowerCase()) ? template.replace("%s", rawTitle).slice(0, 90) : rawTitle;
+const description = resolveFactsText(seo.description, site.facts) || seoConfig?.defaultDescription || brandTagline;
+const org = seoConfig?.organization;
+const logoAbs = org?.logo ? safeUrl(org.logo) : "";
+const ldJson = JSON.stringify([
+  { "@context": "https://schema.org", "@type": "WebSite", name: brandName, url: Astro.url.origin, description: brandTagline },
+  ...(org?.name ? [{ "@context": "https://schema.org", "@type": org.type, name: org.name, url: Astro.url.origin, ...(logoAbs ? { logo: new URL(logoAbs, Astro.url.origin).href } : {}), ...(org.sameAs.length ? { sameAs: org.sameAs } : {}) }] : []),
+]).replace(/</g, "\\u003c");
 
 if (draft) Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
@@ -51,6 +61,8 @@ if (draft) Astro.response.headers.set("Cache-Control", "private, no-store");
     <meta property="og:url" content={canonical} />
     {ogImage && <meta property="og:image" content={ogImage} />}
     <meta name="twitter:card" content={ogImage ? "summary_large_image" : "summary"} />
+    {seoConfig?.twitterHandle && <meta name="twitter:site" content={seoConfig.twitterHandle.startsWith("@") ? seoConfig.twitterHandle : `@${seoConfig.twitterHandle}`} />}
+    {!draft && <script type="application/ld+json" set:html={ldJson} />}
     {publishedAt && <meta property="article:published_time" content={publishedAt} />}
     <meta name="theme-color" content={site.theme.canvas} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

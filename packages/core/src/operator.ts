@@ -24,11 +24,11 @@ const tool = (name: OperatorToolName, description: string, actions: string[], pr
   },
 });
 
-/** Exactly ten tools, each a small action router, so a weak model still sees a short list. */
+/** Twelve tools, each a small action router, so a weak model still sees a short list. */
 export const OPERATOR_TOOL_SCHEMAS = [
-  tool("pages", "Read and edit pages. patch takes RFC 6902 ops on {title, seo, sections} and the _rev you read.",
-    ["list", "get", "patch", "update_section", "publish"],
-    { slug: str("Page slug, home for /"), sectionId: str("Section id"), props: obj("Props to merge into the section"), ops: { type: "array", items: obj("JSON Patch op") }, _rev: num("Revision you read") }),
+  tool("pages", "Read, create and edit pages. patch takes RFC 6902 ops on {title, seo, sections} and the _rev you read. create makes a new draft page.",
+    ["list", "get", "create", "patch", "update_section", "set_seo", "publish"],
+    { slug: str("Page slug, home for /"), title: str("Page title for create"), sectionId: str("Section id"), props: obj("Props to merge into the section"), seo: obj("{title, description, ogImage?, noindex?} for set_seo or create"), sections: { type: "array", items: obj("Section {id,type,props} for create") }, ops: { type: "array", items: obj("JSON Patch op") }, _rev: num("Revision you read") }),
   tool("sections", "Add, remove or move sections, list section types, or place a sanitized Tier B block tree.",
     ["types", "add", "remove", "move", "block_tree"],
     { slug: str("Page slug"), section: obj("{id,type,props} for add"), sectionId: str("Section id"), index: num("Target index"), tree: obj("BlockNode tree for block_tree") }),
@@ -41,21 +41,27 @@ export const OPERATOR_TOOL_SCHEMAS = [
   tool("media", "Media library: list assets, read one, or update alt text and focal point.",
     ["list", "get", "update"],
     { id: str("Asset id"), alt: str("Alt text"), focalX: { type: "number" }, focalY: { type: "number" } }),
-  tool("blog", "Blog posts: list, read, create, update fields, publish.",
+  tool("blog", "Blog posts: list, read, create, update fields, publish. To write a post, compose the whole Markdown body yourself, plus title, slug, excerpt, tags and seo {title, description}.",
     ["list", "get", "create", "update", "publish"],
-    { slug: str("Post slug"), post: obj("Post fields"), _rev: num("Revision you read") }),
+    { slug: str("Post slug"), post: obj("Post fields: title, slug, excerpt, body (Markdown), tags[], seo{title,description}, cover?"), _rev: num("Revision you read") }),
   tool("site_config", "Facts, theme tokens and languages.",
     ["facts", "update_fact", "theme", "i18n", "set_i18n"],
     { key: str("Fact key"), value: { description: "Fact value" }, config: obj("SiteI18nConfig for set_i18n") }),
   tool("ops", "Health and automation: verify the site, list urgent alerts, manage redirects, list webhooks.",
     ["verify", "alerts", "redirects", "add_redirect", "webhooks"],
     { scope: str("site, page or theme"), slug: str("Page slug for verify"), from: str("Redirect from path"), to: str("Redirect destination"), status: num("301 or 302") }),
+  tool("seo", "SEO: read or change site SEO settings (title template, default description, share image, organization, robots, sitemap), audit every page, auto-configure, or apply suggested fixes to a page.",
+    ["config", "set_config", "audit", "autoconfig", "fix"],
+    { config: obj("Partial SeoConfig for set_config"), slug: str("Page slug for fix"), issueIds: { type: "array", items: { type: "string" } }, publish: { type: "boolean", description: "Publish after fixing" } }),
   tool("repo_code", "Full repository: tree map, read a file slice, commit files to a branch (direct main only when allowed).",
     ["tree", "read", "commit"],
     { path: str("Repo path"), start: num("First line"), end: num("Last line"), message: str("Commit message"), files: { type: "array", items: obj("{path, content|null}") }, target: str("branch or direct_main") }),
   tool("preview_inspect", "Live preview: inspect the viewport (visible sections, overflow, broken images) or scroll to a section.",
     ["inspect", "scroll"],
     { slug: str("Page slug"), sectionId: str("Section id") }),
+  tool("plan", "Propose the full plan for the user to approve. Required in PLAN mode, once, after reading. Every step names the tool, action and target, why, and the before/after of each field it changes.",
+    ["propose"],
+    { summary: str("One paragraph: goal and approach"), steps: { type: "array", items: { type: "object", properties: { title: str("Step"), tool: str("Tool name"), action: str("Action"), target: str("What it touches, e.g. page home → hero"), why: str("Reason"), risk: str("read, write or destructive"), args: obj("The exact tool arguments this step will run with, including action"), changes: { type: "array", items: { type: "object", properties: { field: str("Field"), before: str("Current value"), after: str("New value") } } } } } }, affected: { type: "array", items: str("Every page, record, SKU, post or file touched") }, questions: { type: "array", items: str("Open question for the user, if any") } }),
 ] as const;
 
 export function isOperatorTool(name: string): name is OperatorToolName {
@@ -92,7 +98,7 @@ export interface OperatorPromptInput {
 }
 
 const MODE_RULES: Record<OperatorMode, string> = {
-  plan: "PLAN mode: only read. End with a numbered plan the user can approve. Do not call write actions.",
+  plan: "PLAN mode: investigate with read actions only, then call plan.propose exactly once with a complete plan: every step with tool, action, target, why and the before/after of each field you would change, plus every affected item and any open question. Do not write. Stop after proposing; the user approves, edits or rejects it.",
   manual: "MANUAL mode: every write waits for the user's approval in the UI. Batch related edits.",
   auto: "AUTO mode: reads and ordinary writes run; destructive actions wait for approval.",
   bypass: "BYPASS mode: writes run without asking. Protected actions (auth, unbacked purge, core paths, direct main) still stop.",
@@ -101,7 +107,7 @@ const MODE_RULES: Record<OperatorMode, string> = {
 /** Lean prompt: L0 brief + mode + locale + branch + target. Stays well under 1k tokens. */
 export function buildOperatorSystemPrompt(input: OperatorPromptInput): string {
   return [
-    "You are Sektor Operator, an agent editing one Sektor site through ten tools. Read before you write, send the _rev you read, keep edits small, then verify.",
+    "You are Sektor Agent, working inside the admin of one Sektor site with twelve tools. You can do anything a site owner or developer can: pages and sections, products and any plugin records, stock, media, blog posts (write them in full), SEO, redirects, languages, facts, theme and code in the repo. Read before you write, send the _rev you read, keep each edit small, verify with ops.verify or seo.audit, and say what changed. Never publish unless asked.",
     MODE_RULES[input.mode],
     `Content locale: ${input.locale}${input.locale === input.defaultLocale ? "" : ` (default ${input.defaultLocale}; write localized text as {"$i18n":{"${input.locale}":"…"}})`}.`,
     input.branch ? `Worktree branch: ${input.branch}. Page writes go to this branch until the user merges.` : "No worktree branch: page writes go to drafts; publish only when asked.",
@@ -117,10 +123,10 @@ export function buildOperatorSystemPrompt(input: OperatorPromptInput): string {
 const READ_ACTIONS: Record<OperatorToolName, string[]> = {
   pages: ["list", "get"], sections: ["types"], sectors: ["list", "records"], stock: ["list", "low"], media: ["list", "get"],
   blog: ["list", "get"], site_config: ["facts", "theme", "i18n"], ops: ["verify", "alerts", "redirects", "webhooks"],
-  repo_code: ["tree", "read"], preview_inspect: ["inspect", "scroll"],
+  seo: ["config", "audit"], repo_code: ["tree", "read"], preview_inspect: ["inspect", "scroll"], plan: ["propose"],
 };
 const DESTRUCTIVE: Record<string, true> = {
-  "sections.remove": true, "pages.publish": true, "blog.publish": true, "sectors.apply_template": true, "stock.set": true, "repo_code.commit": true,
+  "sections.remove": true, "pages.publish": true, "blog.publish": true, "seo.autoconfig": true, "sectors.apply_template": true, "stock.set": true, "repo_code.commit": true,
 };
 
 export interface PolicyContext {
@@ -167,8 +173,9 @@ export function evaluateOperatorPermission(mode: OperatorMode, call: Pick<Operat
 }
 
 export function nextOperatorMode(mode: OperatorMode): OperatorMode {
-  const order: OperatorMode[] = ["plan", "manual", "auto", "bypass"];
-  return order[(order.indexOf(mode) + 1) % order.length] ?? "manual";
+  // Shift+Tab cycles the three modes people use; Manual stays available as a stricter Auto for API callers.
+  const order: OperatorMode[] = ["plan", "auto", "bypass"];
+  return order[(order.indexOf(mode) + 1) % order.length] ?? "auto";
 }
 
 /* ---------------------------- live follow-along ---------------------------- */
@@ -224,6 +231,11 @@ export function deriveAgentFocusTarget(name: OperatorToolName, args: Record<stri
       const filePath = s(args.path) ?? first;
       return { kind: "repo", filePath, line: n(args.start), label: filePath ? `Repo → ${filePath}${n(args.start) ? `:${n(args.start)}` : ""}` : "Repo explorer", status };
     }
+    case "seo": {
+      const slug = s(args.slug);
+      return { kind: "settings", slug: "seo", label: slug ? `SEO → ${slug}` : action === "audit" ? "SEO audit" : "SEO settings", status };
+    }
+    case "plan": return { kind: "page", slug: "home", label: "Plan", status };
     case "preview_inspect": {
       const slug = s(args.slug) ?? "home";
       return { kind: "page", slug, sectionId: s(args.sectionId), label: `Live preview → ${slug}${s(args.sectionId) ? ` → ${s(args.sectionId)}` : ""}`, status };

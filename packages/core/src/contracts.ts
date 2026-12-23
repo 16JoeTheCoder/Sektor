@@ -1486,8 +1486,8 @@ export interface LlmProfileInfo {
 }
 export const OPERATOR_MODES = ["plan", "manual", "auto", "bypass"] as const;
 export type OperatorMode = (typeof OPERATOR_MODES)[number];
-/** Exactly ten internal Operator tools (separate from the five public MCP tools). */
-export const OPERATOR_TOOLS = ["pages", "sections", "sectors", "stock", "media", "blog", "site_config", "ops", "repo_code", "preview_inspect"] as const;
+/** Twelve internal Operator tools (separate from the five public MCP tools). `plan` runs in the browser. */
+export const OPERATOR_TOOLS = ["pages", "sections", "sectors", "stock", "media", "blog", "site_config", "ops", "seo", "repo_code", "preview_inspect", "plan"] as const;
 export type OperatorToolName = (typeof OPERATOR_TOOLS)[number];
 export type OperatorRisk = "read" | "write" | "destructive" | "protected";
 export interface OperatorToolCall { id: string; name: OperatorToolName; args: Record<string, unknown> }
@@ -1508,6 +1508,28 @@ export interface OperatorLaunchContext {
   focusTarget: AgentFocusTarget;
   suggestedPrompt?: string;
 }
+/** What the agent proposes in Plan mode (the `plan.propose` tool). Nothing runs until the user approves it. */
+export interface OperatorPlanChange { field: string; before?: string; after?: string }
+export interface OperatorPlanStep { title: string; tool?: string; action?: string; target?: string; why?: string; risk?: string; args?: Record<string, unknown>; changes?: OperatorPlanChange[] }
+export interface OperatorPlan { summary: string; steps: OperatorPlanStep[]; affected: string[]; questions: string[] }
+export const OPERATOR_VISIBILITY = ["low", "medium", "high"] as const;
+export type OperatorVisibility = (typeof OPERATOR_VISIBILITY)[number];
+/** Normalises whatever a model sent to plan.propose. */
+export function readOperatorPlan(args: Record<string, unknown>): OperatorPlan {
+  const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : JSON.stringify(v));
+  const list = (v: unknown) => (Array.isArray(v) ? v : []);
+  return {
+    summary: str(args.summary),
+    steps: list(args.steps).slice(0, 30).filter((x): x is Record<string, unknown> => !!x && typeof x === "object").map((x) => ({
+      title: str(x.title) || `${str(x.tool)}.${str(x.action)}`, tool: str(x.tool) || undefined, action: str(x.action) || undefined, target: str(x.target) || undefined,
+      why: str(x.why) || undefined, risk: str(x.risk) || undefined, args: x.args && typeof x.args === "object" ? (x.args as Record<string, unknown>) : undefined,
+      changes: list(x.changes).filter((c): c is Record<string, unknown> => !!c && typeof c === "object").map((c) => ({ field: str(c.field), before: str(c.before), after: str(c.after) })),
+    })),
+    affected: list(args.affected).map(str).filter(Boolean).slice(0, 40),
+    questions: list(args.questions).map(str).filter(Boolean).slice(0, 10),
+  };
+}
+
 export interface OperatorMessage {
   role: "user" | "assistant" | "tool";
   text: string;
@@ -1551,14 +1573,14 @@ export interface OperatorToolRequest {
   branch?: string | null;
 }
 export interface OperatorToolResult { result: unknown; focus: AgentFocusTarget; risk: OperatorRisk }
-export const SLASH_PLAYBOOK_SEEDS = ["translate-id", "seo-audit", "new-promo", "build-sector", "restock-check"] as const;
+export const SLASH_PLAYBOOK_SEEDS = ["translate-id", "seo-audit", "new-promo", "build-sector", "restock-check", "write-post", "new-page", "new-product", "launch-check"] as const;
 export interface SlashPlaybook { id: string; command: string; title: string; description: string; prompt: string; mode: OperatorMode; builtIn: boolean; createdAt: string }
 export const playbookInputSchema = z.strictObject({
   command: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
   title: z.string().min(1).max(80),
   description: z.string().max(240).default(""),
   prompt: z.string().min(1).max(4000),
-  mode: z.enum(OPERATOR_MODES).default("manual"),
+  mode: z.enum(OPERATOR_MODES).default("auto"),
 });
 export const operatorStreamSchema = z.strictObject({
   sessionId: z.string().max(64),
@@ -1730,4 +1752,47 @@ export interface UpgradePreflight { ready: boolean; repo: string; workflow: stri
 export interface UpgradeJobStatus { failedStep?: "backup" | "compat" | "dispatch" | "verify" }
 export interface ApiRoutes {
   "POST /api/versions/github/check": { body?: { targetVersion?: string }; res: UpgradePreflight };
+}
+
+/* ------------------------------------------------------------------ */
+/* 25. SEO configuration and audits (v2.2.1)                            */
+/* ------------------------------------------------------------------ */
+
+const seoPath = z.string().regex(/^\/[^\s\\]{0,200}$/);
+export const seoConfigSchema = z.strictObject({
+  titleTemplate: z.string().max(80).default("%s"),
+  defaultDescription: z.string().max(200).default(""),
+  defaultOgImage: z.string().max(500).default(""),
+  twitterHandle: z.string().regex(/^@?[A-Za-z0-9_]{0,15}$/).default(""),
+  organization: z.strictObject({
+    type: z.enum(["Organization", "LocalBusiness", "Person"]).default("Organization"),
+    name: z.string().max(120).default(""),
+    logo: z.string().max(500).default(""),
+    sameAs: z.array(z.string().regex(/^https:\/\/[^\s\\]+$/).max(300)).max(8).default([]),
+  }).default({ type: "Organization", name: "", logo: "", sameAs: [] }),
+  robots: z.strictObject({
+    indexSite: z.boolean().default(true),
+    disallow: z.array(seoPath).max(20).default(["/admin", "/api/", "/preview/"]),
+    aiCrawlers: z.enum(["allow", "block"]).default("allow"),
+  }).default({ indexSite: true, disallow: ["/admin", "/api/", "/preview/"], aiCrawlers: "allow" }),
+  sitemap: z.strictObject({
+    enabled: z.boolean().default(true),
+    includeBlog: z.boolean().default(true),
+    includePlugins: z.boolean().default(true),
+    exclude: z.array(seoPath).max(50).default([]),
+  }).default({ enabled: true, includeBlog: true, includePlugins: true, exclude: [] }),
+  autoConfiguredAt: z.string().nullable().default(null),
+});
+export type SeoConfig = z.infer<typeof seoConfigSchema>;
+export interface SeoIssue { id: string; severity: "error" | "warn" | "info"; message: string; fix?: { field: "title" | "description" | "ogImage" | "noindex"; value: string | boolean } }
+export interface SeoPageAudit { slug: string; path: string; title: string; seoTitle: string; description: string; score: number; issues: SeoIssue[] }
+export interface SeoAudit { score: number; checkedAt: string; site: SeoIssue[]; pages: SeoPageAudit[] }
+export interface SeoAutoconfigResult { config: SeoConfig; changed: string[]; fixedPages: string[]; published: string[] }
+export interface PublicSite { seo?: SeoConfig }
+export interface ApiRoutes {
+  "GET /api/seo/config": { res: SeoConfig };
+  "PUT /api/seo/config": { body: Partial<SeoConfig>; res: SeoConfig };
+  "GET /api/seo/audit": { res: SeoAudit };
+  "POST /api/seo/autoconfig": { body?: { publish?: boolean }; res: SeoAutoconfigResult };
+  "POST /api/seo/fix": { body: { slug: string; issueIds?: string[]; publish?: boolean }; res: SeoPageAudit };
 }

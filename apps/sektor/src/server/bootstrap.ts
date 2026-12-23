@@ -7,7 +7,7 @@ import { ApiException } from "./http";
 import { buildSeed } from "./seed";
 import { syncManifest } from "./schemas";
 
-const SCHEMA_VERSION = "3";
+const SCHEMA_VERSION = "4";
 
 /** One statement per ';' once comment lines are removed. */
 const allStatements = ddl.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n").split(";").map((sql) => sql.trim()).filter(Boolean);

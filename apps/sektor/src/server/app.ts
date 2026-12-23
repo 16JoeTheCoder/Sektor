@@ -14,6 +14,7 @@ import { registerMedia, registerMediaFiles } from "./media";
 import { registerModules } from "./modules";
 import { registerPages } from "./pages";
 import { registerPublic } from "./public";
+import { registerPublicSeo, registerSeo } from "./seo";
 import { registerSchemas } from "./schemas";
 import { registerOperator } from "./operator";
 import { registerPreferences } from "./preferences";
@@ -42,11 +43,12 @@ export function createSektorApp(opts?: SektorAppOptions): Hono<{ Bindings: Env }
     return errorResponse(c, problem);
   });
 
-  for (const path of ["/api/*", "/mcp", "/llms.txt", "/llms-full.txt"]) api.use(path, bootstrapped);
+  for (const path of ["/api/*", "/mcp", "/llms.txt", "/llms-full.txt", "/robots.txt", "/sitemap.xml"]) api.use(path, bootstrapped);
   registerMediaFiles(api);
   registerTelemetry(api);
   registerHealth(api);
   registerPublic(api);
+  registerPublicSeo(api);
   registerPublicSectors(api);
   registerMcp(api);
   registerPublicAuth(api);
@@ -72,6 +74,7 @@ export function createSektorApp(opts?: SektorAppOptions): Hono<{ Bindings: Env }
   registerOperator(api);
   registerRepoConfig(api);
   registerVersions(api);
+  registerSeo(api);
   registerPages(api);
   registerSchemas(api);
   registerMedia(api);
