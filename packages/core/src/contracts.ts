@@ -359,8 +359,8 @@ export interface ThemeState { tokens: ThemeTokens; _rev: number; updatedAt: stri
 export const themeUpdateSchema = z.strictObject({ _rev: z.number().int(), tokens: themeTokensSchema });
 
 export const DEFAULT_THEME: ThemeTokens = {
-  canvas: "#070C17", surface: "#0F1830", ink: "#F1F5FB", muted: "#B4C1D6", accent: "#6CB0FF",
-  accentInk: "#04101F", border: "#22314F", radius: 10, fontDisplay: "Space Grotesk", fontBody: "Inter",
+  canvas: "#0B0B0D", surface: "#141418", ink: "#F3F1EC", muted: "#BEB8AD", accent: "#FF6A3D",
+  accentInk: "#140707", border: "#2A2A31", radius: 4, fontDisplay: "Space Grotesk", fontBody: "Space Grotesk",
 };
 /** Body text needs |Lc| >= 60; display text and accents need |Lc| >= 45. Saving a failing theme returns CONTRAST_BLOCKED. */
 export const THEME_CONTRAST_PAIRS: readonly { id: string; label: string; fg: keyof ThemeTokens; bg: keyof ThemeTokens; required: number }[] = [
@@ -1717,4 +1717,5 @@ export interface ApiRoutes {
 }
 
 /** v2.2: the public site also carries its language config (merged into the v2.0 PublicSite). */
-export interface PublicSite { i18n?: SiteI18nConfig }
+/** v2.2: the site languages and the locale picked for this request (?lang, cookie, then default). */
+export interface PublicSite { i18n?: SiteI18nConfig; locale?: string }

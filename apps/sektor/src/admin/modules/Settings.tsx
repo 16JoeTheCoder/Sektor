@@ -10,10 +10,14 @@ const Modules = lazy(() => import("./settings/Modules"));
 const Facts = lazy(() => import("./settings/Facts"));
 const Theme = lazy(() => import("./settings/Theme"));
 const Users = lazy(() => import("./settings/Users"));
+const AiProviders = lazy(() => import("./settings/AiProviders"));
+const Languages = lazy(() => import("./settings/Languages"));
 
 const ALL_TABS = [
   { id: "appearance", label: "Appearance", view: Appearance, ownerOnly: false },
-  { id: "versions", label: "Versions", view: VersionsPanel, ownerOnly: false },
+  { id: "ai", label: "AI Providers", view: AiProviders, ownerOnly: false },
+  { id: "languages", label: "Languages", view: Languages, ownerOnly: false },
+  { id: "versions", label: "Versions & GitHub", view: VersionsPanel, ownerOnly: false },
   { id: "modules", label: "Modules", view: Modules, ownerOnly: false },
   { id: "facts", label: "Facts", view: Facts, ownerOnly: false },
   { id: "theme", label: "Site Theme", view: Theme, ownerOnly: false },
@@ -39,7 +43,7 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" detail="Appearance, versions, R2 backups, facts, public site theme, and access control." />
+      <PageHeader title="Settings" detail="Appearance, AI providers, languages, versions and GitHub, facts, site theme and access." />
       <TabBar
         label="Settings"
         tabs={visibleTabs}

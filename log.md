@@ -26,3 +26,20 @@ Working log that keeps the agent on track across passes.
 - Gates 1+2: 32/32 checks pass; L0 brief 377 tokens.
 - Gate 3 (`tests/operator-and-repo.smoke.mjs`) written: 7/8 pass now; Tier A/B SSR waits on Pass 5 renderer. Custom Sector 79 ms in-Worker; repo map 131 tokens.
 - Gate 4 (`tests/mcp-agent.smoke.mjs`) updated: 5/5 with all 18 Sectors + stock; L0 379/380. Brief now adds Stock/Locales before the Sector list, which trims itself.
+
+## Pass 3 — admin UX (done)
+- 4 built-in themes generated from core (radius + type per theme), legacy aliases, custom theme builder with live APCA meter and pre-paint cache.
+- Sidebar: grey counts removed, red urgent badges from /api/alerts/urgent only, drag + Alt+arrow reorder persisted per user.
+- Studio: SplitPane (pointer capture, keyboard, dblclick reset, collapse/maximise, remembered), locale pill with missing dots, localized text editing, full-fit image field + lightbox + drag-drop upload, Edit with Agent per section.
+- Stock spreadsheet / movement log / External Sync Hub, redirects + webhooks panels, Template & Fields drawer, AI Providers, Languages, GitHub flags, blog SEO inspector + preview modal + Zen Mode.
+
+## Pass 4 — Operator (done)
+- Server tool runner `/api/operator/tool` (policy re-checked server-side, runs through normal REST routes).
+- Browser loop (`admin/operator/engine.ts`): SSE stream, permission cards, 12-step pause, checkpoint per turn, rewind.
+- 3-pane workspace + Cmd/Ctrl+J drawer; Live Follow stage (preview scroll + pulse, active tab row highlight, repo explorer line focus, Return to Agent).
+
+## Pass 5 — landing (in progress)
+- DESIGN.md, seeded SVG art pipeline (`scripts/gen-landing-assets.mjs`), 12 Tier A blocks in `components/sektor-blocks`, sanitized block-tree renderer (no set:html), CSS scroll timelines behind @supports + reduced motion.
+- Locale: `?lang` / `sektor_lang` cookie / default, `Vary: Cookie`, header switcher, `<html lang>`.
+- Default site theme moved to obsidian/ember (APCA: muted 64, accent 48). Stat copy corrected to "framework JS" because the existing 3.9 KB gz vanilla interactions script still ships.
+- Fixed in browser: hero overflowed the viewport under the header (now calc(100svh - header)); beam crossed the subtitle; middle stat sat on the beam; SEKTOR wordmark clipped (now container units); brutal void cells looked like panels.

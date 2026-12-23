@@ -1890,7 +1890,7 @@
               {
                 "value": "0",
                 "unit": "KB",
-                "label": "JavaScript on public pages"
+                "label": "Framework JS on public pages"
               },
               {
                 "value": "{{facts.localeCount}}",

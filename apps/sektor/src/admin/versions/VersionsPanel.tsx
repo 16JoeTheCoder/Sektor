@@ -15,6 +15,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { GithubFlags } from "../modules/settings/GithubFlags";
 import { api, errorMessage, isCode } from "../lib/api";
 import { useAdmin } from "../lib/context";
 import { toast } from "../lib/dialog";
@@ -136,6 +137,7 @@ export default function VersionsPanel() {
 
   return (
     <div className="grid gap-5" data-testid="versions-panel">
+      <GithubFlags />
       {/* Version + Workers Free PBKDF2 + Encryption Hardening Overview */}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="card flex flex-col justify-between gap-4 p-5">
