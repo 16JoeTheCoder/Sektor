@@ -24,3 +24,5 @@ Working log that keeps the agent on track across passes.
 - Templates/apply-template/schema editor/custom Sectors; i18n config; custom themes (APCA gate); sidebar prefs; `/api/alerts/urgent` (real issues only); repo API (KV tree, secret 403, core-path + direct-main guards, `SEKTOR_MOCK_GITHUB=1`); MCP repo/stock/sector extensions.
 - Registry: remote copy is merged with the bundled one (newer manifest wins per slug), so a lagging GitHub main can't hide new Sectors.
 - Gates 1+2: 32/32 checks pass; L0 brief 377 tokens.
+- Gate 3 (`tests/operator-and-repo.smoke.mjs`) written: 7/8 pass now; Tier A/B SSR waits on Pass 5 renderer. Custom Sector 79 ms in-Worker; repo map 131 tokens.
+- Gate 4 (`tests/mcp-agent.smoke.mjs`) updated: 5/5 with all 18 Sectors + stock; L0 379/380. Brief now adds Stock/Locales before the Sector list, which trims itself.

@@ -1,4 +1,5 @@
-// Gate 3: Full 5-Turn Live AI Agent Stress Test against POST /mcp.
+// Gate 4: 5-turn live agent stress test against POST /mcp: exact five tools, L0 <= 380 with all 18 Sectors
+// and stock installed, one scoped bearer reading and dry-run committing the repo, editing, restocking, publishing, rolling back.
 import assert from "node:assert/strict";
 import { withWorker } from "./harness.mjs";
 
@@ -22,35 +23,38 @@ await withWorker(async ({ base }) => {
   assert.equal(login.status, 200);
   const cookie = login.res.headers.get("set-cookie").split(";")[0];
 
-  assert.equal((await api("POST", "/api/sectors/install/product-catalogue", { pinned: true }, cookie)).json.ok, true);
-  assert.equal((await api("POST", "/api/sectors/install/lead-forms", { pinned: true }, cookie)).json.ok, true);
+  const registry = (await api("GET", "/api/sectors/registry", undefined, cookie)).json.data.sectors;
+  assert.equal(registry.length, 18);
+  for (const s of registry) assert.equal((await api("POST", `/api/sectors/install/${s.slug}`, {}, cookie)).json.ok, true, s.slug);
+  assert.equal((await api("POST", "/api/sectors/stock-manager/items", { sku: "KAI-MCP-001", name: "Fleet Pro 215/60 R16", qty: 3, lowStockThreshold: 5 }, cookie)).status, 201);
 
-  const tokRes = await api("POST", "/api/tokens", { name: "Gate 3 Agent", scopes: ["mcp:tools:sektor"] }, cookie);
+  const noRepo = (await api("POST", "/api/tokens", { name: "No repo", scopes: ["mcp:tools:sektor"] }, cookie)).json.data.token;
+  const tokRes = await api("POST", "/api/tokens", { name: "Gate 4 Agent", scopes: ["mcp:tools:sektor", "repo:read", "repo:write"] }, cookie);
   assert.equal(tokRes.json.ok, true);
   const bearer = tokRes.json.data.token;
 
-  const rpc = async (method, params) => {
+  const rpc = async (method, params, token = bearer) => {
     const res = await fetch(`${base}/mcp`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json, text/event-stream",
-        Authorization: `Bearer ${bearer}`,
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: turns + 1, method, params }),
     });
     return { status: res.status, json: await res.json() };
   };
-  const callTool = async (name, args) => {
-    const r = await rpc("tools/call", { name, arguments: args });
+  const callTool = async (name, args, token) => {
+    const r = await rpc("tools/call", { name, arguments: args }, token);
     return { httpStatus: r.status, result: r.json.result, error: r.json.error, data: r.json.result?.structuredContent };
   };
 
-  console.log("Gate 3 — 5-Turn Live AI Agent MCP Stress Test");
+  console.log("Gate 4 — 5-Turn Live AI Agent MCP Stress Test");
 
   let l0Tokens = 0;
-  await step("Turn 1: initialize, tools/list === exact 5 tools, site_brief L0 <= 380 tok with 2 Sectors installed", async () => {
-    const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "gate3-agent", version: "2.1.0" } });
+  await step("Turn 1: initialize, tools/list === exact 5 tools, site_brief L0 <= 380 tok with 18 Sectors and stock installed", async () => {
+    const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "gate4-agent", version: "2.2.0" } });
     assert.ok(init.json.result?.serverInfo);
     const list = await rpc("tools/list", {});
     assert.deepEqual(list.json.result.tools.map((t) => t.name), ["site_brief", "cms_read", "cms_patch", "cms_verify", "cms_memory"]);
@@ -62,12 +66,13 @@ await withWorker(async ({ base }) => {
     const briefText = brief.result.content[0].text;
     assert.ok(l0Tokens > 0 && l0Tokens <= 380, `L0 brief exceeded budget: ${l0Tokens} tokens`);
     assert.match(briefText, /product-catalogue|sectors/i, "site_brief should reflect installed sectors");
-    console.log(`       (L0 brief with 2 Sectors installed: ${l0Tokens} / 380 tokens)`);
+    assert.match(briefText, /Stock/);
+    console.log(`       (L0 brief with 18 Sectors installed: ${l0Tokens} / 380 tokens)`);
   });
 
   let homeRev = 0;
   let themeRev = 0;
-  await step("Turn 2: cms_read inspects home schema, home page, theme, and product-catalogue records", async () => {
+  await step("Turn 2: cms_read inspects schema, home, theme, records, stock, repo_tree and repo_file; a token without repo:read gets 403", async () => {
     const schema = await callTool("cms_read", { target: "schema", id: "hero" });
     assert.ok(!schema.result.isError);
     assert.ok(JSON.stringify(schema.data).includes("headline"));
@@ -84,6 +89,21 @@ await withWorker(async ({ base }) => {
     const recs = await callTool("cms_read", { target: "records", slug: "product-catalogue", limit: 10 });
     assert.ok(!recs.result.isError);
     assert.ok(Array.isArray(recs.data.records));
+
+    const stock = await callTool("cms_read", { target: "stock" });
+    assert.ok(!stock.result.isError, JSON.stringify(stock.result));
+    assert.ok(JSON.stringify(stock.data).includes("KAI-MCP-001"));
+    const tree = await callTool("cms_read", { target: "repo_tree" });
+    assert.ok(!tree.result.isError, JSON.stringify(tree.result));
+    assert.ok(tree.data.mapTokens < 600);
+    const file = await callTool("cms_read", { target: "repo_file", path: "apps/sektor/sektor.schema.json", start: 1, end: 8 });
+    assert.ok(!file.result.isError, JSON.stringify(file.result));
+    assert.equal(file.data.endLine, 8);
+    const denied = await callTool("cms_read", { target: "repo_tree" }, noRepo);
+    assert.equal(denied.result?.isError, true);
+    assert.match(JSON.stringify(denied.result), /403|FORBIDDEN|repo:read/i);
+    const rest = await fetch(`${base}/api/repo/tree`, { headers: { Authorization: `Bearer ${noRepo}` } });
+    assert.equal(rest.status, 403);
   });
 
   let headlineSnapshotId = "";
@@ -128,15 +148,24 @@ await withWorker(async ({ base }) => {
     headlineSnapshotId = committed.data.snapshotId;
     homeRev = committed.data._rev;
 
+    // Dry-run repo commit through MCP, then a stock adjustment.
+    const commit = await callTool("cms_patch", { mode: "repo_commit", dryRun: true, message: "Agent copy tweak", files: [{ path: "apps/sektor/src/pages/about.astro", content: "---\n---\n<p>About</p>\n" }] });
+    assert.ok(!commit.result.isError, JSON.stringify(commit.result));
+    assert.equal(commit.data.dryRun, true);
+    const core = await callTool("cms_patch", { mode: "repo_commit", dryRun: true, message: "core", files: [{ path: "packages/core/src/index.ts", content: "x" }] });
+    assert.equal(core.result.isError, true);
+    const adjust = await callTool("cms_patch", { mode: "stock_adjust", sku: "KAI-MCP-001", delta: 12, reason: "Agent restock" });
+    assert.ok(!adjust.result.isError, JSON.stringify(adjust.result));
+    const urgent = (await api("GET", "/api/alerts/urgent", undefined, cookie)).json.data;
+    assert.ok(!urgent.alerts.some((a) => a.id === "stock:KAI-MCP-001"), "restock clears the low-stock alert");
+
     // Insert real SKU into product-catalogue via mode: "record"
     const skuRes = await callTool("cms_patch", {
       mode: "record", slug: "product-catalogue", _rev: 0,
       ops: [{
         op: "add", path: "",
         value: {
-          sku: "KAI-MCP-001", name: "Fleet Pro 215/60 R16", brand: "Kairos",
-          category: "commercial", size_spec: "215/60 R16", price: 1490000,
-          stock_status: "in_stock", featured: true,
+          sku: "KAI-MCP-001", name: "Fleet Pro 215/60 R16", category: "Tyres", price: 1490000, featured: true,
         },
       }],
     });
@@ -166,11 +195,11 @@ await withWorker(async ({ base }) => {
   });
 
   await step("Turn 5: cms_memory cascades canonical fact to live SSR HTML and flight_rollback cleanly reverts GET /", async () => {
-    const factCascade = await callTool("cms_memory", { action: "update_fact", key: "version", value: "2.1.0-agent" });
+    const factCascade = await callTool("cms_memory", { action: "update_fact", key: "version", value: "2.2.0-agent" });
     assert.ok(!factCascade.result.isError, JSON.stringify(factCascade.result));
     const afterFact = await fetch(`${base}/`).then((r) => r.text());
-    assert.match(afterFact, /2\.1\.0-agent/);
-    await callTool("cms_memory", { action: "update_fact", key: "version", value: "2.1.0" });
+    assert.match(afterFact, /2\.2\.0-agent/);
+    await callTool("cms_memory", { action: "update_fact", key: "version", value: "2.2.0" });
 
     // Roll back the published headline edit (roll back both Turn 4 & Turn 3 snapshots if distinct)
     const sessions = await callTool("cms_memory", { action: "flight_sessions", limit: 10 });
@@ -183,9 +212,9 @@ await withWorker(async ({ base }) => {
     }
 
     const revertedHtml = await fetch(`${base}/`).then((r) => r.text());
-    assert.match(revertedHtml, /Breaks in sectors\./);
+    assert.match(revertedHtml, /One Worker CMS/);
     assert.doesNotMatch(revertedHtml, new RegExp(agentHeadline));
   });
 
-  console.log(`\nGate 3 passed: ${turns}/5 MCP agent turns verified. L0 brief: ${l0Tokens} tokens.`);
-});
+  console.log(`\nGate 4 passed: ${turns}/5 MCP agent turns verified. L0 brief: ${l0Tokens} tokens.`);
+}, { vars: { SEKTOR_MOCK_GITHUB: "1" } });
