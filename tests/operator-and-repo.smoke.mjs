@@ -107,6 +107,9 @@ await withWorker(async ({ base, log }) => {
     const html = await (await fetch(`${base}/`)).text();
     for (const text of ["Tier A proof", "MCP tools", "Tier B proof heading", "Edge rendered", "Read the docs"]) assert.ok(html.includes(text), `SSR missing ${text}`);
     const current = await good("GET", "/api/pages/home");
+    await good("POST", "/api/sectors/install/redirects-manager", { pinned: true });
+    const slash = await call("POST", "/api/sectors/redirects-manager/rules", { from: "/go-away", to: "/\\evil.example" });
+    assert.equal(slash.status, 400, `backslash redirect -> ${slash.status}`);
     for (const bad of [{ type: "text", text: "<script>alert(1)</script>" }, { type: "button", text: "x", href: "javascript:alert(1)" }, { type: "iframe", text: "x" }]) {
       const r = await call("PUT", "/api/pages/home", { _rev: current._rev, draftSections: [...current.draftSections, { id: "bad", type: "block-tree", props: { tree: { type: "stack", children: [bad] } } }] });
       assert.ok([400, 422].includes(r.status), `${JSON.stringify(bad)} -> ${r.status}`);

@@ -48,3 +48,8 @@ Working log that keeps the agent on track across passes.
 - Gate 1+2 `tests/live-worker.smoke.mjs` 32/32 (L0 380/380), Gate 3 `tests/operator-and-repo.smoke.mjs` 8/8, Gate 4 `tests/mcp-agent.smoke.mjs` 5/5 (L0 379), Gate 5 `tests/visual-audit.mjs` 47 screenshots, 0 defects.
 - Gate 5 honours `SEKTOR_CHROMIUM_PATH` (one browser per viewport; single-process Chromium cannot open a second page).
 - Real bugs the gates caught and fixed: custom theme reverted right after "Save and apply" (stale preview cleanup); Operator sent an empty history on the first turn (state ref only synced on render); every Operator write failed CSRF (internal request used a relative URL so Origin never matched); Tier B trees rendered empty (hydration trimmed the free-form tree, and `Astro.self` recursion rendered nothing).
+
+## Pass 7 — critic, security, docs (done)
+- Critic fixes: landing JS removed, L0 stat corrected to the 380 ceiling, Indonesian hero copy (`?lang=id`), `$i18n` never leaks when i18n is off, code-Sector header no longer says "0 records".
+- Security: redirect destinations and block links reject backslashes (`/\evil.com` open redirect); reviewed Operator tool route (viewer blocked, policy re-checked), BYOK base URL SSRF guard, webhook SSRF guard, preview postMessage origin check, lang cookie validation. Gate 3 now asserts the backslash case.
+- README v2.2, SETUP.md (Cloudflare + Firebase agentic deploy), V2_2_HANDOFF.md (1.6 KB). Worker 514.9 KiB gzip.

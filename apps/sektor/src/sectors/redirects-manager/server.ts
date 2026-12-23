@@ -26,7 +26,8 @@ const normalize = (path: string) => (path.length > 1 ? path.replace(/\/+$/, "") 
 function checkRule(input: { from: string; to: string }): void {
   if (RESERVED.test(input.from)) throw new ApiException("BAD_REQUEST", `${input.from} belongs to Sektor and cannot be redirected.`);
   const to = input.to.trim();
-  const sitePath = /^\/(?!\/)[^\s]*$/.test(to);
+  // A backslash reads as a slash in browsers, so `/\evil.com` would leave the site.
+  const sitePath = /^\/(?![\/\\])[^\s\\]*$/.test(to);
   let https = false;
   try { https = new URL(to).protocol === "https:"; } catch { /* not absolute */ }
   if (!sitePath && !https) throw new ApiException("BAD_REQUEST", "Redirect destinations must be a site path or an https URL.");

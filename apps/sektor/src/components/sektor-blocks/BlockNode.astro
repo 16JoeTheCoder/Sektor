@@ -8,7 +8,7 @@ import Self from "./BlockNode.astro";
 
 interface Props { node: Node; depth?: number }
 const { node, depth = 0 } = Astro.props;
-const safeHref = (href: string | undefined) => (href && (/^\/(?!\/)/.test(href) || /^https:\/\//.test(href)) ? href : null);
+const safeHref = (href: string | undefined) => (href && !/[\u0000-\u0020\u007f\\]/.test(href) && (/^\/(?!\/)/.test(href) || /^https:\/\//.test(href)) ? href : null);
 const children = (node.children ?? []).slice(0, 24);
 const Heading = `h${Math.min(4, Math.max(2, node.level ?? 2))}` as "h2" | "h3" | "h4";
 const style = node.type === "grid" ? `--cols:${Math.min(6, Math.max(1, node.columns ?? 2))}` : undefined;

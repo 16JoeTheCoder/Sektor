@@ -82,7 +82,7 @@ function blueprint() {
 ${grain}
 ${box(80, 60, 300, 110, "EDGE REQUEST", "one Cloudflare Worker")}
 ${box(470, 40, 250, 150, "HONO /api", "REST + 5-tool MCP", true)}
-${box(810, 60, 300, 110, "ASTRO SSR", "0 KB public JS")}
+${box(810, 60, 300, 110, "ASTRO SSR", "0 KB framework JS")}
 ${box(160, 300, 230, 120, "D1", "pages · sectors · stock")}
 ${box(485, 300, 230, 120, "KV", "L0 brief · redirects", true)}
 ${box(810, 300, 230, 120, "R2", "media · backups")}

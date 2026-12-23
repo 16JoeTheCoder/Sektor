@@ -79,9 +79,5 @@ if (draft) Astro.response.headers.set("Cache-Control", "private, no-store");
       logoUrl={logoUrl}
     />
     {previewSlug && <PreviewBridge slug={previewSlug} />}
-    <script>
-      import { initSiteInteractions } from "../components/site-interactions";
-      initSiteInteractions();
-    </script>
   </body>
 </html>

@@ -11,3 +11,8 @@ Short record of choices made mid-build, newest last.
 - **Product catalogue has no tyre lock-in.** Its base fields are generic; verticals come from Industry Templates.
 - **Mockups.** Josef sent three mockups mid-run. They live in the gitignored `sektor-landing-design/` and are used as inspiration, not copied.
 - **Provider defaults are editable.** Preset base URLs and default model names in `LLM_PROVIDER_PRESETS` only prefill the form.
+- **Landing ships no JS.** The v2.1 interaction script now loads only from the four legacy sections that need it (hero console, Sector rack, tools rail, schema preview). Pages built from Sektor blocks ship 0 KB.
+- **Hero stat shows the L0 ceiling (380), not a measured count.** The measured brief moves with installed Sectors (373-380); the fact `briefBudget` is the stable promise.
+- **Localized values always collapse.** Public pages resolve `$i18n` even when i18n is off, so turning languages off never prints raw objects.
+- **Firebase is not used.** Sektor needs D1/KV/R2 bindings that only Workers provide; SETUP.md tells a Firebase-holding deploy agent to do nothing for Sektor.
+- **Release cutover order.** Merging publishes `release-manifest.json` with `latest: 2.2.0`, so the `v2.2.0` GitHub Release should be cut on the merge commit right after.

@@ -71,9 +71,10 @@ await withWorker(async ({ base }) => {
         await page.waitForTimeout(500);
         await audit(page, `${tag}-landing-${i}`);
       }
-      assert.equal(await page.locator("script[src]").count() + await page.locator("script:not([src]):not([type='application/ld+json'])").count() <= 2, true, "landing ships no framework JS");
+      assert.equal(await page.locator("script[src], script[type='module']").count(), 0, "landing ships no JS bundle");
       await go("/?lang=id");
       assert.equal(await page.getAttribute("html", "lang"), "id", "?lang=id sets <html lang>");
+      assert.match(await page.locator("h1").first().innerText(), /SATU WORKER CMS/i, "Indonesian hero copy");
       await audit(page, `${tag}-landing-id`);
 
       // Admin

@@ -10,7 +10,7 @@ Execution: solo, sequential passes. `corepack pnpm -r typecheck` after every cod
 - [x] Pass 4 — Sektor Operator workspace + drawer with Live Follow-Along stage
 - [x] Pass 5 — landing page (3-mockup synthesis), Tier A/B zero-JS renderer, public i18n, preview bridge
 - [x] Pass 6 — 5 gates (build/purity, backend smoke, operator+repo smoke, MCP agent, Playwright visual)
-- [ ] Pass 7 — critic loop, security audit, README, `V2_2_HANDOFF.md`
+- [x] Pass 7 — critic loop, security audit, README, `V2_2_HANDOFF.md`
 
 ## 1. Non-negotiable invariants
 - One Cloudflare Worker (`Hono 5` + `Astro 7` + `@astrojs/cloudflare@14.x` + `React 19` + D1/KV/R2), `wrangler.jsonc` only.

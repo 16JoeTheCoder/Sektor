@@ -17,7 +17,8 @@ import { loadPublicSectorData } from "./sectors";
 /** Fills missing fields, applies facts and drops sections whose type no longer exists. */
 function present(ctx: SiteContext, slug: string, raw: PageContent, updatedAt: string, draft: boolean, locale: { code: string; base: string } | null): PublicPage {
   // Localized `$i18n` values collapse to one language before facts and bindings are resolved.
-  const content = locale ? resolveLocalizedProps(raw, locale.code, locale.base) : raw;
+  // Always collapsed, so values written while i18n was on never render as raw objects after it is turned off.
+  const content = resolveLocalizedProps(raw, locale?.code ?? "en", locale?.base ?? "en");
   const sections = content.sections.flatMap((section): SectionInstance[] => {
     const schema = ctx.manifest.sections.find((entry) => entry.type === section.type);
     if (!schema) return [];

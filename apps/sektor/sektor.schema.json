@@ -109,12 +109,6 @@
       "value": 18
     },
     {
-      "key": "briefTokens",
-      "label": "L0 brief tokens",
-      "type": "number",
-      "value": 200
-    },
-    {
       "key": "localeCount",
       "label": "Languages",
       "type": "number",
@@ -1694,14 +1688,29 @@
           "type": "hero-monolith",
           "props": {
             "eyebrow": "Sektor v{{facts.version}}",
-            "headline": "One Worker CMS",
-            "headlineSecond": "Built for agents",
-            "subtitle": "Pages, Sectors, stock and media in a single Cloudflare Worker. Agents edit through five tools. You watch every change land.",
+            "headline": {
+              "$i18n": {
+                "en": "One Worker CMS",
+                "id": "Satu Worker CMS"
+              }
+            },
+            "headlineSecond": {
+              "$i18n": {
+                "en": "Built for agents",
+                "id": "Dibuat untuk agen"
+              }
+            },
+            "subtitle": {
+              "$i18n": {
+                "en": "Pages, Sectors, stock and media in a single Cloudflare Worker. Agents edit through five tools. You watch every change land.",
+                "id": "Halaman, Sektor, stok, dan media dalam satu Cloudflare Worker. Agen mengedit lewat lima alat. Anda melihat setiap perubahan terjadi."
+              }
+            },
             "metrics": [
               {
-                "value": "{{facts.briefTokens}}",
+                "value": "{{facts.briefBudget}}",
                 "unit": "tok",
-                "label": "L0 brief"
+                "label": "L0 ceiling"
               },
               {
                 "value": "{{facts.toolCount}}",
@@ -1890,7 +1899,7 @@
               {
                 "value": "0",
                 "unit": "KB",
-                "label": "Framework JS on public pages"
+                "label": "JS on landing pages"
               },
               {
                 "value": "{{facts.localeCount}}",

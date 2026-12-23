@@ -113,3 +113,9 @@ const idButton = `${section.id}-demo-button`;
     </div>
   </div>
 </section>
+
+<script>
+  // Only the legacy interactive sections ship this script; pages built from Sektor blocks ship no JS.
+  import { initSiteInteractions } from "../site-interactions";
+  initSiteInteractions();
+</script>

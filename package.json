@@ -14,6 +14,7 @@
     "build": "corepack pnpm -r build",
     "typecheck": "corepack pnpm -r typecheck",
     "test:live": "node tests/live-worker.smoke.mjs",
+    "test:operator": "node tests/operator-and-repo.smoke.mjs",
     "test:mcp": "node tests/mcp-agent.smoke.mjs",
     "test:visual": "node tests/visual-audit.mjs",
     "deploy": "corepack pnpm -r build && corepack pnpm --filter @sektor/app run deploy"

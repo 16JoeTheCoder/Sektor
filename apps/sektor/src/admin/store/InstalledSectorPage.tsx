@@ -657,7 +657,7 @@ export default function InstalledSectorPage() {
               {sector.tier === "code" ? "Tier 2 Code Sector" : "Tier 1 Runtime"}
             </Badge>
             <span className="num text-xs text-dim">v{sector.version}</span>
-            <span className="num text-xs text-soft">{plural(sector.recordCount, "record")}</span>
+            {!CustomCodePanel && <span className="num text-xs text-soft">{plural(sector.recordCount, "record")}</span>}
             {sector.manifest.publicApi && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-well py-0.5 pr-1 pl-2.5 text-xs">
                 <Globe size={12} className="text-ok" aria-hidden />
