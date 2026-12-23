@@ -15,6 +15,11 @@ export * from "./brief";
 export * from "./branch";
 export * from "./sectors";
 export * from "./versions";
+export * from "./blocks";
+export * from "./operator";
+export * from "./repo";
+export * from "./i18n";
+export * from "./templates";
 
 /** Compile-time proof that the module exports match the frozen CoreEngine contract. */
 export const core = {

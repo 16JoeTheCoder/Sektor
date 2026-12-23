@@ -4,7 +4,7 @@ Execution: solo, sequential passes. `corepack pnpm -r typecheck` after every cod
 
 ## 0. Pass tracker
 - [x] Pass 0 — baseline audit, contract freeze (`packages/core/src/contracts.ts` §13 + §16–23), D1 DDL, 18-Sector registry, landing schema
-- [ ] Pass 1 — pure core packages (`blocks`, `operator`, `repo`, `i18n`, `templates`) + CLI `repo map`, `stock export`
+- [x] Pass 1 — pure core packages (`blocks`, `operator`, `repo`, `i18n`, `templates`) + CLI `repo map`, `stock export`
 - [ ] Pass 2 — backend: Operator SSE proxy, sessions, playbooks, checkpoints; stock/redirects/webhooks code Sectors; templates, custom Sectors, i18n, custom themes, sidebar, urgent alerts; repo API; MCP extensions
 - [ ] Pass 3 — admin UX: SplitPane, full-fit ImageField + lightbox, 4 themes + custom builder, drag sidebar + urgent badges, locale pill, Zen blog studio, stock/redirects/webhooks panels, template drawer, 18-Sector store, settings tabs
 - [ ] Pass 4 — Sektor Operator workspace + drawer with Live Follow-Along stage
