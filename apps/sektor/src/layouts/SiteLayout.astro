@@ -70,6 +70,7 @@ if (draft) Astro.response.headers.set("Cache-Control", "private, no-store");
       i18n={site.i18n}
       locale={site.locale}
     />
+    <div class="sb-progress" aria-hidden="true"></div>
     <main id="main" data-sections={previewSlug ? "" : undefined}><slot /></main>
     <SiteFooter
       site={site.manifest.site}

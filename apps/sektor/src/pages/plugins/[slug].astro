@@ -1,0 +1,92 @@
+---
+/** One page per official plugin, generated from the bundled registry. */
+import { env } from "cloudflare:workers";
+import NotFound from "../../components/NotFound.astro";
+import PluginGlyph from "../../components/sektor-blocks/art/PluginGlyph.astro";
+import { CATEGORY_LABEL, PLUGINS, pluginHref } from "../../components/sektor-blocks/plugins";
+import SiteLayout from "../../layouts/SiteLayout.astro";
+import { createPublicLoader } from "../../server/public";
+
+const slug = Astro.params.slug ?? "";
+const loader = createPublicLoader(env, Astro.request);
+const site = await loader.site();
+const index = PLUGINS.findIndex((p) => p.slug === slug);
+const plugin = PLUGINS[index];
+if (!plugin) Astro.response.status = 404;
+const related = plugin ? PLUGINS.filter((p) => p.category === plugin.category && p.slug !== plugin.slug).slice(0, 3) : [];
+const next = PLUGINS[(index + 1) % PLUGINS.length];
+const sample = plugin ? ((plugin as unknown as { previewScreens?: { sampleRecords?: Record<string, unknown>[] }[] }).previewScreens?.find((s) => s.sampleRecords?.length)?.sampleRecords ?? []).slice(0, 3) : [];
+const sampleKeys = sample[0] ? Object.keys(sample[0]).slice(0, 4) : [];
+const cell = (v: unknown) => (typeof v === "boolean" ? (v ? "Yes" : "No") : typeof v === "number" ? v.toLocaleString("en-US") : typeof v === "string" ? v.slice(0, 60) : "");
+const mcp = plugin ? JSON.stringify({ tool: "cms_read", arguments: { kind: "records", sector: plugin.slug, limit: 5 } }, null, 2) : "";
+---
+{plugin ? (
+  <SiteLayout site={site} seo={{ title: `${plugin.name}: free Sektor plugin`, description: plugin.tagline }}>
+    <section class="sb sb-plugin-hero">
+      <div class="sb-hero-grid" aria-hidden="true"></div>
+      <div class="sb-wrap sb-plugin-hero-layout">
+        <div class="sb-plugin-copy">
+          <p class="sb-label"><a href="/plugins" class="sb-crumb">Plugins</a> / {CATEGORY_LABEL[plugin.category] ?? plugin.category}</p>
+          <h1 class="sb-page-title">{plugin.name}</h1>
+          <p class="sb-lede">{plugin.tagline}</p>
+          <ul class="sb-chips" role="list">
+            <li class="sb-free">Free forever</li>
+            <li>{plugin.tier === "code" ? "Code plugin" : "Runtime plugin"}</li>
+            <li>v{plugin.version}</li>
+            <li>MIT or Apache 2.0</li>
+          </ul>
+          <div class="actions"><a class="btn btn-main" href="/admin/store">Install in admin →</a><a class="btn btn-quiet" href="/docs#plugins">How plugins work</a></div>
+        </div>
+        <PluginGlyph slug={plugin.slug} category={plugin.category} size={420} class="sb-plugin-glyph" />
+      </div>
+    </section>
+    <section class="sb sb-plugin-body">
+      <div class="sb-wrap sb-plugin-cols">
+        <div class="sb-plugin-main">
+          <h2 class="sb-h2 sb-reveal">What it does</h2>
+          <p class="sb-lede">{plugin.description}</p>
+          {plugin.features?.length > 0 && (
+            <ul class="sb-plugin-features" role="list">{plugin.features.map((feature, i) => <li style={`--i:${i}`}><span class="sb-label sb-accent-text">{String(i + 1).padStart(2, "0")}</span>{feature}</li>)}</ul>
+          )}
+          {plugin.fields?.length > 0 && (
+            <Fragment>
+              <h2 class="sb-h2 sb-reveal">Data it keeps</h2>
+              <div class="sb-compare-scroll"><table class="sb-compare-table">
+                <thead><tr><th>Field</th><th>Type</th><th>Required</th></tr></thead>
+                <tbody>{plugin.fields.map((field) => <tr><td>{field.label} <code class="sb-code-inline">{field.key}</code></td><td>{field.type}</td><td>{field.required ? "Yes" : "No"}</td></tr>)}</tbody>
+              </table></div>
+            </Fragment>
+          )}
+          {sample.length > 0 && (
+            <Fragment>
+              <h2 class="sb-h2 sb-reveal">Sample records</h2>
+              <div class="sb-compare-scroll"><table class="sb-compare-table">
+                <thead><tr>{sampleKeys.map((k) => <th>{k}</th>)}</tr></thead>
+                <tbody>{sample.map((row) => <tr>{sampleKeys.map((k) => <td>{cell(row[k])}</td>)}</tr>)}</tbody>
+              </table></div>
+            </Fragment>
+          )}
+          <h2 class="sb-h2 sb-reveal">Use it from an agent</h2>
+          <p class="sb-body">Any MCP client with a Sektor token can read and write this plugin's records through the same five tools. In the admin, the Operator can do it for you: ask it to "add three {plugin.name.toLowerCase()} records".</p>
+          <pre class="sb-code"><code>{mcp}</code></pre>
+          {plugin.publicApi && <p class="sb-body">Public read feed: <code class="sb-code-inline">/api/public/sectors/{plugin.slug}</code></p>}
+        </div>
+        <aside class="sb-plugin-aside">
+          <dl class="sb-facts">
+            <div><dt class="sb-label">Price</dt><dd>Free, forever</dd></div>
+            <div><dt class="sb-label">Install</dt><dd>Admin → Sectors Store → {plugin.name} → Install. No redeploy.</dd></div>
+            <div><dt class="sb-label">Storage</dt><dd>{plugin.d1Footprint}</dd></div>
+            <div><dt class="sb-label">Permissions</dt><dd>{plugin.permissions?.join(", ")}</dd></div>
+            {plugin.changelog?.[0] && <div><dt class="sb-label">Latest</dt><dd>v{plugin.changelog[0].version}{plugin.changelog[0].notes?.[0] ? `: ${plugin.changelog[0].notes[0]}` : ""}</dd></div>}
+          </dl>
+          {related.length > 0 && (
+            <div class="sb-related"><p class="sb-label">Related</p>{related.map((r) => <a href={pluginHref(r.slug)} class="sb-related-link"><PluginGlyph slug={r.slug} category={r.category} size={44} />{r.name}</a>)}</div>
+          )}
+          {next && <a class="sb-btn" href={pluginHref(next.slug)}>Next: {next.name} →</a>}
+        </aside>
+      </div>
+    </section>
+  </SiteLayout>
+) : (
+  <NotFound site={site} />
+)}

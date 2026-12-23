@@ -66,7 +66,7 @@ export async function withWorker(run, opts = {}) {
   try {
     const deadline = Date.now() + 60_000;
     for (;;) {
-      try { if ((await fetch(`${base}/api/auth/status`)).ok) break; } catch { /* not up yet */ }
+      try { const r = await fetch(`${base}/api/auth/status`); if (r.ok) break; if (r.status === 422) { console.error(await r.text()); throw new Error("bootstrap 422"); } } catch (e) { if (String(e).includes("bootstrap")) throw e; }
       if (Date.now() > deadline) throw new Error(`Worker did not start.\n${log.slice(-3000)}`);
       await new Promise((r) => setTimeout(r, 300));
     }

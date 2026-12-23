@@ -17,7 +17,7 @@ const Title = index === 0 ? "h1" : "h2";
       {stats.map((s, i) => (
         <div class="sb-stat" style={`--i:${i}`}>
           <dt class="sb-label" {...f(`/stats/${i}/label`)}>{s.label}</dt>
-          <dd><span class="sb-num" {...f(`/stats/${i}/value`)}>{s.value}</span>{s.unit && <Fragment>{" "}<span class="sb-unit" {...f(`/stats/${i}/unit`)}>{s.unit}</span></Fragment>}</dd>
+          <dd><span class:list={["sb-num", /^\d{1,4}$/.test(s.value) && !edit && "sb-count"]} style={/^\d{1,4}$/.test(s.value) && !edit ? `--to:${s.value}` : undefined} {...f(`/stats/${i}/value`)}>{s.value}</span>{s.unit && <Fragment>{" "}<span class="sb-unit" {...f(`/stats/${i}/unit`)}>{s.unit}</span></Fragment>}</dd>
         </div>
       ))}
     </dl>

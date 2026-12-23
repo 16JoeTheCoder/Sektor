@@ -1,7 +1,7 @@
 ---
-import smoke from "../landing/art/smoke.svg?url";
 import Actions from "../Actions.astro";
 import { resolveFactsText, rootAttrs, textHook, type SectionProps } from "../props";
+import DotGlobe from "./art/DotGlobe.astro";
 
 type Props = SectionProps & { brand?: string };
 const { section, facts, index, edit } = Astro.props;
@@ -29,8 +29,8 @@ const Title = index === 0 ? "h1" : "h2";
   </div>
   <div class="sb-wrap">
     <div class="sb-launch-art">
-      <img src={smoke} alt="" aria-hidden="true" width="1600" height="600" loading="lazy" decoding="async" />
-      <span class="sb-launch-word" aria-hidden="true">{wordmark}</span>
+      <DotGlobe class="sb-launch-globe" tilt={0.95} />
+      <span class="sb-launch-word" aria-hidden="true">{[...wordmark].map((ch, i) => <span style={`--i:${i}`}>{ch}</span>)}</span>
     </div>
   </div>
 </section>

@@ -1719,3 +1719,15 @@ export interface ApiRoutes {
 /** v2.2: the public site also carries its language config (merged into the v2.0 PublicSite). */
 /** v2.2: the site languages and the locale picked for this request (?lang, cookie, then default). */
 export interface PublicSite { i18n?: SiteI18nConfig; locale?: string }
+
+/* ------------------------------------------------------------------ */
+/* 24. Upgrade preflight (v2.2.1)                                       */
+/* ------------------------------------------------------------------ */
+
+/** One thing the GitHub upgrade path needs. `ok: null` means it could not be checked with this token. */
+export interface UpgradePreflightCheck { id: "config" | "repo" | "push" | "workflow" | "tag" | "secrets"; label: string; ok: boolean | null; detail: string; fix?: string }
+export interface UpgradePreflight { ready: boolean; repo: string; workflow: string; branch: string | null; upstream: string; tag: string; checks: UpgradePreflightCheck[] }
+export interface UpgradeJobStatus { failedStep?: "backup" | "compat" | "dispatch" | "verify" }
+export interface ApiRoutes {
+  "POST /api/versions/github/check": { body?: { targetVersion?: string }; res: UpgradePreflight };
+}

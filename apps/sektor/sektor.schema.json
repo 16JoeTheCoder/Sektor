@@ -5,24 +5,20 @@
     "tagline": "One Cloudflare Worker. Stackable Sectors. Five agent tools.",
     "nav": [
       {
-        "label": "Home",
-        "href": "/"
+        "label": "How it works",
+        "href": "/how-it-works"
       },
       {
-        "label": "Operator",
-        "href": "/#operator"
-      },
-      {
-        "label": "Sectors",
-        "href": "/#sectors"
-      },
-      {
-        "label": "Architecture",
-        "href": "/#architecture"
+        "label": "Plugins",
+        "href": "/plugins"
       },
       {
         "label": "Docs",
-        "href": "/llms.txt"
+        "href": "/docs"
+      },
+      {
+        "label": "Pricing",
+        "href": "/pricing"
       }
     ],
     "navCta": {
@@ -1672,6 +1668,500 @@
           "max": 80
         }
       ]
+    },
+    {
+      "type": "hero-core",
+      "label": "Hero with core art",
+      "description": "Full-screen opening with the isometric Sektor core, actions and a metric strip.",
+      "icon": "Layers",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 80
+        },
+        {
+          "key": "headline",
+          "label": "Headline",
+          "type": "text",
+          "max": 60,
+          "required": true
+        },
+        {
+          "key": "headlineSecond",
+          "label": "Headline second line",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtitle",
+          "type": "textarea",
+          "max": 260
+        },
+        {
+          "key": "primaryCta",
+          "label": "Main button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
+          ]
+        },
+        {
+          "key": "secondaryCta",
+          "label": "Second button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
+          ]
+        },
+        {
+          "key": "metrics",
+          "label": "Metrics",
+          "type": "array",
+          "max": 4,
+          "item": {
+            "key": "metric",
+            "label": "Metric",
+            "type": "object",
+            "fields": [
+              {
+                "key": "value",
+                "label": "Value",
+                "type": "text",
+                "max": 32,
+                "required": true
+              },
+              {
+                "key": "unit",
+                "label": "Unit",
+                "type": "text",
+                "max": 12
+              },
+              {
+                "key": "label",
+                "label": "Label",
+                "type": "text",
+                "max": 80,
+                "required": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "marquee",
+      "label": "Marquee",
+      "description": "Giant outlined words that travel sideways as you scroll. Separate words with ·",
+      "icon": "MoveHorizontal",
+      "fields": [
+        {
+          "key": "words",
+          "label": "Words",
+          "type": "text",
+          "max": 200,
+          "required": true
+        }
+      ]
+    },
+    {
+      "type": "scroll-story",
+      "label": "Scroll story",
+      "description": "Pinned art that builds one layer per step while the steps scroll past.",
+      "icon": "ScrollText",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 100
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 300
+        },
+        {
+          "key": "steps",
+          "label": "Steps",
+          "type": "array",
+          "max": 6,
+          "min": 2,
+          "item": {
+            "key": "step",
+            "label": "Step",
+            "type": "object",
+            "fields": [
+              {
+                "key": "label",
+                "label": "Short label",
+                "type": "text",
+                "max": 28,
+                "required": true
+              },
+              {
+                "key": "title",
+                "label": "Title",
+                "type": "text",
+                "max": 90,
+                "required": true
+              },
+              {
+                "key": "body",
+                "label": "Body",
+                "type": "textarea",
+                "max": 400
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "plugin-rail",
+      "label": "Plugin rail",
+      "description": "Every official plugin on a pinned sideways track.",
+      "icon": "GalleryHorizontal",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 100
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 300
+        },
+        {
+          "key": "cta",
+          "label": "Button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "page-hero",
+      "label": "Page hero",
+      "description": "Opening for inner pages with generated art.",
+      "icon": "PanelTop",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 90,
+          "required": true
+        },
+        {
+          "key": "lede",
+          "label": "Lede",
+          "type": "textarea",
+          "max": 300
+        },
+        {
+          "key": "art",
+          "label": "Art",
+          "type": "select",
+          "options": [
+            {
+              "value": "core",
+              "label": "Core"
+            },
+            {
+              "value": "globe",
+              "label": "Globe"
+            },
+            {
+              "value": "zero",
+              "label": "Zero"
+            },
+            {
+              "value": "none",
+              "label": "None"
+            }
+          ],
+          "default": "globe"
+        },
+        {
+          "key": "primaryCta",
+          "label": "Main button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
+          ]
+        },
+        {
+          "key": "secondaryCta",
+          "label": "Second button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "link-grid",
+      "label": "Link grid",
+      "description": "Cards that link to pages or anchors.",
+      "icon": "LayoutGrid",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 100
+        },
+        {
+          "key": "cards",
+          "label": "Cards",
+          "type": "array",
+          "max": 12,
+          "item": {
+            "key": "card",
+            "label": "Card",
+            "type": "object",
+            "fields": [
+              {
+                "key": "kicker",
+                "label": "Kicker",
+                "type": "text",
+                "max": 40
+              },
+              {
+                "key": "title",
+                "label": "Title",
+                "type": "text",
+                "max": 80,
+                "required": true
+              },
+              {
+                "key": "body",
+                "label": "Body",
+                "type": "textarea",
+                "max": 240
+              },
+              {
+                "key": "href",
+                "label": "Link",
+                "type": "text",
+                "max": 300
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "free-plan",
+      "label": "Free plan",
+      "description": "One plan card plus every plugin marked free.",
+      "icon": "BadgeCheck",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 90,
+          "required": true
+        },
+        {
+          "key": "price",
+          "label": "Price",
+          "type": "text",
+          "max": 16,
+          "required": true
+        },
+        {
+          "key": "priceNote",
+          "label": "Price note",
+          "type": "text",
+          "max": 40
+        },
+        {
+          "key": "note",
+          "label": "Note",
+          "type": "textarea",
+          "max": 300
+        },
+        {
+          "key": "includes",
+          "label": "Included",
+          "type": "array",
+          "max": 12,
+          "item": {
+            "key": "item",
+            "label": "Item",
+            "type": "text",
+            "max": 120
+          }
+        },
+        {
+          "key": "primaryCta",
+          "label": "Main button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
+          ]
+        },
+        {
+          "key": "secondaryCta",
+          "label": "Second button",
+          "type": "object",
+          "fields": [
+            {
+              "key": "label",
+              "label": "Label",
+              "type": "text",
+              "max": 40,
+              "required": true
+            },
+            {
+              "key": "href",
+              "label": "Link",
+              "type": "url",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "plugin-catalog",
+      "label": "Plugin catalog",
+      "description": "The plugin store: every official plugin grouped by category.",
+      "icon": "Store",
+      "fields": [
+        {
+          "key": "eyebrow",
+          "label": "Eyebrow",
+          "type": "text",
+          "max": 60
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 100
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 300
+        }
+      ]
     }
   ],
   "pages": [
@@ -1679,87 +2169,137 @@
       "slug": "home",
       "title": "Home",
       "seo": {
-        "title": "Sektor: one Worker CMS built for agents",
-        "description": "Open-source CMS that runs in a single Cloudflare Worker: 5 MCP tools, 18 stackable Sectors, a BYOK Operator that edits your site while you watch, on Workers Free."
+        "title": "Sektor: free one-Worker CMS built for agents",
+        "description": "Open-source CMS in a single Cloudflare Worker: 18 free plugins, 5 MCP tools, an in-admin agent with your own key, and 0 KB of JS on its pages."
       },
       "sections": [
         {
           "id": "hero",
-          "type": "hero-monolith",
+          "type": "hero-core",
           "props": {
-            "eyebrow": "Sektor v{{facts.version}}",
+            "eyebrow": "Sektor v{{facts.version}} · open source",
             "headline": {
               "$i18n": {
-                "en": "One Worker CMS",
-                "id": "Satu Worker CMS"
+                "en": "Your whole site, one Worker.",
+                "id": "Seluruh situs Anda, satu Worker."
               }
             },
             "headlineSecond": {
               "$i18n": {
-                "en": "Built for agents",
-                "id": "Dibuat untuk agen"
+                "en": "Built for agents.",
+                "id": "Dibuat untuk agen."
               }
             },
             "subtitle": {
               "$i18n": {
-                "en": "Pages, Sectors, stock and media in a single Cloudflare Worker. Agents edit through five tools. You watch every change land.",
-                "id": "Halaman, Sektor, stok, dan media dalam satu Cloudflare Worker. Agen mengedit lewat lima alat. Anda melihat setiap perubahan terjadi."
+                "en": "Pages, products, stock, blog and media live in a single Cloudflare Worker. Edit by hand, or hand the keys to an agent and watch every change land live.",
+                "id": "Halaman, produk, stok, blog, dan media ada dalam satu Cloudflare Worker. Edit sendiri, atau serahkan ke agen dan lihat setiap perubahan langsung terjadi."
               }
+            },
+            "primaryCta": {
+              "label": "Start free on GitHub",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            },
+            "secondaryCta": {
+              "label": "See how it works",
+              "href": "/how-it-works"
             },
             "metrics": [
               {
-                "value": "{{facts.briefBudget}}",
-                "unit": "tok",
-                "label": "L0 ceiling"
-              },
-              {
-                "value": "{{facts.toolCount}}",
-                "unit": "tools",
-                "label": "MCP ceiling"
-              },
-              {
                 "value": "{{facts.sectorCount}}",
-                "unit": "sectors",
-                "label": "Modular store"
+                "unit": "",
+                "label": "Free plugins"
+              },
+              {
+                "value": "5",
+                "unit": "",
+                "label": "MCP tools"
+              },
+              {
+                "value": "0",
+                "unit": "KB",
+                "label": "Landing JS"
+              },
+              {
+                "value": "$0",
+                "unit": "",
+                "label": "Forever"
               }
-            ],
-            "trigger": {
-              "label": "Discover architecture",
-              "href": "#architecture"
-            },
-            "beamColor": "#E83B1F"
+            ]
+          }
+        },
+        {
+          "id": "marquee",
+          "type": "marquee",
+          "props": {
+            "words": "One Worker · 18 plugins · 5 MCP tools · 0 KB JS · Forever free · Edge rendered"
           }
         },
         {
           "id": "architecture",
+          "type": "scroll-story",
+          "props": {
+            "eyebrow": "How a request moves",
+            "title": "Six layers. One deploy.",
+            "intro": "Everything Sektor does happens inside one Worker on Cloudflare's edge. Scroll to build it layer by layer.",
+            "steps": [
+              {
+                "label": "Edge",
+                "title": "A visitor hits the nearest data center",
+                "body": "The request never leaves Cloudflare's network. Redirects, locale and caching are decided right there, before any page is built."
+              },
+              {
+                "label": "Hono API + MCP",
+                "title": "One router answers people and agents",
+                "body": "Hono serves the admin's REST API and the /mcp endpoint. Agents get exactly five tools, with a token budget so they never drown in context."
+              },
+              {
+                "label": "Astro SSR",
+                "title": "Pages render on the server, ship no JS",
+                "body": "Every public page is plain HTML and CSS. The motion you are scrolling through right now runs on CSS scroll timelines, not JavaScript."
+              },
+              {
+                "label": "D1",
+                "title": "Pages, plugins and stock in one database",
+                "body": "D1 keeps drafts, published pages, plugin records, stock movements and every agent checkpoint, so any turn can be rewound."
+              },
+              {
+                "label": "KV",
+                "title": "The agent brief stays warm",
+                "body": "A 380-token site brief is cached in KV, so an agent knows your site before its first tool call."
+              },
+              {
+                "label": "R2",
+                "title": "Media and backups, no egress bills",
+                "body": "Images go to R2 with SHA-256 dedupe. Before each upgrade, a full snapshot lands there too."
+              }
+            ]
+          }
+        },
+        {
+          "id": "manifesto",
           "type": "brutalist-grid",
           "props": {
             "rows": [
               {
                 "cells": [
                   {
-                    "word": "Built",
+                    "word": "Edit",
                     "label": "[01]",
                     "span": 2,
-                    "tone": "bone"
+                    "tone": "void"
                   },
                   {
                     "word": "",
-                    "label": "Plan-driven",
+                    "label": "Studio",
                     "span": 1,
-                    "tone": "bone"
+                    "tone": "void"
                   },
                   {
-                    "word": "to",
+                    "word": "by hand",
                     "label": "",
-                    "span": 1,
-                    "tone": "bone"
-                  },
-                  {
-                    "word": "",
-                    "label": "Edge native",
-                    "span": 2,
-                    "tone": "bone"
+                    "span": 3,
+                    "tone": "void"
                   }
                 ]
               },
@@ -1767,19 +2307,19 @@
                 "cells": [
                   {
                     "word": "",
-                    "label": "Zero bloat",
+                    "label": "Or",
                     "span": 1,
-                    "tone": "bone"
+                    "tone": "void"
                   },
                   {
-                    "word": "Deliver",
+                    "word": "by agent",
                     "label": "[02]",
                     "span": 3,
-                    "tone": "bone"
+                    "tone": "accent"
                   },
                   {
                     "word": "",
-                    "label": "",
+                    "label": "BYOK",
                     "span": 2,
                     "tone": "void"
                   }
@@ -1788,34 +2328,34 @@
               {
                 "cells": [
                   {
-                    "word": "Designed",
+                    "word": "Rewind",
                     "label": "[03]",
                     "span": 3,
-                    "tone": "bone"
+                    "tone": "void"
                   },
                   {
-                    "word": "to",
-                    "label": "",
+                    "word": "",
+                    "label": "Any turn",
                     "span": 1,
-                    "tone": "bone"
+                    "tone": "void"
                   },
                   {
-                    "word": "Perform",
-                    "label": "MCP x5",
+                    "word": "anything",
+                    "label": "",
                     "span": 2,
-                    "tone": "accent"
+                    "tone": "void"
                   }
                 ]
               }
             ],
             "schematic": "architecture",
             "copy": [
-              "Every request lands on one Worker. Hono answers the API and the five MCP tools, Astro renders the public site, React runs only inside /admin.",
-              "D1 holds pages, Sectors and stock, KV caches the L0 brief, R2 keeps media and backups. GitHub is Tier C: agents commit code only through a guarded repo API."
+              "The Operator works inside your admin with your own model key. It reads, plans, edits and shows you each change in the live preview, then lets you rewind the whole turn in one click.",
+              "Plan mode writes the plan first. Auto runs safe edits. Bypass is for when you trust it. Core paths and secrets stay locked either way."
             ],
             "cta": {
-              "label": "Deploy Sektor free",
-              "href": "https://github.com/16JoeTheCoder/Sektor"
+              "label": "Meet the Operator",
+              "href": "/how-it-works#operator"
             }
           }
         },
@@ -1880,63 +2420,484 @@
           }
         },
         {
-          "id": "sectors",
-          "type": "sector-matrix",
+          "id": "plugins",
+          "type": "plugin-rail",
           "props": {
-            "eyebrow": "Stackable Sectors",
-            "title": "{{facts.sectorCount}} Sectors, installed in one click",
-            "intro": "Catalogue with industry templates, stock with live sync, lead forms, redirects, signed webhooks and more. Runtime Sectors install in under 100 ms with no redeploy.",
-            "proofValue": "$0",
-            "proofLabel": "per month on Workers Free"
+            "eyebrow": "Plugin store",
+            "title": "18 plugins. Every one free.",
+            "intro": "Products, stock, bookings, redirects, webhooks, SEO and more. Install from the admin in one click; nothing to redeploy.",
+            "cta": {
+              "label": "Browse the store",
+              "href": "/plugins"
+            }
           }
         },
         {
-          "id": "proof",
+          "id": "numbers",
           "type": "stat-bar",
           "props": {
-            "title": "",
+            "title": "Small on purpose",
             "stats": [
+              {
+                "value": "515",
+                "unit": "KiB",
+                "label": "Whole Worker, gzipped"
+              },
+              {
+                "value": "380",
+                "unit": "tok",
+                "label": "Agent brief ceiling"
+              },
+              {
+                "value": "18",
+                "unit": "",
+                "label": "Plugins included"
+              },
               {
                 "value": "0",
                 "unit": "KB",
-                "label": "JS on landing pages"
-              },
-              {
-                "value": "{{facts.localeCount}}",
-                "unit": "+",
-                "label": "Languages per site"
-              },
-              {
-                "value": "25k",
-                "unit": "iter",
-                "label": "PBKDF2 tuned for Workers Free"
-              },
-              {
-                "value": "1",
-                "unit": "Worker",
-                "label": "API, MCP, admin, site"
+                "label": "JS on this page"
               }
             ],
             "tone": "bone"
           }
         },
         {
+          "id": "compare",
+          "type": "comparison-table",
+          "props": {
+            "title": "What you get, side by side",
+            "intro": "Sektor against the two usual ways to run a site.",
+            "columns": [
+              "Sektor",
+              "Typical hosted CMS",
+              "Typical self-hosted CMS"
+            ],
+            "rows": [
+              {
+                "label": "Price",
+                "values": [
+                  "Free forever",
+                  "Monthly plan per seat",
+                  "Free, plus a server"
+                ],
+                "highlight": true
+              },
+              {
+                "label": "Hosting",
+                "values": [
+                  "Cloudflare Workers Free",
+                  "Vendor cloud",
+                  "Your VPS to patch"
+                ],
+                "highlight": false
+              },
+              {
+                "label": "Agent access",
+                "values": [
+                  "Built-in MCP, 5 tools",
+                  "Add-on or none",
+                  "Plugins of mixed quality"
+                ],
+                "highlight": true
+              },
+              {
+                "label": "In-admin AI",
+                "values": [
+                  "Operator with your own key",
+                  "Vendor AI, vendor key",
+                  "Depends on plugins"
+                ],
+                "highlight": false
+              },
+              {
+                "label": "Rewind changes",
+                "values": [
+                  "Every agent turn",
+                  "Page history",
+                  "Plugin dependent"
+                ],
+                "highlight": false
+              },
+              {
+                "label": "Public page JS",
+                "values": [
+                  "0 KB on block pages",
+                  "Varies",
+                  "Often heavy"
+                ],
+                "highlight": false
+              }
+            ]
+          }
+        },
+        {
+          "id": "faq",
+          "type": "faq-accordion",
+          "props": {
+            "title": "Questions",
+            "items": [
+              {
+                "question": "Is it really free?",
+                "answer": "Yes. Sektor and all 18 plugins are open source under MIT or Apache 2.0. Most sites fit Cloudflare's free Workers plan, so hosting is free too."
+              },
+              {
+                "question": "Do I need to code?",
+                "answer": "No. Deploy with four commands or a deploy agent, then run everything from the admin. Coders get the full repo API and CLI."
+              },
+              {
+                "question": "Which AI models work?",
+                "answer": "Bring your own key: OpenCode Go (default), Anthropic, OpenAI, Gemini, OpenRouter or any OpenAI-compatible endpoint. Keys are encrypted in D1."
+              },
+              {
+                "question": "Can an agent break my site?",
+                "answer": "Plan mode only reads. Auto asks before destructive steps. Every turn is a checkpoint you can rewind, and core files and secrets are locked."
+              },
+              {
+                "question": "How do upgrades work?",
+                "answer": "Settings, Versions shows new releases. One click backs up to R2 and runs a GitHub workflow that only touches core files; a manual CLI path is there too."
+              },
+              {
+                "question": "Can I run more than one language?",
+                "answer": "Yes. Turn on languages in Settings and translate any text in place; visitors pick with ?lang= or the switcher."
+              }
+            ]
+          }
+        },
+        {
           "id": "launch",
           "type": "cta-banner",
           "props": {
-            "eyebrow": "",
-            "headline": "Have a site to ship? Launch on Sektor.",
-            "body": "Fork it, deploy it with four commands, and hand your agents a key. Open source under {{facts.license}}.",
+            "variant": "launch",
+            "eyebrow": "Free, for good",
+            "headline": "Live by tonight. Yours forever.",
+            "body": "Fork it, deploy it to your own Cloudflare account and invite your agents. No plans, no seats, no lock-in.",
             "primaryCta": {
               "label": "Start on GitHub",
               "href": "https://github.com/16JoeTheCoder/Sektor"
             },
             "secondaryCta": {
-              "label": "Open admin",
-              "href": "/admin"
+              "label": "Read the docs",
+              "href": "/docs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "slug": "how-it-works",
+      "title": "How it works",
+      "seo": {
+        "title": "How Sektor works",
+        "description": "From deploy to your first agent edit: how Sektor runs a whole site inside one Cloudflare Worker."
+      },
+      "sections": [
+        {
+          "id": "hero",
+          "type": "page-hero",
+          "props": {
+            "eyebrow": "How it works",
+            "title": "From empty account to agent-run site.",
+            "lede": "Six steps, about fifteen minutes. Everything after that happens in the admin, by you or by an agent.",
+            "art": "core",
+            "primaryCta": {
+              "label": "Read the docs",
+              "href": "/docs"
             },
-            "background": "#141416",
-            "variant": "launch"
+            "secondaryCta": {
+              "label": "Browse plugins",
+              "href": "/plugins"
+            }
+          }
+        },
+        {
+          "id": "setup",
+          "type": "scroll-story",
+          "props": {
+            "eyebrow": "The path",
+            "title": "Six steps to a running site",
+            "steps": [
+              {
+                "label": "Deploy",
+                "title": "Deploy one Worker",
+                "body": "Run wrangler deploy (or let a deploy agent do it). D1, KV and R2 are created on the first deploy. Nothing else to provision."
+              },
+              {
+                "label": "Claim",
+                "title": "Claim the admin",
+                "body": "Open /admin and create the owner account. Passwords are PBKDF2-hashed at 25,000 iterations; sessions are HttpOnly cookies."
+              },
+              {
+                "label": "Install",
+                "title": "Install the plugins you need",
+                "body": "Pick from 18 free plugins in the Sectors Store. Each adds an admin screen, an API and MCP access, live, with no redeploy."
+              },
+              {
+                "label": "Connect",
+                "title": "Add your model key",
+                "body": "Settings, AI Providers. OpenCode Go is the default; Anthropic, OpenAI, Gemini, OpenRouter and custom endpoints work too."
+              },
+              {
+                "label": "Operate",
+                "title": "Ask the Operator",
+                "body": "Cmd+J opens it anywhere. It plans, edits pages, products, stock, blog posts and SEO, and the stage follows every change live."
+              },
+              {
+                "label": "Rewind",
+                "title": "Keep what you like, rewind the rest",
+                "body": "Each turn is a checkpoint across pages, facts, plugins and stock. One click puts everything back."
+              }
+            ]
+          }
+        },
+        {
+          "id": "operator",
+          "type": "link-grid",
+          "props": {
+            "eyebrow": "Under the hood",
+            "title": "The parts that make it safe",
+            "cards": [
+              {
+                "kicker": "Permissions",
+                "title": "Plan, Auto, Bypass",
+                "body": "Plan reads and writes a full plan for approval. Auto runs safe edits and asks before destructive ones. Bypass runs everything except locked paths.",
+                "href": "/docs#operator"
+              },
+              {
+                "kicker": "Checkpoints",
+                "title": "Rewind any turn",
+                "body": "A compound snapshot before each turn makes every agent edit reversible in one step.",
+                "href": "/docs#operator"
+              },
+              {
+                "kicker": "MCP",
+                "title": "Five tools, no more",
+                "body": "site_brief, cms_read, cms_patch, cms_verify and cms_memory cover the whole site for outside agents.",
+                "href": "/docs#mcp"
+              },
+              {
+                "kicker": "Boundary",
+                "title": "Core vs site files",
+                "body": "Upgrades replace core paths only. Your pages, styles and custom plugins are never overwritten.",
+                "href": "/docs#upgrade"
+              },
+              {
+                "kicker": "Backups",
+                "title": "Snapshots to R2",
+                "body": "Back up D1 to R2 with a SHA-256 receipt and restore atomically while staying signed in.",
+                "href": "/docs#upgrade"
+              },
+              {
+                "kicker": "Security",
+                "title": "Locked by default",
+                "body": "Secrets, core paths and direct commits to main stay closed until an owner opens them.",
+                "href": "/docs#security"
+              }
+            ]
+          }
+        },
+        {
+          "id": "launch",
+          "type": "cta-banner",
+          "props": {
+            "variant": "launch",
+            "eyebrow": "Ready",
+            "headline": "Deploy it. Hand it to an agent.",
+            "body": "Free, open source, on your own Cloudflare account.",
+            "primaryCta": {
+              "label": "Start on GitHub",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            },
+            "secondaryCta": {
+              "label": "Pricing: $0",
+              "href": "/pricing"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "slug": "plugins",
+      "title": "Plugins",
+      "seo": {
+        "title": "Sektor plugin store",
+        "description": "18 free plugins for Sektor: products, stock, bookings, redirects, webhooks, SEO and more."
+      },
+      "sections": [
+        {
+          "id": "hero",
+          "type": "page-hero",
+          "props": {
+            "eyebrow": "Plugin store",
+            "title": "18 plugins. Zero price tags.",
+            "lede": "Every official plugin is free and open source. Install from the admin in one click; agents can use it the moment it is on.",
+            "art": "core",
+            "primaryCta": {
+              "label": "Open the store in admin",
+              "href": "/admin/store"
+            }
+          }
+        },
+        {
+          "id": "catalog",
+          "type": "plugin-catalog",
+          "props": {
+            "title": "Browse by kind",
+            "intro": "Each plugin has its own page with the data it keeps, sample records and how agents use it."
+          }
+        },
+        {
+          "id": "launch",
+          "type": "cta-banner",
+          "props": {
+            "variant": "launch",
+            "eyebrow": "Build your own",
+            "headline": "Need something else? Make a plugin.",
+            "body": "Describe it to the Operator and it creates a custom plugin with fields, admin screen and API in under a second.",
+            "primaryCta": {
+              "label": "How plugins work",
+              "href": "/docs#plugins"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "slug": "docs",
+      "title": "Docs",
+      "seo": {
+        "title": "Sektor docs",
+        "description": "Quickstart, deploy, plugins, agents, MCP, upgrades and CLI for Sektor."
+      },
+      "sections": [
+        {
+          "id": "hero",
+          "type": "page-hero",
+          "props": {
+            "eyebrow": "Docs",
+            "title": "Everything in one page.",
+            "lede": "Quickstart to upgrades. Each section is short, with the exact commands and where to run them.",
+            "art": "globe"
+          }
+        },
+        {
+          "id": "index",
+          "type": "link-grid",
+          "props": {
+            "cards": [
+              {
+                "kicker": "01",
+                "title": "Quickstart",
+                "href": "#quickstart"
+              },
+              {
+                "kicker": "02",
+                "title": "Deploy",
+                "href": "#deploy"
+              },
+              {
+                "kicker": "03",
+                "title": "Plugins",
+                "href": "#plugins"
+              },
+              {
+                "kicker": "04",
+                "title": "Operator",
+                "href": "#operator"
+              },
+              {
+                "kicker": "05",
+                "title": "MCP for outside agents",
+                "href": "#mcp"
+              },
+              {
+                "kicker": "06",
+                "title": "Upgrades",
+                "href": "#upgrade"
+              },
+              {
+                "kicker": "07",
+                "title": "CLI",
+                "href": "#cli"
+              },
+              {
+                "kicker": "08",
+                "title": "Security",
+                "href": "#security"
+              }
+            ]
+          }
+        },
+        {
+          "id": "quickstart",
+          "type": "rich-markdown",
+          "props": {
+            "title": "Quickstart",
+            "width": "narrow",
+            "body": "Run these in a terminal at the repo root (Ubuntu/WSL, macOS or the VS Code terminal), with Node 22.23 or newer:\n\n```\ncorepack enable\ncorepack pnpm install\ncorepack pnpm -r build\ncorepack pnpm --filter @sektor/app run preview\n```\n\nOpen `http://localhost:8787/admin` and create the owner account."
+          }
+        },
+        {
+          "id": "deploy",
+          "type": "rich-markdown",
+          "props": {
+            "title": "Deploy",
+            "width": "narrow",
+            "body": "From `apps/sektor`, in the same terminal:\n\n```\ncorepack pnpm exec wrangler login\ncorepack pnpm exec wrangler deploy --domain your-site.example\ncorepack pnpm exec wrangler secret put SEKTOR_ENCRYPTION_KEY\n```\n\nThe first deploy creates D1, KV and R2. Claim `/admin` right away: the first visitor becomes the owner. `SETUP.md` in the repo has a prompt for a deploy agent."
+          }
+        },
+        {
+          "id": "plugins",
+          "type": "rich-markdown",
+          "props": {
+            "title": "Plugins",
+            "width": "narrow",
+            "body": "Plugins (Sectors) add data types, admin screens, public feeds and MCP access. All 18 official plugins are free.\n\n1. Admin → Sectors Store → pick one → **Install**.\n2. It appears in the sidebar at once; no redeploy.\n3. Its records are readable by agents with `cms_read` and writable with `cms_patch` in record mode.\n\nRuntime plugins are pure data. Code plugins (Stock Manager, Lead Forms, Redirects, Webhooks) also ship server routes."
+          }
+        },
+        {
+          "id": "operator",
+          "type": "rich-markdown",
+          "props": {
+            "title": "Operator",
+            "width": "narrow",
+            "body": "The Operator is the in-admin agent. Open it with **Cmd/Ctrl+J** or from Agents in the sidebar.\n\n- **Plan**: reads only, then writes a full plan (steps, affected items, diffs) for you to approve.\n- **Auto**: runs edits, asks before anything destructive.\n- **Bypass**: runs everything except locked paths and secrets.\n\nIt can edit pages and sections, create products, manage and publish blog posts, configure SEO, adjust stock, manage media, install plugins and change settings. Each turn is a checkpoint: **Rewind** undoes it. Add your key in Settings → AI Providers."
+          }
+        },
+        {
+          "id": "mcp",
+          "type": "rich-markdown",
+          "props": {
+            "title": "MCP for outside agents",
+            "width": "narrow",
+            "body": "Create a token in Agents → Connect, then point any MCP client at `https://your-site/mcp` with `Authorization: Bearer <token>`.\n\n| Tool | Does |\n|---|---|\n| `site_brief` | The site in at most 380 tokens |\n| `cms_read` | Pages, schema, theme, facts, posts, plugin records, repo files |\n| `cms_patch` | JSON Patch with `_rev` lock, dry run and contrast gate |\n| `cms_verify` | Launch readiness and contrast audit |\n| `cms_memory` | Decisions, facts, branches, rollback |"
+          }
+        },
+        {
+          "id": "upgrade",
+          "type": "rich-markdown",
+          "props": {
+            "title": "Upgrades",
+            "width": "narrow",
+            "body": "Settings → Versions shows new releases. **Start Upgrade** backs up D1 to R2, checks compatibility, then runs the `sektor-upgrade.yml` workflow in your repository. Press **Check GitHub setup** first: it tells you exactly what is missing.\n\nThe workflow needs:\n\n1. `.github/workflows/sektor-upgrade.yml` on your default branch.\n2. Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.\n3. A GitHub token saved in the admin with Actions and Contents: Read and write on that repository (classic: `repo` + `workflow`).\n4. The target release tag published on the Sektor repository.\n\nNo GitHub? The upgrade drawer shows the manual path, command by command."
+          }
+        },
+        {
+          "id": "cli",
+          "type": "rich-markdown",
+          "props": {
+            "title": "CLI",
+            "width": "narrow",
+            "body": "Run from the repo root:\n\n```\ncorepack pnpm --filter @sektor/cli exec sektor doctor\ncorepack pnpm --filter @sektor/cli exec sektor validate\ncorepack pnpm --filter @sektor/cli exec sektor repo map\ncorepack pnpm --filter @sektor/cli exec sektor upgrade --to 2.2.0\n```\n\n`sektor upgrade` without `--url` prints the safe local steps for your repository."
+          }
+        },
+        {
+          "id": "security",
+          "type": "rich-markdown",
+          "props": {
+            "title": "Security",
+            "width": "narrow",
+            "body": "- Keys (model, GitHub, webhooks) are AES-GCM encrypted with `SEKTOR_ENCRYPTION_KEY`.\n- Every admin write checks the origin; MCP tokens carry scopes.\n- Agents never see secrets; core paths and direct main commits are locked until an owner opens them.\n- Outbound fetches (webhooks, model endpoints) block private networks and redirects.\n\nReport issues through `SECURITY.md` in the repo."
           }
         }
       ]
@@ -1945,96 +2906,70 @@
       "slug": "pricing",
       "title": "Pricing",
       "seo": {
-        "title": "Pricing: Sektor is free, hosting is Cloudflare's",
-        "description": "Sektor is open source under MIT or Apache 2.0. You pay Cloudflare directly only if a site outgrows the Workers Free plan."
+        "title": "Sektor pricing: free forever",
+        "description": "Sektor and all 18 plugins are free forever. You only pay Cloudflare if you outgrow its free tier."
       },
       "sections": [
         {
           "id": "hero",
-          "type": "hero",
+          "type": "page-hero",
           "props": {
             "eyebrow": "Pricing",
-            "headline": "The software is free.",
-            "headlineAccent": "Your account, your data.",
-            "lede": "{{facts.productName}} is open source under {{facts.license}}. Run it on your own Cloudflare account with zero paid add-ons required.",
+            "title": "Free. Forever. All of it.",
+            "lede": "No plans, no seats, no paid plugins. Sektor runs on your own Cloudflare account, and most sites never leave the free tier.",
+            "art": "zero",
             "primaryCta": {
-              "label": "Get the code",
+              "label": "Start on GitHub",
               "href": "https://github.com/16JoeTheCoder/Sektor"
-            },
-            "secondaryCta": {
-              "label": "Open admin",
-              "href": "/admin"
-            },
-            "pills": [],
-            "image": {
-              "url": "",
-              "alt": ""
-            },
-            "layout": "stacked",
-            "glow": "#2563EB",
-            "showGrid": true
+            }
           }
         },
         {
-          "id": "plans",
-          "type": "pricing-cards",
+          "id": "plan",
+          "type": "free-plan",
           "props": {
-            "title": "What Cloudflare charges",
-            "intro": "Both tiers run the exact same Sektor v{{facts.version}} build with every Sector and MCP tool included.",
-            "plans": [
+            "eyebrow": "The only plan",
+            "title": "Sektor",
+            "price": "$0",
+            "priceNote": "forever",
+            "note": "Your only possible cost is Cloudflare itself, and only past the Workers Free limits. Model usage for the Operator is billed by your own provider.",
+            "includes": [
+              "The whole CMS: pages, blog, media, themes, languages",
+              "All 18 plugins, current and future official ones",
+              "The Operator agent with your own model key",
+              "MCP server with five tools for outside agents",
+              "Backups to R2, one-click upgrades, rewind",
+              "Source code under MIT or Apache 2.0"
+            ],
+            "primaryCta": {
+              "label": "Deploy free",
+              "href": "/docs#deploy"
+            }
+          }
+        },
+        {
+          "id": "faq",
+          "type": "faq-accordion",
+          "props": {
+            "title": "Pricing questions",
+            "items": [
               {
-                "name": "Workers Free",
-                "price": "$0",
-                "period": "per month",
-                "summary": "Enough for most company websites, catalogues, portfolios, and regional business sites.",
-                "features": [
-                  "100,000 requests per day",
-                  "5 GB D1 SQLite storage",
-                  "10 GB R2 media & backups",
-                  "All 18 Sectors & 5-tool MCP"
-                ],
-                "cta": {
-                  "label": "Start free",
-                  "href": "https://github.com/16JoeTheCoder/Sektor"
-                },
-                "highlighted": true
+                "question": "What does it cost to run?",
+                "answer": "Nothing for most sites. Workers Free covers the Worker, and D1, KV and R2 have free allowances. You pay Cloudflare only if you go past them."
               },
               {
-                "name": "Workers Paid",
-                "price": "$5",
-                "period": "per month minimum",
-                "summary": "For high-traffic storefronts, agencies, or accounts running many production sites.",
-                "features": [
-                  "10 million requests included",
-                  "Higher per-request CPU ceiling",
-                  "Usage-based D1 & R2 scaling",
-                  "Path-scoped GitHub auto-upgrades"
-                ],
-                "cta": {
-                  "label": "Cloudflare pricing",
-                  "href": "https://developers.cloudflare.com/workers/platform/pricing/"
-                },
-                "highlighted": false
+                "question": "Are any plugins paid?",
+                "answer": "No. All 18 official plugins are free, and so will future official ones."
+              },
+              {
+                "question": "What about AI costs?",
+                "answer": "The Operator uses your own key, so your model provider bills you directly. OpenCode Go is the default."
+              },
+              {
+                "question": "Is there a catch?",
+                "answer": "No. It is open source; fork it, change it, keep it."
               }
-            ],
-            "footnote": "Cloudflare sets platform quotas and pricing. Always verify current limits on developers.cloudflare.com before capacity planning."
-          }
-        },
-        {
-          "id": "cta",
-          "type": "cta-banner",
-          "props": {
-            "headline": "Test locally before deploying",
-            "body": "Boot the unified Worker on your machine with local D1, KV, and R2 via Wrangler. Nothing touches Cloudflare until you deploy.",
-            "primaryCta": {
-              "label": "Open the admin",
-              "href": "/admin"
-            },
-            "secondaryCta": {
-              "label": "Read the story",
-              "href": "/about"
-            },
-            "background": "#12234A"
+            ]
           }
         }
       ]

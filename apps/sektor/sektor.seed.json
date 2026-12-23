@@ -22,30 +22,30 @@
   "sampleEdits": [
     {
       "target": "page:home",
-      "path": "/sections/0/props/subtitle",
-      "before": "Pages, Sectors and media in one Worker. Agents edit through five tools.",
-      "label": "Mention stock in the hero",
+      "path": "/sections/2/props/title",
+      "before": "How a request moves through Sektor",
+      "label": "Shorter story title",
       "daysAgo": 12
     },
     {
       "target": "page:home",
-      "path": "/sections/2/props/title",
-      "before": "Watch the agent work",
-      "label": "Say it opens each tab",
+      "path": "/sections/5/props/title",
+      "before": "Every plugin is free",
+      "label": "Lead with the count",
       "daysAgo": 10
     },
     {
       "target": "page:home",
-      "path": "/sections/5/props/headline",
+      "path": "/sections/9/props/headline",
       "before": "Ship your site on Sektor.",
-      "label": "Ask the question first",
+      "label": "Promise tonight",
       "daysAgo": 4
     },
     {
       "target": "page:pricing",
-      "path": "/sections/1/props/intro",
-      "before": "Both plans run the same code.",
-      "label": "Say that modules are included",
+      "path": "/sections/1/props/note",
+      "before": "You may pay Cloudflare past the free tier.",
+      "label": "Say who bills model usage",
       "daysAgo": 9
     },
     {
