@@ -4,6 +4,7 @@
  * site-relative links are rendered as links; images need an https or site-relative source.
  */
 import type { BlockNode as Node } from "@sektor/core";
+import Self from "./BlockNode.astro";
 
 interface Props { node: Node; depth?: number }
 const { node, depth = 0 } = Astro.props;
@@ -16,7 +17,7 @@ const src = node.type === "image" ? safeHref(node.src) : null;
 const cls = ["sb-node", `sb-node-${node.type}`, node.gap && `sb-gap-${node.gap}`, node.align && `sb-align-${node.align}`, node.tone && `sb-tone-${node.tone}`, node.size && `sb-size-${node.size}`];
 ---
 {node.type === "stack" || node.type === "grid" || node.type === "card" ? (
-  <div class:list={cls} style={style}>{children.map((child) => <Astro.self node={child} depth={depth + 1} />)}</div>
+  <div class:list={cls} style={style}>{children.map((child) => <Self node={child} depth={depth + 1} />)}</div>
 ) : node.type === "heading" ? (
   <Heading class:list={cls}>{node.text}</Heading>
 ) : node.type === "text" ? (

@@ -53,7 +53,7 @@ export function registerTools(app: Hono<AppEnv>): void {
     const forward = { Cookie: c.req.header("Cookie") ?? "", Authorization: c.req.header("Authorization") ?? "", Origin: origin };
     /** Calls one of our own routes as the same user and unwraps the envelope. */
     const call = async <T = unknown>(method: string, path: string, json?: unknown): Promise<T> => {
-      const res = await app.request(path, { method, headers: { ...forward, ...(json === undefined ? {} : { "Content-Type": "application/json" }) }, body: json === undefined ? undefined : JSON.stringify(json) }, c.env, c.executionCtx);
+      const res = await app.request(origin + path, { method, headers: { ...forward, ...(json === undefined ? {} : { "Content-Type": "application/json" }) }, body: json === undefined ? undefined : JSON.stringify(json) }, c.env, c.executionCtx);
       const payload = (await res.json().catch(() => null)) as ApiResponse<T> | null;
       if (payload?.ok) return payload.data;
       throw new ApiException(payload && !payload.ok ? payload.error.code : "INTERNAL", payload && !payload.ok ? payload.error.message : `${method} ${path} failed (${res.status}).`, payload && !payload.ok ? payload.error.details : undefined);

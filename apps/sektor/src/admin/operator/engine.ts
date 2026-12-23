@@ -78,16 +78,20 @@ export interface OperatorState {
  */
 export function useOperator({ stage, profileId, locale, defaultLocale, branch, target }: { stage: StageBridge; profileId: string | null; locale: string; defaultLocale: string; branch: string | null; target: string | null }) {
   const [state, setState] = useState<OperatorState>({ session: null, messages: [], running: false, paused: false, mode: "manual", focus: null, approval: null, usage: { input: 0, output: 0 }, error: null });
+  // `live` is the source of truth; every write goes through patch/setMessages so the loop never reads a stale render.
   const live = useRef(state);
-  live.current = state;
   const abort = useRef<AbortController | null>(null);
   const approvalResolver = useRef<((choice: ApprovalChoice) => void) | null>(null);
   const repo = useRef<RepoConfigStatus | null>(null);
   const brief = useRef("");
   const turn = useRef<{ id: string; touched: Set<string>; steps: number } | null>(null);
 
-  const patch = useCallback((change: Partial<OperatorState> | ((prev: OperatorState) => Partial<OperatorState>)) => setState((prev) => ({ ...prev, ...(typeof change === "function" ? change(prev) : change) })), []);
-  const setMessages = useCallback((change: (prev: StreamMessage[]) => StreamMessage[]) => setState((prev) => ({ ...prev, messages: change(prev.messages) })), []);
+  const patch = useCallback((change: Partial<OperatorState> | ((prev: OperatorState) => Partial<OperatorState>)) => {
+    const prev = live.current;
+    live.current = { ...prev, ...(typeof change === "function" ? change(prev) : change) };
+    setState(live.current);
+  }, []);
+  const setMessages = useCallback((change: (prev: StreamMessage[]) => StreamMessage[]) => patch((prev) => ({ messages: change(prev.messages) })), [patch]);
 
   useEffect(() => {
     api("GET /api/repo/config").then((config) => { repo.current = config; }).catch(() => {});

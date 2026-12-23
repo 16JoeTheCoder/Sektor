@@ -8,8 +8,8 @@ Execution: solo, sequential passes. `corepack pnpm -r typecheck` after every cod
 - [x] Pass 2 — backend: Operator SSE proxy, sessions, playbooks, checkpoints; stock/redirects/webhooks code Sectors; templates, custom Sectors, i18n, custom themes, sidebar, urgent alerts; repo API; MCP extensions
 - [x] Pass 3 — admin UX: SplitPane, full-fit ImageField + lightbox, 4 themes + custom builder, drag sidebar + urgent badges, locale pill, Zen blog studio, stock/redirects/webhooks panels, template drawer, 18-Sector store, settings tabs
 - [x] Pass 4 — Sektor Operator workspace + drawer with Live Follow-Along stage
-- [ ] Pass 5 — landing page (3-mockup synthesis), Tier A/B zero-JS renderer, public i18n, preview bridge
-- [ ] Pass 6 — 5 gates (build/purity, backend smoke, operator+repo smoke, MCP agent, Playwright visual)
+- [x] Pass 5 — landing page (3-mockup synthesis), Tier A/B zero-JS renderer, public i18n, preview bridge
+- [x] Pass 6 — 5 gates (build/purity, backend smoke, operator+repo smoke, MCP agent, Playwright visual)
 - [ ] Pass 7 — critic loop, security audit, README, `V2_2_HANDOFF.md`
 
 ## 1. Non-negotiable invariants

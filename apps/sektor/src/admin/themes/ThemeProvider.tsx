@@ -1,5 +1,5 @@
 import type { AdminThemeState, CustomAdminTheme } from "@sektor/core";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, errorMessage, isCode } from "../lib/api";
 import { toast } from "../lib/dialog";
 import {
@@ -71,10 +71,10 @@ export function AdminThemeProvider({
     }
   }, [authenticated, persistRemote, commit]);
 
-  const previewTheme = useCallback((preview: ResolvedAdminTheme | null) => {
-    if (preview) applyAdminTheme(preview);
-    else applyAdminTheme(theme);
-  }, [theme]);
+  // Stable identity: a preview cleanup must restore the theme current at that moment, not the one it closed over.
+  const current = useRef(theme);
+  current.current = theme;
+  const previewTheme = useCallback((preview: ResolvedAdminTheme | null) => { applyAdminTheme(preview ?? current.current); }, []);
 
   const value = useMemo<AdminThemeContextValue>(() => ({ themeId: theme.id, theme, saving, setTheme, previewTheme }), [theme, saving, setTheme, previewTheme]);
   return <AdminThemeContext.Provider value={value}>{children}</AdminThemeContext.Provider>;

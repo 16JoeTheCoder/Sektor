@@ -1,7 +1,7 @@
 /** Public reads: the in-process loader for Astro pages, the public REST routes and the llms files. */
 import type { Hono } from "hono";
 import {
-  hydrateDefaults, pickLocale, resolveLocalizedProps, llmsFull, llmsIndex, pageToMarkdown, postToMarkdown, resolveSections, resolveSeo, resolveText,
+  BLOCK_TREE_SECTION, hydrateDefaults, pickLocale, resolveLocalizedProps, llmsFull, llmsIndex, pageToMarkdown, postToMarkdown, resolveSections, resolveSeo, resolveText,
   type AuthUser, type PageContent, type PublicLoader, type PublicPage, type PublicPost, type PublicSectorData, type PublicSite, type SectionInstance,
 } from "@sektor/core";
 import { sessionUser } from "./auth";
@@ -20,7 +20,11 @@ function present(ctx: SiteContext, slug: string, raw: PageContent, updatedAt: st
   const content = locale ? resolveLocalizedProps(raw, locale.code, locale.base) : raw;
   const sections = content.sections.flatMap((section): SectionInstance[] => {
     const schema = ctx.manifest.sections.find((entry) => entry.type === section.type);
-    return schema ? [{ ...section, props: hydrateDefaults(schema.fields, section.props) }] : [];
+    if (!schema) return [];
+    const props = hydrateDefaults(schema.fields, section.props);
+    // A Tier B tree is free-form (sanitized at render), so hydration must not trim it to its declared root field.
+    if (section.type === BLOCK_TREE_SECTION) props.tree = section.props.tree;
+    return [{ ...section, props }];
   });
   return { slug, title: resolveText(content.title, ctx.factMap), seo: resolveSeo(content.seo, ctx.factMap), sections: resolveSections(sections, ctx.factMap), updatedAt, draft };
 }

@@ -38,8 +38,13 @@ Working log that keeps the agent on track across passes.
 - Browser loop (`admin/operator/engine.ts`): SSE stream, permission cards, 12-step pause, checkpoint per turn, rewind.
 - 3-pane workspace + Cmd/Ctrl+J drawer; Live Follow stage (preview scroll + pulse, active tab row highlight, repo explorer line focus, Return to Agent).
 
-## Pass 5 — landing (in progress)
+## Pass 5 — landing (done)
 - DESIGN.md, seeded SVG art pipeline (`scripts/gen-landing-assets.mjs`), 12 Tier A blocks in `components/sektor-blocks`, sanitized block-tree renderer (no set:html), CSS scroll timelines behind @supports + reduced motion.
 - Locale: `?lang` / `sektor_lang` cookie / default, `Vary: Cookie`, header switcher, `<html lang>`.
 - Default site theme moved to obsidian/ember (APCA: muted 64, accent 48). Stat copy corrected to "framework JS" because the existing 3.9 KB gz vanilla interactions script still ships.
 - Fixed in browser: hero overflowed the viewport under the header (now calc(100svh - header)); beam crossed the subtitle; middle stat sat on the beam; SEKTOR wordmark clipped (now container units); brutal void cells looked like panels.
+
+## Pass 6 — 5 gates (done)
+- Gate 1+2 `tests/live-worker.smoke.mjs` 32/32 (L0 380/380), Gate 3 `tests/operator-and-repo.smoke.mjs` 8/8, Gate 4 `tests/mcp-agent.smoke.mjs` 5/5 (L0 379), Gate 5 `tests/visual-audit.mjs` 47 screenshots, 0 defects.
+- Gate 5 honours `SEKTOR_CHROMIUM_PATH` (one browser per viewport; single-process Chromium cannot open a second page).
+- Real bugs the gates caught and fixed: custom theme reverted right after "Save and apply" (stale preview cleanup); Operator sent an empty history on the first turn (state ref only synced on render); every Operator write failed CSRF (internal request used a relative URL so Origin never matched); Tier B trees rendered empty (hydration trimmed the free-form tree, and `Astro.self` recursion rendered nothing).
