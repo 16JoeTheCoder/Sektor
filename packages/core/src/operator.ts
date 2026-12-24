@@ -26,14 +26,14 @@ const tool = (name: OperatorToolName, description: string, actions: string[], pr
 
 /** Twelve tools, each a small action router, so a weak model still sees a short list. */
 export const OPERATOR_TOOL_SCHEMAS = [
-  tool("pages", "Read, create and edit pages. patch takes RFC 6902 ops on {title, seo, sections} and the _rev you read. create makes a new draft page.",
-    ["list", "get", "create", "patch", "update_section", "set_seo", "publish"],
+  tool("pages", "Read, create, edit and delete pages. patch takes RFC 6902 ops on {title, seo, sections} and the _rev you read. create makes a new draft page.",
+    ["list", "get", "create", "patch", "update_section", "set_seo", "publish", "delete"],
     { slug: str("Page slug, home for /"), title: str("Page title for create"), sectionId: str("Section id"), props: obj("Props to merge into the section"), seo: obj("{title, description, ogImage?, noindex?} for set_seo or create"), sections: { type: "array", items: obj("Section {id,type,props} for create") }, ops: { type: "array", items: obj("JSON Patch op") }, _rev: num("Revision you read") }),
   tool("sections", "Add, remove or move sections, list section types, or place a sanitized Tier B block tree.",
     ["types", "add", "remove", "move", "block_tree"],
     { slug: str("Page slug"), section: obj("{id,type,props} for add"), sectionId: str("Section id"), index: num("Target index"), tree: obj("BlockNode tree for block_tree") }),
-  tool("sectors", "Sectors: list the store, install, read and write records, create a custom Sector, apply an industry template.",
-    ["list", "install", "records", "create_record", "update_record", "create_custom", "apply_template"],
+  tool("sectors", "Sectors: list the store, install, read, write and delete records, create a custom Sector, apply an industry template.",
+    ["list", "install", "records", "create_record", "update_record", "delete_record", "create_custom", "apply_template"],
     { slug: str("Sector slug"), id: str("Record id"), data: obj("Record data"), _rev: num("Record revision"), spec: obj("{slug,name,fields,seed} for create_custom"), templateId: str("Industry template id") }),
   tool("stock", "Stock Manager: list items, list low stock, adjust by a delta, or set an absolute quantity.",
     ["list", "low", "adjust", "set"],
@@ -41,21 +41,21 @@ export const OPERATOR_TOOL_SCHEMAS = [
   tool("media", "Media library: list assets, read one, or update alt text and focal point.",
     ["list", "get", "update"],
     { id: str("Asset id"), alt: str("Alt text"), focalX: { type: "number" }, focalY: { type: "number" } }),
-  tool("blog", "Blog posts: list, read, create, update fields, publish. To write a post, compose the whole Markdown body yourself, plus title, slug, excerpt, tags and seo {title, description}.",
-    ["list", "get", "create", "update", "publish"],
+  tool("blog", "Blog posts: list, read, create, update fields, publish, delete. To write a post, compose the whole Markdown body yourself, plus title, slug, excerpt, tags and seo {title, description}.",
+    ["list", "get", "create", "update", "publish", "delete"],
     { slug: str("Post slug"), post: obj("Post fields: title, slug, excerpt, body (Markdown), tags[], seo{title,description}, cover?"), _rev: num("Revision you read") }),
-  tool("site_config", "Facts, theme tokens and languages.",
-    ["facts", "update_fact", "theme", "i18n", "set_i18n"],
-    { key: str("Fact key"), value: { description: "Fact value" }, config: obj("SiteI18nConfig for set_i18n") }),
-  tool("ops", "Health and automation: verify the site, list urgent alerts, manage redirects, list webhooks.",
-    ["verify", "alerts", "redirects", "add_redirect", "webhooks"],
-    { scope: str("site, page or theme"), slug: str("Page slug for verify"), from: str("Redirect from path"), to: str("Redirect destination"), status: num("301 or 302") }),
+  tool("site_config", "Facts, theme tokens and languages. update_theme merges tokens {canvas, surface, ink, muted, accent, accentInk, border (hex), radius (px), fontDisplay, fontBody} and refuses unreadable contrast.",
+    ["facts", "update_fact", "theme", "update_theme", "i18n", "set_i18n"],
+    { key: str("Fact key"), value: { description: "Fact value" }, tokens: obj("Partial theme tokens for update_theme"), config: obj("SiteI18nConfig for set_i18n") }),
+  tool("ops", "Health and automation: verify the site, list urgent alerts, manage redirects and webhooks.",
+    ["verify", "alerts", "redirects", "add_redirect", "delete_redirect", "webhooks", "create_webhook", "toggle_webhook"],
+    { scope: str("site, page or theme"), slug: str("Page slug for verify"), id: str("Redirect or webhook id"), from: str("Redirect from path"), to: str("Redirect destination"), status: num("301 or 302"), name: str("Webhook name"), url: str("Webhook https URL"), events: { type: "array", items: { type: "string" } }, enabled: { type: "boolean" } }),
   tool("seo", "SEO: read or change site SEO settings (title template, default description, share image, organization, robots, sitemap), audit every page, auto-configure, or apply suggested fixes to a page.",
     ["config", "set_config", "audit", "autoconfig", "fix"],
     { config: obj("Partial SeoConfig for set_config"), slug: str("Page slug for fix"), issueIds: { type: "array", items: { type: "string" } }, publish: { type: "boolean", description: "Publish after fixing" } }),
-  tool("repo_code", "Full repository: tree map, read a file slice, commit files to a branch (direct main only when allowed).",
-    ["tree", "read", "commit"],
-    { path: str("Repo path"), start: num("First line"), end: num("Last line"), message: str("Commit message"), files: { type: "array", items: obj("{path, content|null}") }, target: str("branch or direct_main") }),
+  tool("repo_code", "Full repository: tree map, search text (query, optional path prefix), read a file slice, commit files to a branch (direct main only when allowed).",
+    ["tree", "search", "read", "commit"],
+    { query: str("Text to search for"), prefix: str("Path prefix to search under"), maxMatches: num("Search match cap (default 40)"), path: str("Repo path"), start: num("First line"), end: num("Last line"), message: str("Commit message"), files: { type: "array", items: obj("{path, content|null}") }, target: str("branch or direct_main") }),
   tool("preview_inspect", "Live preview: inspect the viewport (visible sections, overflow, broken images) or scroll to a section.",
     ["inspect", "scroll"],
     { slug: str("Page slug"), sectionId: str("Section id") }),
@@ -123,10 +123,11 @@ export function buildOperatorSystemPrompt(input: OperatorPromptInput): string {
 const READ_ACTIONS: Record<OperatorToolName, string[]> = {
   pages: ["list", "get"], sections: ["types"], sectors: ["list", "records"], stock: ["list", "low"], media: ["list", "get"],
   blog: ["list", "get"], site_config: ["facts", "theme", "i18n"], ops: ["verify", "alerts", "redirects", "webhooks"],
-  seo: ["config", "audit"], repo_code: ["tree", "read"], preview_inspect: ["inspect", "scroll"], plan: ["propose"],
+  seo: ["config", "audit"], repo_code: ["tree", "search", "read"], preview_inspect: ["inspect", "scroll"], plan: ["propose"],
 };
 const DESTRUCTIVE: Record<string, true> = {
   "sections.remove": true, "pages.publish": true, "blog.publish": true, "seo.autoconfig": true, "sectors.apply_template": true, "stock.set": true, "repo_code.commit": true,
+  "pages.delete": true, "blog.delete": true, "sectors.delete_record": true, "ops.delete_redirect": true, "ops.create_webhook": true, "ops.toggle_webhook": true,
 };
 
 export interface PolicyContext {
@@ -178,6 +179,35 @@ export function nextOperatorMode(mode: OperatorMode): OperatorMode {
   return order[(order.indexOf(mode) + 1) % order.length] ?? "auto";
 }
 
+/* ---------------------------- tool result compaction ---------------------------- */
+
+const MAX_RESULT = 12_000;
+
+/**
+ * Keeps tool results under 12k characters while staying valid JSON: long arrays become
+ * `{ items, totalCount, truncated }` and long strings end with "… [truncated]". Limits tighten until it fits.
+ */
+export function compactToolResult(value: unknown, max = MAX_RESULT): unknown {
+  if (JSON.stringify(value ?? null).length <= max) return value;
+  for (const [items, chars] of [[40, 2000], [20, 800], [10, 300], [5, 120], [3, 60]] as const) {
+    const shrink = (node: unknown, depth: number): unknown => {
+      if (typeof node === "string") return node.length > chars ? `${node.slice(0, chars)}… [truncated]` : node;
+      if (Array.isArray(node)) {
+        const kept = node.slice(0, items).map((item) => shrink(item, depth + 1));
+        return node.length > items ? { items: kept, totalCount: node.length, truncated: true } : kept;
+      }
+      if (node && typeof node === "object") {
+        if (depth > 6) return "[nested object truncated]";
+        return Object.fromEntries(Object.entries(node).map(([key, item]) => [key, shrink(item, depth + 1)]));
+      }
+      return node;
+    };
+    const shrunk = shrink(value, 0);
+    if (JSON.stringify(shrunk).length <= max) return shrunk;
+  }
+  return { truncated: true, note: "The result was too large to return. Narrow the request (one slug, one record, a path prefix)." };
+}
+
 /* ---------------------------- live follow-along ---------------------------- */
 
 const s = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
@@ -217,12 +247,13 @@ export function deriveAgentFocusTarget(name: OperatorToolName, args: Record<stri
     }
     case "site_config": {
       const key = s(args.key);
-      const tab = action === "theme" ? "theme" : action.includes("i18n") ? "languages" : "facts";
+      const tab = action.includes("theme") ? "theme" : action.includes("i18n") ? "languages" : "facts";
       return { kind: "settings", slug: tab, fieldPath: key, label: `Settings → ${tab}${key ? ` → ${key}` : ""}`, status };
     }
     case "ops": {
       if (action === "redirects" || action === "add_redirect") return { kind: "redirects", recordId: s(args.from), label: `Redirects${s(args.from) ? ` → ${s(args.from)}` : ""}`, status };
-      if (action === "webhooks") return { kind: "webhooks", label: "Webhooks", status };
+      if (action === "delete_redirect") return { kind: "redirects", recordId: s(args.id), label: "Redirects", status };
+      if (action.includes("webhook")) return { kind: "webhooks", recordId: s(args.id), label: `Webhooks${s(args.name) ? ` → ${s(args.name)}` : ""}`, status };
       return { kind: "page", slug: s(args.slug) ?? "home", label: action === "alerts" ? "Urgent alerts" : "Site verification", status };
     }
     case "repo_code": {

@@ -5,10 +5,13 @@ import {
   type OperatorMode, type OperatorSession, type OperatorSessionSummary, type OperatorTurnCheckpoint, type SlashPlaybook,
 } from "@sektor/core";
 import { z } from "zod";
-import { bumpVersion, newId, now, parse, rows } from "../db";
+import { bumpVersion, clearContextCache, newId, now, parse, rows } from "../db";
 import { ApiException, notFound, readBody, reply, type AppEnv } from "../http";
 import { invalidateBriefCache } from "../sectors";
-import { CHECKPOINT_TABLES, restoreStatements, snapshotTables, type ContentTable } from "../tables";
+import {
+  CHECKPOINT_TABLES, asScopedSnapshot, readScopes, restoreScopedStatements, restoreStatements, scopeKey,
+  type ContentTable, type ScopeTarget, type ScopedSnapshot,
+} from "../tables";
 
 interface SessionRow { id: string; title: string; profile_id: string | null; mode: OperatorMode; locale: string; branch: string | null; messages: string; created_by: string; created_at: string; updated_at: string }
 const toSession = (row: SessionRow): OperatorSession => ({
@@ -109,19 +112,25 @@ export function registerSessions(app: Hono<AppEnv>): void {
   app.post("/api/operator/checkpoints/begin", async (c) => {
     noViewer(c.get("principal").role);
     const body = await readBody(c, checkpointBeginSchema, 4096);
-    const tables = [...new Set(body.scopes.flatMap((scope) => CHECKPOINT_TABLES[scope] ?? []))] as ContentTable[];
-    const snapshot = await snapshotTables(c.env, tables);
-    const json = JSON.stringify(snapshot);
-    if (json.length > MAX_SNAPSHOT_BYTES) throw new ApiException("TOO_LARGE", "This site is too large for a single-turn checkpoint; narrow the scopes.");
     const turnId = newId("turn");
     const at = now();
+    // Lazy copy-on-write: nothing is read here. The first mutating tool call of the turn captures only the rows it
+    // is about to touch (ensureScopeSnapshotted), so Plan and read-only turns cost one small insert.
     await c.env.DB.batch([
-      c.env.DB.prepare("INSERT INTO sektor_operator_checkpoints (turn_id, session_id, status, scopes, snapshot, touched, created_at, updated_at) VALUES (?1, ?2, 'open', ?3, ?4, '[]', ?5, ?5)")
-        .bind(turnId, body.sessionId, JSON.stringify(body.scopes), json, at),
-      // Keep the last 30 checkpoints per session.
+      c.env.DB.prepare("INSERT INTO sektor_operator_checkpoints (turn_id, session_id, status, scopes, snapshot, touched, created_at, updated_at) VALUES (?1, ?2, 'open', '[]', '{}', '[]', ?3, ?3)")
+        .bind(turnId, body.sessionId, at),
+      // Keep the last 30 checkpoints per session (served by idx_sektor_checkpoints_session).
       c.env.DB.prepare(`DELETE FROM sektor_operator_checkpoints WHERE session_id = ?1 AND turn_id NOT IN (SELECT turn_id FROM sektor_operator_checkpoints WHERE session_id = ?1 ORDER BY created_at DESC LIMIT 30)`).bind(body.sessionId),
     ]);
     return reply(c, "POST /api/operator/checkpoints/begin", { turnId, scopes: body.scopes }, 201);
+  });
+
+  /** What a turn captured: scopes and snapshot size (the Flight Recorder and the tests read this; no row data). */
+  app.get("/api/operator/checkpoints/:turnId", async (c) => {
+    const row = await c.env.DB.prepare("SELECT turn_id, session_id, status, scopes, length(snapshot) AS bytes, created_at FROM sektor_operator_checkpoints WHERE turn_id = ?1")
+      .bind(c.req.param("turnId")).first<{ turn_id: string; session_id: string; status: OperatorTurnCheckpoint["status"]; scopes: string; bytes: number; created_at: string }>();
+    if (!row) throw notFound("The checkpoint");
+    return reply(c, "GET /api/operator/checkpoints/:turnId", { turnId: row.turn_id, sessionId: row.session_id, status: row.status, scopes: parse<string[]>(row.scopes), snapshotBytes: row.bytes, createdAt: row.created_at });
   });
 
   app.post("/api/operator/checkpoints/:turnId/commit", async (c) => {
@@ -139,17 +148,54 @@ export function registerSessions(app: Hono<AppEnv>): void {
     const row = await c.env.DB.prepare("SELECT * FROM sektor_operator_checkpoints WHERE turn_id = ?1").bind(c.req.param("turnId")).first<CheckpointRow>();
     if (!row) throw notFound("The checkpoint");
     if (row.status === "rewound") throw new ApiException("CONFLICT", "This turn was already rewound.");
-    const snapshot = parse<Record<string, Record<string, unknown>[]>>(row.snapshot);
-    const order = Object.values(CHECKPOINT_TABLES).flat().filter((table, index, all) => all.indexOf(table) === index && Object.hasOwn(snapshot, table)) as ContentTable[];
-    const { statements, restoredTables } = restoreStatements(c.env, snapshot, order);
+    const raw = parse<unknown>(row.snapshot);
+    const scoped = asScopedSnapshot(raw);
+    let statements: ReturnType<typeof restoreStatements>["statements"];
+    let restoredTables: Record<string, number>;
+    let touchesPages: boolean;
+    if (scoped) {
+      ({ statements, restoredTables } = restoreScopedStatements(c.env, scoped));
+      touchesPages = scoped.entries.some((entry) => entry.table === "sektor_pages");
+    } else {
+      // Pre-2.3 checkpoints hold whole tables.
+      const snapshot = raw as Record<string, Record<string, unknown>[]>;
+      const order = Object.values(CHECKPOINT_TABLES).flat().filter((table, index, all) => all.indexOf(table) === index && Object.hasOwn(snapshot, table)) as ContentTable[];
+      ({ statements, restoredTables } = restoreStatements(c.env, snapshot, order));
+      touchesPages = order.includes("sektor_pages");
+    }
     // Revisions newer than the restored page revision would collide with the next save.
-    if (order.includes("sektor_pages")) statements.push(c.env.DB.prepare("DELETE FROM sektor_page_revisions WHERE rev > COALESCE((SELECT p.rev FROM sektor_pages p WHERE p.slug = sektor_page_revisions.slug), 0)"));
+    if (touchesPages) statements.push(c.env.DB.prepare("DELETE FROM sektor_page_revisions WHERE rev > COALESCE((SELECT p.rev FROM sektor_pages p WHERE p.slug = sektor_page_revisions.slug), 0)"));
     statements.push(c.env.DB.prepare("UPDATE sektor_operator_checkpoints SET status = 'rewound', updated_at = ?2 WHERE turn_id = ?1").bind(row.turn_id, now()));
     statements.push(bumpVersion(c.env));
     // One atomic batch: users and sessions are never in the snapshot, so the owner stays signed in.
     await c.env.DB.batch(statements);
+    clearContextCache();
+    // Redirect rules are cached in KV; a rewind that restored them must not leave the old cache serving.
+    if (Object.hasOwn(restoredTables, "sektor_redirects")) await c.env.KV.delete("sektor:redirects:v1").catch(() => {});
     await invalidateBriefCache(c.env);
     c.set("audit", { action: "operator.rewind", target: `turn:${row.turn_id}`, keys: { tables: Object.keys(restoredTables) } });
     return reply(c, "POST /api/operator/checkpoints/:turnId/rewind", { rewound: true, restored: restoredTables });
   });
+}
+
+/**
+ * Copy-on-write capture for one open turn: reads only the target rows not captured yet and appends them to the
+ * checkpoint. Called by the tool runner right before a mutating call. No open checkpoint means nothing to protect.
+ */
+export async function ensureScopeSnapshotted(env: Env, turnId: string, targets: ScopeTarget[]): Promise<number> {
+  if (targets.length === 0) return 0;
+  const row = await env.DB.prepare("SELECT status, scopes, snapshot, created_at FROM sektor_operator_checkpoints WHERE turn_id = ?1")
+    .bind(turnId).first<{ status: string; scopes: string; snapshot: string; created_at: string }>();
+  if (!row || row.status !== "open") return 0;
+  const have = new Set(parse<string[]>(row.scopes));
+  const missing = targets.filter((target) => !have.has(scopeKey(target)));
+  if (missing.length === 0) return 0;
+  const snapshot: ScopedSnapshot = asScopedSnapshot(parse<unknown>(row.snapshot)) ?? { mode: "scoped", since: row.created_at, entries: [] };
+  snapshot.entries.push(...(await readScopes(env, missing)));
+  for (const target of missing) have.add(scopeKey(target));
+  const json = JSON.stringify(snapshot);
+  if (json.length > MAX_SNAPSHOT_BYTES) throw new ApiException("TOO_LARGE", "This change touches too much data to checkpoint in one turn; split it into smaller turns.");
+  await env.DB.prepare("UPDATE sektor_operator_checkpoints SET snapshot = ?2, scopes = ?3, updated_at = ?4 WHERE turn_id = ?1 AND status = 'open'")
+    .bind(turnId, json, JSON.stringify([...have]), now()).run();
+  return missing.length;
 }

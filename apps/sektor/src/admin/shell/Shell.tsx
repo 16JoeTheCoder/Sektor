@@ -332,13 +332,14 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
   }, []);
 
   const reloadStatus = useCallback(() => {
-    api("GET /api/alerts/urgent").then(setUrgent, () => setUrgent(null));
-    api("GET /api/dashboard/overview").then(
+    // Only the light alerts endpoint is polled; the heavy overview loads when the Dashboard is open.
+    api("GET /api/alerts/urgent").then(
       (data) => {
-        setHealth({ state: data.alerts.length > 0 ? "bad" : "ok", count: data.alerts.length });
+        setUrgent(data);
+        setHealth({ state: data.alertCount > 0 ? "bad" : "ok", count: data.alertCount });
         if (data.siteName) setOverviewSiteName(data.siteName);
       },
-      () => setHealth({ state: "offline", count: 0 }),
+      () => { setUrgent(null); setHealth({ state: "offline", count: 0 }); },
     );
   }, []);
 

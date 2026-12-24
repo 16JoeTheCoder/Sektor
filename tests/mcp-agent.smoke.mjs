@@ -54,7 +54,7 @@ await withWorker(async ({ base }) => {
 
   let l0Tokens = 0;
   await step("Turn 1: initialize, tools/list === exact 5 tools, site_brief L0 <= 380 tok with 18 Sectors and stock installed", async () => {
-    const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "gate4-agent", version: "2.2.0" } });
+    const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "gate4-agent", version: "2.3.0" } });
     assert.ok(init.json.result?.serverInfo);
     const list = await rpc("tools/list", {});
     assert.deepEqual(list.json.result.tools.map((t) => t.name), ["site_brief", "cms_read", "cms_patch", "cms_verify", "cms_memory"]);
@@ -195,11 +195,11 @@ await withWorker(async ({ base }) => {
   });
 
   await step("Turn 5: cms_memory cascades canonical fact to live SSR HTML and flight_rollback cleanly reverts GET /", async () => {
-    const factCascade = await callTool("cms_memory", { action: "update_fact", key: "version", value: "2.2.0-agent" });
+    const factCascade = await callTool("cms_memory", { action: "update_fact", key: "version", value: "2.3.0-agent" });
     assert.ok(!factCascade.result.isError, JSON.stringify(factCascade.result));
     const afterFact = await fetch(`${base}/`).then((r) => r.text());
-    assert.match(afterFact, /2\.2\.0-agent/);
-    await callTool("cms_memory", { action: "update_fact", key: "version", value: "2.2.0" });
+    assert.match(afterFact, /2\.3\.0-agent/);
+    await callTool("cms_memory", { action: "update_fact", key: "version", value: "2.3.0" });
 
     // Roll back the published headline edit (roll back both Turn 4 & Turn 3 snapshots if distinct)
     const sessions = await callTool("cms_memory", { action: "flight_sessions", limit: 10 });

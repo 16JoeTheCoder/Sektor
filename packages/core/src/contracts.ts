@@ -1284,7 +1284,11 @@ export interface UrgentAlert {
   href: string;
   severity: "critical" | "high";
 }
-export interface SidebarUrgentAlerts { total: number; byNav: Record<string, number>; alerts: UrgentAlert[] }
+export interface SidebarUrgentAlerts {
+  total: number; byNav: Record<string, number>; alerts: UrgentAlert[];
+  /** v2.3.0: open repair packets and the site name, so the Shell polls this endpoint alone. */
+  alertCount: number; siteName: string;
+}
 
 export const sidebarPrefsSchema = z.strictObject({
   order: z.array(z.string().min(1).max(80)).max(80),
@@ -1460,18 +1464,33 @@ export const LLM_PROVIDER_KINDS = ["anthropic", "opencode-go", "openai", "gemini
 export type LlmProviderKind = (typeof LLM_PROVIDER_KINDS)[number];
 /** Wire format each provider speaks; "custom" chooses one of these. */
 export type LlmWireFormat = "anthropic" | "openai" | "gemini";
-export const LLM_PROVIDER_PRESETS: Record<LlmProviderKind, { label: string; baseUrl: string; wire: LlmWireFormat; defaultModel: string }> = {
-  anthropic: { label: "Anthropic", baseUrl: "https://api.anthropic.com/v1", wire: "anthropic", defaultModel: "claude-sonnet-5-6" },
-  "opencode-go": { label: "OpenCode Go", baseUrl: "https://opencode.ai/zen/go/v1", wire: "openai", defaultModel: "kimi-k2" },
-  openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", wire: "openai", defaultModel: "gpt-5-mini" },
-  gemini: { label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta", wire: "gemini", defaultModel: "gemini-2.5-flash" },
-  openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", wire: "openai", defaultModel: "openrouter/auto" },
-  custom: { label: "Custom (OpenAI-compatible)", baseUrl: "", wire: "openai", defaultModel: "" },
+/**
+ * Provider presets. Every base URL already carries its version segment, so `${baseUrl}/models` lists models and the
+ * stream proxy appends `/messages`, `/chat/completions` or `:streamGenerateContent`. No model is pre-chosen: the admin
+ * fetches the live list (POST /api/operator/profiles/fetch-models) and the owner ticks the ones to enable.
+ */
+export const LLM_PROVIDER_PRESETS: Record<LlmProviderKind, { label: string; baseUrl: string; wire: LlmWireFormat; defaultModel: string; keyUrl: string; keySteps: readonly string[] }> = {
+  anthropic: { label: "Anthropic", baseUrl: "https://api.anthropic.com/v1", wire: "anthropic", defaultModel: "", keyUrl: "https://console.anthropic.com/settings/keys",
+    keySteps: ["Sign in to the Anthropic Console and add billing credit.", "Open Settings, API keys, and press Create key.", "Copy the key (it starts with sk-ant-) and paste it here."] },
+  "opencode-go": { label: "OpenCode Go", baseUrl: "https://opencode.ai/inference/go/v1", wire: "openai", defaultModel: "", keyUrl: "https://opencode.ai/console",
+    keySteps: ["Subscribe to OpenCode Go in the OpenCode console.", "Create a personal API key (or a service account key) in the console.", "Paste it here and press Fetch models."] },
+  openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", wire: "openai", defaultModel: "", keyUrl: "https://platform.openai.com/api-keys",
+    keySteps: ["Sign in to the OpenAI platform and add a payment method.", "Open API keys and press Create new secret key.", "Copy the key (it starts with sk-) and paste it here."] },
+  gemini: { label: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta", wire: "gemini", defaultModel: "", keyUrl: "https://aistudio.google.com/app/apikey",
+    keySteps: ["Sign in to Google AI Studio.", "Press Create API key and pick or create a Google Cloud project.", "Copy the key and paste it here."] },
+  openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", wire: "openai", defaultModel: "", keyUrl: "https://openrouter.ai/keys",
+    keySteps: ["Sign in to OpenRouter and add credits.", "Open Keys and press Create key.", "Copy the key (it starts with sk-or-) and paste it here."] },
+  custom: { label: "Custom (OpenAI-compatible)", baseUrl: "", wire: "openai", defaultModel: "", keyUrl: "",
+    keySteps: ["Find the OpenAI-compatible base URL in your provider's docs (it usually ends in /v1).", "Create an API key in that provider's dashboard.", "Paste both here and press Fetch models."] },
 };
+const modelIdSchema = z.string().min(1).max(160).regex(/^[\w.:/@+-]+$/, "Model ids use letters, digits and . : / @ + - _");
 export const llmProfileInputSchema = z.strictObject({
   name: z.string().min(1).max(60),
   provider: z.enum(LLM_PROVIDER_KINDS),
-  model: z.string().min(1).max(120),
+  /** Legacy single model; v2.3.0 sends enabledModels + defaultModel. One of the three must name a model. */
+  model: modelIdSchema.optional(),
+  enabledModels: z.array(modelIdSchema).max(60).optional(),
+  defaultModel: modelIdSchema.optional(),
   baseUrl: z.string().max(2048).optional(),
   wire: z.enum(["anthropic", "openai", "gemini"]).optional(),
   apiKey: z.string().max(2048).optional(),
@@ -1483,7 +1502,15 @@ export type LlmProfileInput = z.input<typeof llmProfileInputSchema>;
 export interface LlmProfileInfo {
   id: string; name: string; provider: LlmProviderKind; model: string; baseUrl: string; wire: LlmWireFormat;
   maxTokens: number; isDefault: boolean; hasKey: boolean; keyHint: string; createdAt: string; updatedAt: string;
+  /** v2.3.0: every model the owner enabled (falls back to [model]) and the one a new turn uses (falls back to model). */
+  enabledModels: string[]; defaultModel: string;
 }
+/** Live model discovery: either a draft provider (with the key typed in the form) or a saved profile. */
+export const llmFetchModelsSchema = z.union([
+  z.strictObject({ profileId: z.string().max(64) }),
+  z.strictObject({ provider: z.enum(LLM_PROVIDER_KINDS), baseUrl: z.string().max(2048).optional(), wire: z.enum(["anthropic", "openai", "gemini"]).optional(), apiKey: z.string().max(2048).optional() }),
+]);
+export interface LlmModelInfo { id: string; name: string; contextWindow?: number; reasoning?: boolean }
 export const OPERATOR_MODES = ["plan", "manual", "auto", "bypass"] as const;
 export type OperatorMode = (typeof OPERATOR_MODES)[number];
 /** Twelve internal Operator tools (separate from the five public MCP tools). `plan` runs in the browser. */
@@ -1571,6 +1598,8 @@ export interface OperatorToolRequest {
   mode: OperatorMode;
   approved?: boolean;
   branch?: string | null;
+  /** The open turn checkpoint (lazy copy-on-write). */
+  turnId?: string;
 }
 export interface OperatorToolResult { result: unknown; focus: AgentFocusTarget; risk: OperatorRisk }
 export const SLASH_PLAYBOOK_SEEDS = ["translate-id", "seo-audit", "new-promo", "build-sector", "restock-check", "write-post", "new-page", "new-product", "launch-check"] as const;
@@ -1585,6 +1614,8 @@ export const playbookInputSchema = z.strictObject({
 export const operatorStreamSchema = z.strictObject({
   sessionId: z.string().max(64),
   profileId: z.string().max(64).optional(),
+  /** One-click model switch: must be one of the profile's enabled models. */
+  model: modelIdSchema.optional(),
   system: z.string().max(24_000),
   messages: z.array(z.strictObject({
     role: z.enum(["user", "assistant", "tool"]),
@@ -1673,6 +1704,7 @@ export interface ApiRoutes {
   "GET /api/operator/profiles": { res: LlmProfileInfo[] };
   "POST /api/operator/profiles": { body: LlmProfileInput; res: LlmProfileInfo };
   "PUT /api/operator/profiles/:id": { body: Partial<LlmProfileInput>; res: LlmProfileInfo };
+  "POST /api/operator/profiles/fetch-models": { body: z.input<typeof llmFetchModelsSchema>; res: { models: LlmModelInfo[] } };
   "DELETE /api/operator/profiles/:id": { res: { deleted: true } };
   /** text/event-stream of OperatorStreamEvent; one model turn, the browser runs the tool loop. */
   "POST /api/operator/stream": { body: z.input<typeof operatorStreamSchema>; res: never };
@@ -1686,6 +1718,7 @@ export interface ApiRoutes {
   "POST /api/operator/playbooks": { body: z.input<typeof playbookInputSchema>; res: SlashPlaybook };
   "DELETE /api/operator/playbooks/:id": { res: { deleted: true } };
   "POST /api/operator/checkpoints/begin": { body: z.input<typeof checkpointBeginSchema>; res: { turnId: string; scopes: string[] } };
+  "GET /api/operator/checkpoints/:turnId": { res: { turnId: string; sessionId: string; status: OperatorTurnCheckpoint["status"]; scopes: string[]; snapshotBytes: number; createdAt: string } };
   "POST /api/operator/checkpoints/:turnId/commit": { body?: { touched?: string[] }; res: OperatorTurnCheckpoint };
   "POST /api/operator/checkpoints/:turnId/rewind": { res: { rewound: true; restored: Record<string, number> } };
 

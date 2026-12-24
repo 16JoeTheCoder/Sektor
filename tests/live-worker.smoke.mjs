@@ -1,5 +1,5 @@
 // Gate 1 (build purity, core boundary) and Gate 2 (backend UX, 18 Sectors, stock, webhooks, templates, themes, i18n)
-// against the real built Worker (Sektor v2.2.0).
+// against the real built Worker (Sektor v2.3.0).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -87,7 +87,7 @@ await withWorker(async ({ base, log }) => {
 
   await check("core boundary: every sektor.core-files.json path exists, props.ts exports intact, PBKDF2 25000, MIT OR Apache-2.0", () => {
     const manifest = JSON.parse(readFileSync(join(root, "sektor.core-files.json"), "utf8"));
-    assert.equal(manifest.version, "2.2.0");
+    assert.equal(manifest.version, "2.3.0");
     for (const entry of [...manifest.corePaths, ...manifest.siteOwnedPaths]) {
       assert.ok(existsSync(join(root, entry.replace(/\/\*\*$/, ""))), `missing ${entry}`);
     }
@@ -99,16 +99,16 @@ await withWorker(async ({ base, log }) => {
     for (const pkg of ["package.json", "apps/sektor/package.json", "packages/core/package.json", "packages/cli/package.json"]) {
       const json = JSON.parse(readFileSync(join(root, pkg), "utf8"));
       assert.equal(json.license, "MIT OR Apache-2.0", pkg);
-      assert.equal(json.version, "2.2.0", pkg);
+      assert.equal(json.version, "2.3.0", pkg);
     }
     execFileSync("node", [join(root, "scripts/hash-registry.mjs"), "--check"], { cwd: root });
   });
 
   console.log("Gate 2 — Health, Auth & RBAC");
-  await check("GET /api/health returns 200 with v2.2.0 and PBKDF2 25000", async () => {
+  await check("GET /api/health returns 200 with v2.3.0 and PBKDF2 25000", async () => {
     const h = await good("GET", "/api/health", undefined, { auth: false });
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.2.0");
+    assert.equal(h.version, "2.3.0");
     assert.equal(h.db, "ok");
     assert.equal(h.pbkdf2Iters, 25000);
     assert.ok(Array.isArray(h.installedSectors));
@@ -382,8 +382,8 @@ await withWorker(async ({ base, log }) => {
   console.log("Themes, Auto-Updater, R2 Backups & Atomic Revert");
   await check("versions status reports mock update, encrypted config hides secrets, backup/download/SHA-256, upgrade & atomic revert preserve owner session", async () => {
     const status = await good("GET", "/api/versions/status");
-    assert.equal(status.currentVersion, "2.2.0");
-    assert.equal(status.latestVersion, "2.3.0");
+    assert.equal(status.currentVersion, "2.3.0");
+    assert.equal(status.latestVersion, "2.4.0");
     assert.equal(status.updateAvailable, true);
     assert.equal(status.pbkdf2Iters, 25000);
 
@@ -413,7 +413,7 @@ await withWorker(async ({ base, log }) => {
     assert.equal((await call("GET", "/api/versions/backups/bad..id/download")).status, 400);
 
     // Upgrade -> creates pre-upgrade backup + compat check + manual_required
-    const job = await good("POST", "/api/versions/upgrade", { targetVersion: "2.3.0" });
+    const job = await good("POST", "/api/versions/upgrade", { targetVersion: "2.4.0" });
     assert.equal(job.status, "manual_required");
     assert.ok(job.backupId);
     assert.match(job.manualCommand ?? "", /sektor upgrade/);
@@ -448,10 +448,10 @@ await withWorker(async ({ base, log }) => {
     assert.equal(r.status, 422);
     assert.equal(r.error.code, "CONTRAST_BLOCKED");
     const set = (value) => good("PUT", "/api/settings/facts", { facts: [{ key: "version", label: "Version", type: "text", value }] });
-    const out = await set("2.2.0-smoke");
+    const out = await set("2.3.0-smoke");
     assert.ok(out.affectedPages.includes("home"));
-    assert.match((await html("/")).text, /2\.2\.0-smoke/);
-    await set("2.2.0");
+    assert.match((await html("/")).text, /2\.3\.0-smoke/);
+    await set("2.3.0");
   });
 
   console.log("v2.2 — 18 Sectors, Templates, Stock, Webhooks, Redirects, Themes, Sidebar & i18n");
@@ -692,4 +692,4 @@ await withWorker(async ({ base, log }) => {
   });
 
   console.log(`\nGates 1+2 passed: ${passed} checks. Brief: ${briefTokens} tokens.`);
-}, { vars: { SEKTOR_MOCK_LATEST_VERSION: "2.3.0", SEKTOR_MOCK_SYNC: "1" } });
+}, { vars: { SEKTOR_MOCK_LATEST_VERSION: "2.4.0", SEKTOR_MOCK_SYNC: "1" } });

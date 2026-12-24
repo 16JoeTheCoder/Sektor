@@ -82,12 +82,12 @@ await withWorker(async ({ base, log }) => {
     const key = "ocg_live_secret_key_123456";
     const profile = await good("POST", "/api/operator/profiles", { name: "OpenCode Go", provider: "opencode-go", model: "kimi-k2", apiKey: key, isDefault: true });
     assert.equal(profile.hasKey, true);
-    assert.equal(profile.baseUrl, "https://opencode.ai/zen/go/v1");
+    assert.equal(profile.baseUrl, "https://opencode.ai/inference/go/v1");
     assert.ok(!JSON.stringify(await good("GET", "/api/operator/profiles")).includes(key), "profile key echoed");
     const session = await good("POST", "/api/operator/sessions", { title: "Gate 3", profileId: profile.id, mode: "manual" });
     const body = { sessionId: session.id, profileId: profile.id, system: core.buildOperatorSystemPrompt({ brief: "Sektor site", mode: "manual", locale: "en", defaultLocale: "en", branch: null }), messages: [{ role: "user", text: "Tighten the hero headline" }], tools: true };
     const preview = await good("POST", "/api/operator/stream?preview=1", body);
-    assert.equal(preview.url, "https://opencode.ai/zen/go/v1/chat/completions");
+    assert.equal(preview.url, "https://opencode.ai/inference/go/v1/chat/completions");
     assert.equal(preview.headers["x-opencode-session"], session.id);
     assert.ok(Object.values(preview.headers).every((v) => !String(v).includes(key)));
     assert.equal(preview.toolCount, 12);
@@ -172,27 +172,101 @@ await withWorker(async ({ base, log }) => {
     console.log(`       (custom Sector: ${ms} ms in the Worker, ${wall.toFixed(0)} ms round trip on local wrangler dev)`);
   });
 
-  await check("checkpoint rewind restores page, fact and stock atomically and keeps the owner signed in", async () => {
+  const tool = (call, extra = {}) => good("POST", "/api/operator/tool", { call, mode: "bypass", ...extra });
+
+  await check("lazy checkpoints: a read turn captures nothing; a write turn captures only the touched rows and rewinds atomically", async () => {
     await good("POST", "/api/sectors/install/stock-manager", { pinned: true });
-    const item = await good("POST", "/api/sectors/stock-manager/items", { sku: "REW-1", name: "Rewind test", qty: 10, lowStockThreshold: 2 });
+    await good("POST", "/api/sectors/stock-manager/items", { sku: "REW-1", name: "Rewind test", qty: 10, lowStockThreshold: 2 });
     const session = await good("POST", "/api/operator/sessions", { title: "Rewind" });
+    // Plan / read-only turn: one insert, no table dump.
+    const read = await good("POST", "/api/operator/checkpoints/begin", { sessionId: session.id });
+    await tool({ name: "pages", args: { action: "get", slug: "home" } }, { mode: "plan", turnId: read.turnId });
+    await tool({ name: "stock", args: { action: "list" } }, { mode: "plan", turnId: read.turnId });
+    const readCp = await good("GET", `/api/operator/checkpoints/${read.turnId}`);
+    assert.deepEqual(readCp.scopes, []);
+    assert.equal(readCp.snapshotBytes, 2, "read turn snapshot must stay '{}'");
+    // Write turn through the Operator tool runner.
     const { turnId } = await good("POST", "/api/operator/checkpoints/begin", { sessionId: session.id });
     const home = await good("GET", "/api/pages/home");
-    const sections = structuredClone(home.draftSections);
-    sections[0].props.headline = "Rewound away";
-    await good("PUT", "/api/pages/home", { _rev: home._rev, draftSections: sections });
+    const hero = home.draftSections[0];
+    const before = hero.props.headline;
+    const edit = await tool({ name: "pages", args: { action: "update_section", slug: "home", sectionId: hero.id, props: { headline: "Rewound away" } } }, { turnId });
+    assert.deepEqual(edit.result.diff, { before: { headline: before }, after: { headline: "Rewound away" } }, "update_section returns its own before/after");
     const facts = await good("GET", "/api/settings/facts");
     const versionFact = facts.find((f) => f.key === "version");
-    await good("PUT", "/api/settings/facts", { facts: [{ key: "version", label: versionFact.label, type: versionFact.type, value: "9.9.9" }] });
-    await good("PUT", `/api/sectors/stock-manager/items/${item.id}`, { _rev: item._rev, qty: 1 });
+    await tool({ name: "site_config", args: { action: "update_fact", key: "version", value: "9.9.9" } }, { turnId });
+    await tool({ name: "stock", args: { action: "set", sku: "REW-1", qty: 1 } }, { turnId, approved: true });
+    await tool({ name: "pages", args: { action: "update_section", slug: "home", sectionId: hero.id, props: { headline: "Second edit" } } }, { turnId });
+    const cp = await good("GET", `/api/operator/checkpoints/${turnId}`);
+    assert.deepEqual([...cp.scopes].sort(), ["sektor_facts:key:version", "sektor_pages:slug:home", "sektor_stock_items:sku:REW-1"]);
+    assert.ok(cp.snapshotBytes < 60_000, `scoped snapshot ${cp.snapshotBytes} bytes`);
     await good("POST", `/api/operator/checkpoints/${turnId}/commit`, { touched: ["page:home", "fact:version", "stock:REW-1"] });
     const rew = await good("POST", `/api/operator/checkpoints/${turnId}/rewind`);
     assert.equal(rew.rewound, true);
-    assert.notEqual((await good("GET", "/api/pages/home")).draftSections[0].props.headline, "Rewound away");
+    assert.deepEqual((await good("GET", "/api/pages/home")).draftSections[0].props.headline, before);
     assert.equal((await good("GET", "/api/settings/facts")).find((f) => f.key === "version").value, versionFact.value);
     assert.equal((await good("GET", "/api/sectors/stock-manager/items")).items.find((i) => i.sku === "REW-1").qty, 10);
+    assert.equal((await good("GET", "/api/sectors/stock-manager/movements")).filter((m) => m.sku === "REW-1" && m.source !== "create" && m.delta === -9).length, 0, "movement from the rewound turn removed");
     assert.equal((await call("GET", "/api/auth/me")).status, 200);
     assert.equal((await call("POST", `/api/operator/checkpoints/${turnId}/rewind`)).status, 409);
+    console.log(`       (read turn snapshot ${readCp.snapshotBytes} B, write turn ${cp.snapshotBytes} B across ${cp.scopes.length} scopes)`);
+  });
+
+  await check("v2.3 actions: update_theme with APCA gate, repo search, deletes obey modes, worktree branch never touches draft_sections", async () => {
+    const theme = await good("GET", "/api/settings/theme");
+    const changed = await tool({ name: "site_config", args: { action: "update_theme", tokens: { radius: theme.tokens.radius === 8 ? 6 : 8 } } });
+    assert.equal(changed.result.committed, true);
+    const blocked = await call("POST", "/api/operator/tool", { call: { name: "site_config", args: { action: "update_theme", tokens: { ink: theme.tokens.canvas } } }, mode: "bypass" });
+    assert.equal(blocked.status, 422, JSON.stringify(blocked.json).slice(0, 200));
+    const search = await tool({ name: "repo_code", args: { action: "search", query: "sektor.schema", maxMatches: 5 } }, { mode: "plan" });
+    assert.ok(search.result.matches.length > 0 && search.result.matches.length <= 5);
+    assert.ok(search.result.matches.every((m) => typeof m.path === "string" && m.line > 0));
+    // Destructive: denied in plan, asks in auto, runs in bypass.
+    await tool({ name: "pages", args: { action: "create", slug: "gate-delete", title: "Gate delete" } }, { mode: "auto" });
+    const del = { name: "pages", args: { action: "delete", slug: "gate-delete" } };
+    assert.equal((await call("POST", "/api/operator/tool", { call: del, mode: "plan" })).status, 403);
+    assert.equal((await call("POST", "/api/operator/tool", { call: del, mode: "auto" })).status, 403);
+    assert.equal((await tool(del, { mode: "auto", approved: true })).result.deleted, true);
+    assert.equal((await call("GET", "/api/pages/gate-delete")).status, 404);
+    for (const name of ["blog", "sectors"]) {
+      const action = name === "blog" ? "delete" : "delete_record";
+      assert.equal((await call("POST", "/api/operator/tool", { call: { name, args: { action, slug: "x", id: "y" } }, mode: "auto" })).status, 403, `${name}.${action} must ask in auto`);
+    }
+    // Worktree branch: section edits land in the branch only.
+    const home = await good("GET", "/api/pages/home");
+    await good("POST", "/api/agents/branches", { slug: "gate-wt", label: "Gate worktree", pages: ["home"] });
+    const branch = { branch: "gate-wt" };
+    await tool({ name: "sections", args: { action: "add", slug: "home", section: { type: home.draftSections[0].type, id: "wt-added" } } }, branch);
+    await tool({ name: "sections", args: { action: "move", slug: "home", sectionId: "wt-added", index: 0 } }, branch);
+    await tool({ name: "pages", args: { action: "set_seo", slug: "home", seo: { title: "Worktree SEO title for the home page" } } }, branch);
+    await tool({ name: "sections", args: { action: "remove", slug: "home", sectionId: home.draftSections.at(-1).id } }, branch);
+    const after = await good("GET", "/api/pages/home");
+    assert.equal(after._rev, home._rev, "draft revision moved");
+    assert.deepEqual(after.draftSections, home.draftSections, "draft_sections changed in worktree mode");
+    const inBranch = await tool({ name: "pages", args: { action: "get", slug: "home" } }, branch);
+    assert.equal(inBranch.result.sections[0].id, "wt-added");
+    assert.equal(inBranch.result.seo.title, "Worktree SEO title for the home page");
+    assert.ok(!inBranch.result.sections.some((s) => s.id === home.draftSections.at(-1).id));
+  });
+
+  await check("multi-model providers: fetch-models (mock) normalises, profiles keep enabled models + default, stream accepts only enabled overrides", async () => {
+    const fetched = await good("POST", "/api/operator/profiles/fetch-models", { provider: "openrouter", apiKey: "sk-or-test" });
+    assert.ok(fetched.models.length >= 2 && fetched.models.every((m) => typeof m.id === "string" && typeof m.name === "string"));
+    const profile = await good("POST", "/api/operator/profiles", { name: "Router", provider: "openrouter", apiKey: "sk-or-test", enabledModels: fetched.models.map((m) => m.id), defaultModel: fetched.models[1].id });
+    assert.deepEqual(profile.enabledModels.slice().sort(), fetched.models.map((m) => m.id).sort());
+    assert.equal(profile.defaultModel, fetched.models[1].id);
+    assert.equal(profile.model, fetched.models[1].id, "legacy model column mirrors the default");
+    const legacy = await good("POST", "/api/operator/profiles", { name: "Legacy", provider: "openai", model: "gpt-legacy", apiKey: "sk-x" });
+    assert.deepEqual(legacy.enabledModels, ["gpt-legacy"]);
+    assert.equal(legacy.defaultModel, "gpt-legacy");
+    const edited = await good("PUT", `/api/operator/profiles/${profile.id}`, { defaultModel: fetched.models[0].id, enabledModels: [fetched.models[0].id] });
+    assert.deepEqual(edited.enabledModels, [fetched.models[0].id]);
+    assert.equal((await good("POST", "/api/operator/profiles/fetch-models", { profileId: profile.id })).models.length, fetched.models.length);
+    const session = await good("POST", "/api/operator/sessions", { title: "Models" });
+    const body = { sessionId: session.id, profileId: profile.id, system: "x", messages: [{ role: "user", text: "hi" }], tools: false };
+    assert.equal((await good("POST", "/api/operator/stream?preview=1", { ...body, model: fetched.models[0].id })).model, fetched.models[0].id);
+    assert.equal((await call("POST", "/api/operator/stream?preview=1", { ...body, model: "not-enabled" })).status, 400);
+    assert.equal((await call("POST", "/api/operator/profiles", { name: "Empty", provider: "openai" })).status, 422);
   });
 
   await check("repo API: tree map < 600 tokens, secrets 403, direct main 403 until enabled, core paths 403", async () => {

@@ -68,3 +68,7 @@ Working log that keeps the agent on track across passes.
 - `redirect: "error"` gate: 0 matches in apps/ and packages/.
 - Upgrade dry run against Sektor-Core v2.1.0: 19/19 core paths pulled, site edit kept, upgraded copy typechecks (it failed with 8 errors before the core-path fix).
 - Schema 5: `enabled_models_json`, `default_model`, 4 indexes. smoke.svg removed.
+
+## Pass 1–2 — 2026-12-24
+- Gate 1+2 32/32 (L0 376), Gate 3 12/12 (read turn snapshot 2 B; write turn 20.6 KB across 3 scopes vs whole-table dumps before), Gate 4 5/5, unit 2/2.
+- Tests updated for 2.3.0 and the new OpenCode Go URL; the old rewind test wrote through REST and now goes through the tool runner, which is the only path that checkpoints.

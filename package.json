@@ -18,6 +18,7 @@
     "test:mcp": "node tests/mcp-agent.smoke.mjs",
     "test:visual": "node tests/visual-audit.mjs",
     "test:upgrade": "node tests/upgrade-workflow.test.mjs",
+    "test:unit": "node tests/net-and-compact.test.mjs",
     "deploy": "corepack pnpm -r build && corepack pnpm --filter @sektor/app run deploy"
   },
   "devDependencies": {

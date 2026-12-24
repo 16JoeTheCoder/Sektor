@@ -31,7 +31,6 @@
     "apps/sektor/src/layouts/**",
     "apps/sektor/src/styles/site.css",
     "apps/sektor/src/components/sections/**",
-    "apps/sektor/src/components/landing/**",
     "apps/sektor/src/sectors/custom/**"
   ],
   "seedIfMissingPaths": [

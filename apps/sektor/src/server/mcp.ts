@@ -13,7 +13,7 @@ import { siteBrief } from "./dashboard";
 import { loadContext, newId, now, rows } from "./db";
 import { ApiException, defer, errorResponse, notFound, readJson, toApiException, validate, type AppContext, type AppEnv, type Principal } from "./http";
 import { EXTENDED_PATCH_MODES, extendedPatch, extendedRead } from "./mcp-extended";
-import { TOOL_DEFINITIONS } from "./mcp-tools";
+import { getToolDefinitions } from "./mcp-tools";
 import { listMedia } from "./media";
 import { findRecord, getCustomModule, getModule, listModules, listRecords, setModuleConfig } from "./modules";
 import { draftOf, getPage, isInSync, listPages, liveOf, reportFor, rescorePages, toDetail } from "./pages";
@@ -285,7 +285,7 @@ async function handle(c: AppContext): Promise<Response> {
     case "ping":
       return result(c, id, {});
     case "tools/list":
-      return result(c, id, { tools: TOOL_DEFINITIONS });
+      return result(c, id, { tools: getToolDefinitions() });
     case "tools/call":
       return handleToolCall(c, id, params, principal);
     default:

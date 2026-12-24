@@ -100,8 +100,25 @@ function requireSameOrigin(request: Request, strict: boolean): void {
   }
 }
 
+/**
+ * In-process calls from the Operator tool runner carry the already-authenticated principal on the Request object
+ * itself. Only server code holds these Request objects, so nothing from the network can claim one; the role checks
+ * in requireAuth still run on the returned principal.
+ */
+const internalPrincipals = new WeakMap<Request, Principal>();
+export function internalRequest(url: string, init: RequestInit, principal: Principal): Request {
+  const request = new Request(url, init);
+  internalPrincipals.set(request, principal);
+  return request;
+}
+
 /** Resolves the caller for a scope. A Bearer header always wins over a cookie. */
 export async function authenticate(c: AppContext, scope: TokenScope): Promise<Principal> {
+  const internal = internalPrincipals.get(c.req.raw);
+  if (internal) {
+    if (internal.kind === "token" && !internal.scopes.includes(scope)) throw new ApiException("FORBIDDEN", `This token needs the ${scope} scope.`);
+    return internal;
+  }
   const token = bearer(c.req.raw);
   if (token) {
     const principal = await tokenPrincipal(c, token);

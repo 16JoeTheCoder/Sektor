@@ -6,7 +6,7 @@ import {
 } from "@sektor/core";
 import { loadContext, parse, rows, type SiteContext } from "./db";
 import { reply, type AppEnv } from "./http";
-import { TOOL_DEFINITIONS, toolListTokens } from "./mcp-tools";
+import { getToolDefinitions, toolListTokens } from "./mcp-tools";
 import { listModules, MODULES_SQL, toModule } from "./modules";
 import { listPages } from "./pages";
 import { listInstalledSectors } from "./sectors";
@@ -254,7 +254,7 @@ async function agentsOverview(env: Env, origin: string): Promise<AgentsOverview>
   return {
     briefTokens: estimateTokens(brief), briefBudget: BRIEF_TOKEN_BUDGET, briefPreview: brief,
     tools: MCP_TOOLS.map((name) => ({
-      name, description: TOOL_DEFINITIONS.find((tool) => tool.name === name)?.description ?? "",
+      name, description: getToolDefinitions().find((tool) => tool.name === name)?.description ?? "",
       calls14d: sum(calls.filter((row) => row.key === name || row.key === SAMPLE_PREFIX + name).map((row) => row.count)),
     })),
     latencySpark: days.map((day) => percentile(samplesOf(calls.filter((row) => row.day === day)), 0.5)),

@@ -12,7 +12,7 @@ import {
 import { ApiException, readBody, type AppEnv } from "../http";
 import { safeFetch } from "../net";
 import { envFlag } from "../secrets";
-import { loadProfile, type ProfileRow } from "./profiles";
+import { loadProfile, profileModels, type ProfileRow } from "./profiles";
 
 type StreamBody = z.output<typeof operatorStreamSchema>;
 type Msg = StreamBody["messages"][number];
@@ -288,7 +288,10 @@ export function registerStream(app: Hono<AppEnv>): void {
       return new Response(paced, { headers });
     }
 
-    const { row, key } = await loadProfile(c.env, body.profileId);
+    const { row: stored, key } = await loadProfile(c.env, body.profileId);
+    const { enabledModels, defaultModel } = profileModels(stored);
+    if (body.model && !enabledModels.includes(body.model)) throw new ApiException("BAD_REQUEST", `"${body.model}" is not enabled for ${stored.name}. Enable it in Settings → AI Providers.`);
+    const row: ProfileRow = { ...stored, model: body.model ?? defaultModel };
     const request = buildProviderRequest(row, body, key);
     if (preview) {
       // Lets the admin (and Gate 3) inspect the outbound request with the key redacted.
