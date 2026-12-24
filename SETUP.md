@@ -28,9 +28,9 @@ corepack pnpm exec wrangler secret put SEKTOR_ENCRYPTION_KEY   # 32+ random char
 Then open `https://<domain>/admin` straight away and create the owner account (the first visitor claims it).
 
 Optional, all inside the admin after login:
-- **Settings → AI Providers:** add a key (OpenCode Go is the default) to use the Operator.
+- **Settings → AI Providers:** add a key (OpenCode Go is the default), press Fetch models, tick the models to enable and pick a default.
 - **Settings → Versions & GitHub:** connect the repo for the repo API and core upgrades.
-- **Agents → Connect:** create an MCP token for external agents (`/mcp`).
+- **Agent → MCP & API Keys:** create an MCP token for external agents (`/mcp`).
 
 ### Agentic deploy (Cloudflare)
 
@@ -39,7 +39,9 @@ A deploy agent with a Cloudflare API token (Workers Scripts, D1, KV, R2, Workers
 1. `corepack pnpm install && corepack pnpm -r build` at the repo root.
 2. In `apps/sektor`: `CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… corepack pnpm exec wrangler deploy --domain <domain>`.
 3. Set `SEKTOR_ENCRYPTION_KEY` once with `wrangler secret put` (generate it, never print it, keep it in the agent's vault: changing it later makes stored keys unreadable).
-4. Verify: `GET https://<domain>/api/auth/status` returns 200 and `GET https://<domain>/` contains "One Worker CMS".
+4. Verify: `GET https://<domain>/api/auth/status` returns 200; `GET /`, `/operator`, `/sectors`, `/architecture` and `/docs` return 200; `GET /pricing` returns 301 to `/`; a second `GET /` shows `x-sektor-edge-cache: HIT`.
+
+D1 migrations need no command: the Worker applies the schema on the first request after a deploy (`schema_version` 5 in v2.3.0 adds multi-model columns and 4 indexes and re-seeds the built-in playbooks). Existing BYOK profiles keep working; their single model becomes the default.
 5. Report the URL and tell the owner to claim `/admin` now.
 
 Do not commit generated ids into `wrangler.jsonc`, add a `wrangler.toml`, or change `SEKTOR_PBKDF2_ITERS` (25000).
@@ -55,3 +57,5 @@ A deploy agent holding Firebase credentials should do nothing for Sektor: do not
 ## 4. Upgrading an existing site
 
 See `MERGE_GUIDE.md`. Core upgrades touch `corePaths` in `sektor.core-files.json` only; `siteOwnedPaths` stay yours.
+
+The upgrade workflow reads the target tag's own `sektor.core-files.json`, so new core paths arrive even when the site's copy is old, and it commits the upgrade back to the site's branch before deploying. It cannot update its own file (`.github/workflows/sektor-upgrade.yml`): GitHub's token may not push workflows. When the job prints a notice that the workflow differs from the tag, copy that file from the release tag by hand (or merge the PR the Sektor maintainers open) before the next upgrade. Sites on v2.2.x or older need that once before their first upgrade to v2.3.0.

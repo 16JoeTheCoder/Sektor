@@ -7,8 +7,8 @@ Execution: solo, sequential passes (Pass 0 → 5). `corepack pnpm -r typecheck` 
 - [x] Pass 1 — lazy scoped checkpoints, in-process tool dispatch, CryptoKey / SiteContext / redirects isolate caches, edge HTML cache, cold-start laziness, single alerts poll
 - [x] Pass 2 — new Operator actions (theme, deletes, webhooks, repo search), worktree branch routing, parallel reads, JSON-safe compaction, multi-model profiles + fetch-models
 - [x] Pass 3 — one Agent hub (Chat / MCP & API Keys / Flight Recorder), AI Providers overhaul, grouped model selector, Inspect Viewport, memoised composer + rAF streaming
-- [ ] Pass 4 — 5-page official site (`/`, `/operator`, `/sectors`, `/architecture`, `/docs`), blueprint unclipped, dead assets/CSS pruned
-- [ ] Pass 5 — gates, smoke tests, Playwright 1440×900 + 390×844 audit, `V2_3_HANDOFF.md`
+- [x] Pass 4 — 5-page official site (`/`, `/operator`, `/sectors`, `/architecture`, `/docs`), blueprint unclipped, dead assets/CSS pruned
+- [x] Pass 5 — gates, smoke tests, Playwright 1440×900 + 390×844 audit, `V2_3_HANDOFF.md`
 
 ## 1. Non-negotiable invariants
 - One Cloudflare Worker (`Hono 5` + `Astro 7` + `@astrojs/cloudflare@14.x` + `React 19` + D1/KV/R2), `wrangler.jsonc` only.

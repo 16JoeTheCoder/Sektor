@@ -46,3 +46,11 @@ Short record of choices made mid-build, newest last.
 - **No autofill on AI Providers.** The key field is `type="text"` with CSS disc masking plus `autocomplete="new-password"` and the 1Password/LastPass/Bitwarden ignore attributes, so password managers never see a login form; Base URL uses `name="sektor_endpoint_uri"`.
 - **Composer owns its text.** `OperatorComposer` is memoised with an imperative handle (set/insert/focus); height comes from `field-sizing: content` with a rAF fallback. Deltas flush once per frame; tool timers tick at 2 Hz (1 Hz after 10 s).
 - **Inspect Viewport** opens the stage, waits two frames for layout, then the existing ready handshake (5 s) and shows a diagnostic card with Send to Agent, or a plain failure card.
+- **Five pages, not eight.** Home, Operator, Sectors, Architecture, Docs. How it works became Architecture, the plugin store became Sectors (per-plugin pages stay at `/plugins/<slug>`), Pricing and About folded into Home (Sektor is free). Old slugs 301 so links and search results keep working.
+- **Docs is one page with a sticky contents rail** (`doc-hub` block), not a docs site: seven chapters, zero JS except one inline copy-button script; agents get `/llms.txt` and `/llms-full.txt`.
+- **Blueprint no longer clips.** The old scan animation used `clip-path`, which cut the art at rest in short viewports. It now fades and rises over `entry 0%–55%` and is fully visible once in view.
+- **Tier filter is CSS only** (`:has()` on radios); no JS shipped to public pages.
+- **CSS pruning: nothing removed.** A selector audit found no dead rules; the unmatched ones are built at runtime (`data-tier`, locale and state classes). Removing them would break the filter and i18n.
+- **The landing zip was inspiration only**: borrowed the mono `NN · Label` eyebrows and a few headline lines; kept the existing theme, type and art.
+- **Audit defects fixed (Pass 5):** headline wipe left headings half-clipped at rest (range now `entry 0%–100%`); Docs agent-note links picked up nav styles (selector scoped); mobile Agent tabs wrapped onto two lines and the empty chat auto-scrolled past the welcome (tabs scroll in one row; scroll only once there is content); composer send button dropped to the left when the stage was open (`ml-auto`).
+- **Worker size 550 KiB gzip** (was 537 KiB in 2.2.0), within Workers Free.

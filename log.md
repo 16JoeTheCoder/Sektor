@@ -75,3 +75,10 @@ Working log that keeps the agent on track across passes.
 
 ## Pass 3 — 2026-12-24
 - Agent hub + legacy redirects, AI Providers rewrite (fetch models, checkboxes, default radio, custom ids, edit in place, key guides), grouped model selector sending {profileId, model}, diagnostic card. Typecheck 0 errors.
+
+## Pass 4 — 2026-12-24
+- Five-page site from `sektor.schema.json`, `doc-hub` block, CSS tier filter, legacy 301s, blueprint animation without clipping. Typecheck 0 errors; Gate 1 adds a 5-route check (titles, descriptions, 27 internal links and anchors, 301s, edge cache HIT).
+
+## Pass 5 — 2026-12-24
+- Visual audit (Chromium from @sparticuz/chromium) at 1440x900 and 390x844: 92 screenshots, automated checks clean; reading the screenshots found 4 real defects (see decision.md), fixed and re-shot.
+- Gates: 1+2 33/33 (L0 377), 3 12/12, 4 5/5 (L0 375), unit 2/2, upgrade dry run on Sektor-Core v2.1.0 PASS incl. frozen install + typecheck. `redirect: "error"` 0 matches, `smoke.svg` 0 refs. Worker 550.04 KiB gzip.

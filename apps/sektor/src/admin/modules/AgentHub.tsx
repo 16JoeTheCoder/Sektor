@@ -63,7 +63,7 @@ export default function AgentHub() {
   useEffect(() => { setFocusMode(tab === "chat"); return () => setFocusMode(false); }, [setFocusMode, tab]);
   return (
     <div className={cx("flex flex-col", tab === "chat" && "h-[calc(100dvh-3.5rem)]")}>
-      <div className="shrink-0 px-4 pt-3 sm:px-6 [&>[role=tablist]]:mb-0">
+      <div className="shrink-0 px-4 pt-3 sm:px-6 [&>[role=tablist]]:mb-0 [&>[role=tablist]]:flex-nowrap [&>[role=tablist]]:overflow-x-auto [&>[role=tablist]]:[scrollbar-width:none]">
         <TabBar label="Agent" tabs={TABS} value={tab} onChange={(id) => void navigate(tabHref(id))} />
       </div>
       <div role="tabpanel" aria-labelledby={`tab-${tab}`} className={cx(tab === "chat" ? "min-h-0 flex-1" : "pt-6")}>

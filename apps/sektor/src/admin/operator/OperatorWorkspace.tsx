@@ -80,7 +80,8 @@ export function OperatorWorkspace({ launch, onClose }: { launch?: OperatorLaunch
   }, [state.running, loadSessions]);
   useEffect(() => { if (state.focus?.status === "applied" || state.focus?.status === "editing") setRefresh((r) => r + 1); }, [state.focus]);
   const lastText = state.messages.at(-1)?.text.length ?? 0;
-  useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [state.messages.length, lastText, state.approval, state.plan?.status, diagnostic]);
+  // Only follow the bottom once there is a conversation; an empty chat keeps its welcome text in view on phones.
+  useEffect(() => { if (state.messages.length || diagnostic || inspecting) bottom.current?.scrollIntoView({ block: "end" }); }, [state.messages.length, lastText, state.approval, state.plan?.status, diagnostic, inspecting]);
   useEffect(() => { if (launch) { setTarget(launch.targetRef); setManualFocus(launch.focusTarget); composer.current?.set(launch.suggestedPrompt ?? ""); composer.current?.focus(); } }, [launch]);
 
   const mentionables = useMemo(() => [

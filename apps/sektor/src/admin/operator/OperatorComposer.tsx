@@ -156,8 +156,8 @@ export const OperatorComposer = memo(forwardRef<ComposerHandle, ComposerProps>(f
           <label className="icon-btn size-7! cursor-pointer" aria-label="Attach an image"><ImagePlus size={14} aria-hidden /><input type="file" accept="image/*" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void attach(f); e.target.value = ""; }} /></label>
           <span className="num ml-auto text-2xs text-dim" data-testid="usage">{usage}</span>
           {running
-            ? <button type="button" className="agent-send is-stop" aria-label="Stop" onClick={onStop} data-testid="stop"><CircleStop size={16} aria-hidden /></button>
-            : <button type="button" className="agent-send" aria-label="Send" onClick={submit} disabled={!text.trim()} data-testid="send"><ArrowUp size={16} aria-hidden /></button>}
+            ? <button type="button" className="agent-send is-stop ml-auto shrink-0" aria-label="Stop" onClick={onStop} data-testid="stop"><CircleStop size={16} aria-hidden /></button>
+            : <button type="button" className="agent-send ml-auto shrink-0" aria-label="Send" onClick={submit} disabled={!text.trim()} data-testid="send"><ArrowUp size={16} aria-hidden /></button>}
         </div>
       </div>
       <p className="mx-auto mt-1.5 max-w-[46rem] px-2 text-center text-2xs text-dim">{profiles.length === 0 ? "Add a provider in Settings, AI Providers, then pick its models here." : `${MODE_LABEL[mode]}: ${MODE_HINT[mode]}. Every turn can be rewound.`}</p>
