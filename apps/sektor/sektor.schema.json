@@ -5,20 +5,20 @@
     "tagline": "One Cloudflare Worker. Stackable Sectors. Five agent tools.",
     "nav": [
       {
-        "label": "How it works",
-        "href": "/how-it-works"
+        "label": "Operator",
+        "href": "/operator"
       },
       {
-        "label": "Plugins",
-        "href": "/plugins"
+        "label": "Sectors",
+        "href": "/sectors"
+      },
+      {
+        "label": "Architecture",
+        "href": "/architecture"
       },
       {
         "label": "Docs",
         "href": "/docs"
-      },
-      {
-        "label": "Pricing",
-        "href": "/pricing"
       }
     ],
     "navCta": {
@@ -37,7 +37,11 @@
           "href": "https://github.com/16JoeTheCoder/Sektor/security"
         },
         {
-          "label": "For agents",
+          "label": "Docs",
+          "href": "/docs"
+        },
+        {
+          "label": "For AI agents: llms.txt",
           "href": "/llms.txt"
         }
       ]
@@ -2162,6 +2166,67 @@
           "max": 300
         }
       ]
+    },
+    {
+      "type": "doc-hub",
+      "label": "Documentation hub",
+      "description": "Sticky chapter index with long-form Markdown chapters and copyable code.",
+      "icon": "BookOpen",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "max": 90
+        },
+        {
+          "key": "intro",
+          "label": "Intro",
+          "type": "textarea",
+          "max": 400
+        },
+        {
+          "key": "chapters",
+          "label": "Chapters",
+          "type": "array",
+          "required": true,
+          "min": 1,
+          "max": 16,
+          "item": {
+            "key": "chapter",
+            "label": "Chapter",
+            "type": "object",
+            "fields": [
+              {
+                "key": "id",
+                "label": "Anchor",
+                "type": "text",
+                "max": 48
+              },
+              {
+                "key": "title",
+                "label": "Title",
+                "type": "text",
+                "required": true,
+                "max": 80
+              },
+              {
+                "key": "body",
+                "label": "Body",
+                "type": "markdown",
+                "required": true,
+                "max": 12000
+              }
+            ]
+          }
+        },
+        {
+          "key": "agentNote",
+          "label": "Note for AI agents",
+          "type": "markdown",
+          "max": 600
+        }
+      ]
     }
   ],
   "pages": [
@@ -2201,8 +2266,8 @@
               "href": "https://github.com/16JoeTheCoder/Sektor"
             },
             "secondaryCta": {
-              "label": "See how it works",
-              "href": "/how-it-works"
+              "label": "Meet the Operator",
+              "href": "/operator"
             },
             "metrics": [
               {
@@ -2355,7 +2420,7 @@
             ],
             "cta": {
               "label": "Meet the Operator",
-              "href": "/how-it-works#operator"
+              "href": "/operator"
             }
           }
         },
@@ -2428,7 +2493,7 @@
             "intro": "Products, stock, bookings, redirects, webhooks, SEO and more. Install from the admin in one click; nothing to redeploy.",
             "cta": {
               "label": "Browse the store",
-              "href": "/plugins"
+              "href": "/sectors"
             }
           }
         },
@@ -2585,113 +2650,206 @@
       ]
     },
     {
-      "slug": "how-it-works",
-      "title": "How it works",
+      "slug": "operator",
+      "title": "Operator",
       "seo": {
-        "title": "How Sektor works",
-        "description": "From deploy to your first agent edit: how Sektor runs a whole site inside one Cloudflare Worker."
+        "title": "Sektor Operator: the agent inside your admin",
+        "description": "Bring your own model key. Plan, Auto and Bypass modes, a live stage that follows every edit, one-click turn rewind and guarded repo access."
       },
       "sections": [
         {
           "id": "hero",
           "type": "page-hero",
           "props": {
-            "eyebrow": "How it works",
-            "title": "From empty account to agent-run site.",
-            "lede": "Six steps, about fifteen minutes. Everything after that happens in the admin, by you or by an agent.",
+            "eyebrow": "02 · Operator",
+            "title": "Your agent works where you can see it.",
+            "lede": "The Operator lives inside the admin. It reads, plans, edits pages, products, stock, posts, SEO and code, and the stage beside the chat opens the exact thing it is touching.",
             "art": "core",
             "primaryCta": {
-              "label": "Read the docs",
-              "href": "/docs"
+              "label": "Set up a provider",
+              "href": "/docs#providers"
             },
             "secondaryCta": {
-              "label": "Browse plugins",
-              "href": "/plugins"
+              "label": "How it is built",
+              "href": "/architecture"
             }
           }
         },
         {
-          "id": "setup",
-          "type": "scroll-story",
+          "id": "modes",
+          "type": "comparison-table",
           "props": {
-            "eyebrow": "The path",
-            "title": "Six steps to a running site",
-            "steps": [
+            "title": "Three modes. You choose the leash.",
+            "intro": "Shift+Tab switches mode in the composer. The server checks the same policy again on every call, so a page cannot talk its way past it.",
+            "columns": [
+              "Plan",
+              "Auto",
+              "Bypass"
+            ],
+            "rows": [
               {
-                "label": "Deploy",
-                "title": "Deploy one Worker",
-                "body": "Run wrangler deploy (or let a deploy agent do it). D1, KV and R2 are created on the first deploy. Nothing else to provision."
+                "label": "Reads",
+                "values": [
+                  "Run",
+                  "Run",
+                  "Run"
+                ]
               },
               {
-                "label": "Claim",
-                "title": "Claim the admin",
-                "body": "Open /admin and create the owner account. Passwords are PBKDF2-hashed at 25,000 iterations; sessions are HttpOnly cookies."
+                "label": "Draft edits",
+                "values": [
+                  "Written into a plan",
+                  "Run",
+                  "Run"
+                ]
               },
               {
-                "label": "Install",
-                "title": "Install the plugins you need",
-                "body": "Pick from 18 free plugins in the Sectors Store. Each adds an admin screen, an API and MCP access, live, with no redeploy."
+                "label": "Publish and delete",
+                "values": [
+                  "Written into a plan",
+                  "Ask you first",
+                  "Run"
+                ],
+                "highlight": true
               },
               {
-                "label": "Connect",
-                "title": "Add your model key",
-                "body": "Settings, AI Providers. OpenCode Go is the default; Anthropic, OpenAI, Gemini, OpenRouter and custom endpoints work too."
+                "label": "Sign-in, tokens, core paths, direct main",
+                "values": [
+                  "Locked",
+                  "Locked",
+                  "Locked"
+                ]
               },
               {
-                "label": "Operate",
-                "title": "Ask the Operator",
-                "body": "Cmd+J opens it anywhere. It plans, edits pages, products, stock, blog posts and SEO, and the stage follows every change live."
-              },
-              {
-                "label": "Rewind",
-                "title": "Keep what you like, rewind the rest",
-                "body": "Each turn is a checkpoint across pages, facts, plugins and stock. One click puts everything back."
+                "label": "Good for",
+                "values": [
+                  "Big or risky changes",
+                  "Daily editing",
+                  "Batch work you trust"
+                ]
               }
             ]
           }
         },
         {
-          "id": "operator",
-          "type": "link-grid",
+          "id": "flow",
+          "type": "scroll-story",
           "props": {
-            "eyebrow": "Under the hood",
-            "title": "The parts that make it safe",
+            "eyebrow": "One turn",
+            "title": "From request to rewind",
+            "intro": "Every message is one turn. Every turn is one checkpoint.",
+            "steps": [
+              {
+                "label": "Ask",
+                "title": "Say what you want",
+                "body": "Type it, point at something with @page:home#hero, or pick a / playbook such as /seo-audit or /new-product."
+              },
+              {
+                "label": "Plan",
+                "title": "Approve a real plan",
+                "body": "In Plan mode the agent only reads, then proposes every step with the tool, the target and the before and after of each field. Untick a step and approve the rest."
+              },
+              {
+                "label": "Watch",
+                "title": "The stage follows the agent",
+                "body": "Live Preview scrolls to the section being edited, Active Tab opens the record or SKU, Repo Explorer jumps to the line. Read-only calls run in parallel; writes run in order."
+              },
+              {
+                "label": "Check",
+                "title": "Inspect the viewport",
+                "body": "One click measures the live preview: size, visible sections, horizontal overflow and broken images, then sends the result to the agent."
+              },
+              {
+                "label": "Rewind",
+                "title": "Undo a whole turn",
+                "body": "The first write to each page, post, record, SKU or fact copies only those rows. Rewind puts them back in one atomic batch and you stay signed in."
+              }
+            ]
+          }
+        },
+        {
+          "id": "parts",
+          "type": "bento-grid",
+          "props": {
+            "eyebrow": "What is inside",
+            "title": "Built for real edits, not demos",
+            "intro": "Six parts that make an agent safe to leave running on a production site.",
             "cards": [
               {
-                "kicker": "Permissions",
+                "kicker": "BYOK",
+                "title": "Many models per provider",
+                "body": "OpenCode Go, Anthropic, OpenAI, Gemini, OpenRouter or any OpenAI-compatible endpoint. Fetch the live model list, tick the ones you want, switch mid-chat.",
+                "size": "lg",
+                "visual": "keys"
+              },
+              {
+                "kicker": "Modes",
                 "title": "Plan, Auto, Bypass",
-                "body": "Plan reads and writes a full plan for approval. Auto runs safe edits and asks before destructive ones. Bypass runs everything except locked paths.",
-                "href": "/docs#operator"
+                "body": "Destructive actions such as deleting a page or a record ask in Auto and are denied in Plan.",
+                "size": "md",
+                "visual": "modes"
               },
               {
-                "kicker": "Checkpoints",
-                "title": "Rewind any turn",
-                "body": "A compound snapshot before each turn makes every agent edit reversible in one step.",
-                "href": "/docs#operator"
+                "kicker": "Rewind",
+                "title": "Lazy turn checkpoints",
+                "body": "Read-only turns write nothing. Write turns copy only the rows they touch, so large catalogues never hit a size limit.",
+                "size": "md",
+                "visual": "rewind"
               },
               {
-                "kicker": "MCP",
-                "title": "Five tools, no more",
-                "body": "site_brief, cms_read, cms_patch, cms_verify and cms_memory cover the whole site for outside agents.",
-                "href": "/docs#mcp"
+                "kicker": "Follow",
+                "title": "Live follow-along stage",
+                "body": "The stage opens the exact tab, record or line the agent is working on, with a Return to Agent button if you wander off.",
+                "size": "md",
+                "visual": "follow"
               },
               {
-                "kicker": "Boundary",
-                "title": "Core vs site files",
-                "body": "Upgrades replace core paths only. Your pages, styles and custom plugins are never overwritten.",
-                "href": "/docs#upgrade"
+                "kicker": "Target",
+                "title": "Click to target",
+                "body": "Press the crosshair and click any element in the preview. The composer gets a precise @page:slug#section reference.",
+                "size": "md",
+                "visual": "target"
               },
               {
-                "kicker": "Backups",
-                "title": "Snapshots to R2",
-                "body": "Back up D1 to R2 with a SHA-256 receipt and restore atomically while staying signed in.",
-                "href": "/docs#upgrade"
+                "kicker": "Sandbox",
+                "title": "Worktree branches",
+                "body": "Turn on a branch and every page edit lands there, never in the live drafts, until you press Merge & Publish.",
+                "size": "lg",
+                "visual": "tiers"
+              }
+            ]
+          }
+        },
+        {
+          "id": "repo",
+          "type": "rich-markdown",
+          "props": {
+            "title": "One key, the whole repository",
+            "width": "wide",
+            "body": "With a GitHub token saved in Settings, the agent's `repo_code` tool can map the tree, search text, read file slices and commit:\n\n| Action | What it does | Guard |\n|---|---|---|\n| `tree` | Compact map of the repo (about 130 tokens for Sektor itself) | Secrets and lockfiles hidden |\n| `search` | Finds text and returns path, line and the matching line | Site-owned text files only, 40 matches by default |\n| `read` | Returns a line range of one file | `.env`, `.dev.vars` and `.git` are refused |\n| `commit` | Writes files on a new branch and opens a pull request | Core paths and direct commits to main stay locked until an owner allows them |\n\nThe public `/mcp` server is separate and stays at exactly five tools, so outside agents keep a small, predictable surface."
+          }
+        },
+        {
+          "id": "faq",
+          "type": "faq-accordion",
+          "props": {
+            "title": "Questions",
+            "items": [
+              {
+                "question": "Which provider should I start with?",
+                "answer": "Any you already pay for. OpenCode Go gives one key for several open models; Anthropic, OpenAI, Gemini and OpenRouter work the same way. Paste the key, press Fetch models and tick the models you want in the chat."
               },
               {
-                "kicker": "Security",
-                "title": "Locked by default",
-                "body": "Secrets, core paths and direct commits to main stay closed until an owner opens them.",
-                "href": "/docs#security"
+                "question": "Where is my key stored?",
+                "answer": "In your own D1 database, encrypted with AES-GCM. The admin only ever shows the last four characters, and the key is decrypted only for the call that needs it."
+              },
+              {
+                "question": "Can the agent break the live site?",
+                "answer": "Edits go to drafts, or to a worktree branch if you turn one on. Publishing and deleting ask in Auto mode, and any turn can be rewound."
+              },
+              {
+                "question": "Does it cost anything?",
+                "answer": "Sektor is free. You pay your model provider for the tokens you use, at their price."
               }
             ]
           }
@@ -2701,49 +2859,177 @@
           "type": "cta-banner",
           "props": {
             "variant": "launch",
-            "eyebrow": "Ready",
-            "headline": "Deploy it. Hand it to an agent.",
-            "body": "Free, open source, on your own Cloudflare account.",
+            "eyebrow": "Bring your own key",
+            "headline": "Give it a page. Watch it work.",
+            "body": "Add a provider in Settings, open Agent, and ask for the first change.",
             "primaryCta": {
               "label": "Start on GitHub",
               "href": "https://github.com/16JoeTheCoder/Sektor"
             },
             "secondaryCta": {
-              "label": "Pricing: $0",
-              "href": "/pricing"
+              "label": "Read the docs",
+              "href": "/docs"
             }
           }
         }
       ]
     },
     {
-      "slug": "plugins",
-      "title": "Plugins",
+      "slug": "sectors",
+      "title": "Sectors",
       "seo": {
-        "title": "Sektor plugin store",
-        "description": "18 free plugins for Sektor: products, stock, bookings, redirects, webhooks, SEO and more."
+        "title": "Sektor Sectors: 18 free plugins",
+        "description": "Eighteen free Sectors for Sektor: runtime Sectors that install in under 100 ms with no redeploy, and four code Sectors for stock, forms, redirects and webhooks."
       },
       "sections": [
         {
           "id": "hero",
           "type": "page-hero",
           "props": {
-            "eyebrow": "Plugin store",
-            "title": "18 plugins. Zero price tags.",
-            "lede": "Every official plugin is free and open source. Install from the admin in one click; agents can use it the moment it is on.",
-            "art": "core",
+            "eyebrow": "03 · Sectors",
+            "title": "One breaks. The rest keep serving.",
+            "lede": "Every feature is a Sector: its own data, admin screen, API and agent access. Install one in the admin and it is live, with nothing to redeploy.",
+            "art": "globe",
             "primaryCta": {
               "label": "Open the store in admin",
               "href": "/admin/store"
+            },
+            "secondaryCta": {
+              "label": "Build your own",
+              "href": "/docs#sectors"
             }
+          }
+        },
+        {
+          "id": "numbers",
+          "type": "stat-bar",
+          "props": {
+            "title": "The marketplace in four numbers",
+            "tone": "bone",
+            "stats": [
+              {
+                "value": "18",
+                "unit": "",
+                "label": "Sectors, all free"
+              },
+              {
+                "value": "4",
+                "unit": "",
+                "label": "Tier 2 code Sectors"
+              },
+              {
+                "value": "<100",
+                "unit": "ms",
+                "label": "Runtime install"
+              },
+              {
+                "value": "0",
+                "unit": "",
+                "label": "Redeploys needed"
+              }
+            ]
+          }
+        },
+        {
+          "id": "tiers",
+          "type": "comparison-table",
+          "props": {
+            "title": "Two tiers, one store",
+            "intro": "Tier 1 Sectors are data and config the Worker already knows how to run. Tier 2 Sectors ship code and arrive with a core upgrade.",
+            "columns": [
+              "Tier 1 runtime",
+              "Tier 2 code"
+            ],
+            "rows": [
+              {
+                "label": "Install time",
+                "values": [
+                  "Under 100 ms, live",
+                  "Ships with the release"
+                ]
+              },
+              {
+                "label": "Redeploy",
+                "values": [
+                  "Never",
+                  "Once, through the upgrade workflow"
+                ],
+                "highlight": true
+              },
+              {
+                "label": "Examples",
+                "values": [
+                  "Products, bookings, team, promos, FAQ",
+                  "Stock Manager, Lead Forms, Redirects, Webhooks"
+                ]
+              },
+              {
+                "label": "Agent access",
+                "values": [
+                  "Records through the same tools",
+                  "Their own Operator actions too"
+                ]
+              },
+              {
+                "label": "Remove",
+                "values": [
+                  "Archive or purge with a backup",
+                  "Disable; code stays until the next upgrade"
+                ]
+              }
+            ]
           }
         },
         {
           "id": "catalog",
           "type": "plugin-catalog",
           "props": {
+            "eyebrow": "All 18",
             "title": "Browse by kind",
-            "intro": "Each plugin has its own page with the data it keeps, sample records and how agents use it."
+            "intro": "Filter by tier. Each Sector has its own page with the data it keeps and how agents use it."
+          }
+        },
+        {
+          "id": "stock",
+          "type": "rich-markdown",
+          "props": {
+            "title": "Stock Manager, in house or synced",
+            "width": "wide",
+            "body": "The Stock Manager is a full spreadsheet in the admin: bulk edits, a movement log, low-stock alerts and CSV import and export (with a guard against spreadsheet formulas).\n\nIt can also sync with an outside system through six connector types, from a generic REST endpoint to common ERP and POS shapes. Every sync call goes out over HTTPS only, refuses private addresses and redirects, and times out after five seconds.\n\nIndustry templates (retail, food, fleet, real estate and more) fill a catalogue's fields and sample records in one step."
+          }
+        },
+        {
+          "id": "code",
+          "type": "link-grid",
+          "props": {
+            "eyebrow": "Tier 2",
+            "title": "The four code Sectors",
+            "cards": [
+              {
+                "kicker": "Stock",
+                "title": "Stock Manager",
+                "body": "Spreadsheet, movements, alerts, ERP and POS connectors.",
+                "href": "/plugins/stock-manager"
+              },
+              {
+                "kicker": "Forms",
+                "title": "Lead Forms",
+                "body": "A contact form with an inbox, status triage and an optional webhook.",
+                "href": "/plugins/lead-forms"
+              },
+              {
+                "kicker": "Edge",
+                "title": "Redirects Manager",
+                "body": "301 and 302 rules answered before a page is built, with hit counts.",
+                "href": "/plugins/redirects-manager"
+              },
+              {
+                "kicker": "Events",
+                "title": "Webhooks Automation",
+                "body": "HMAC-signed events for publishes, leads, stock and records, with replay.",
+                "href": "/plugins/webhooks-automation"
+              }
+            ]
           }
         },
         {
@@ -2751,12 +3037,286 @@
           "type": "cta-banner",
           "props": {
             "variant": "launch",
-            "eyebrow": "Build your own",
-            "headline": "Need something else? Make a plugin.",
-            "body": "Describe it to the Operator and it creates a custom plugin with fields, admin screen and API in under a second.",
+            "eyebrow": "Free, all of them",
+            "headline": "Install a Sector. Skip the redeploy.",
+            "body": "Open the store in your admin, or write your own with a manifest and a few fields.",
             "primaryCta": {
-              "label": "How plugins work",
-              "href": "/docs#plugins"
+              "label": "Open the store",
+              "href": "/admin/store"
+            },
+            "secondaryCta": {
+              "label": "Sector docs",
+              "href": "/docs#sectors"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "slug": "architecture",
+      "title": "Architecture",
+      "seo": {
+        "title": "Sektor architecture: one Worker, zero admin JS on public pages",
+        "description": "How Sektor runs a whole CMS in one Cloudflare Worker: Hono, Astro 7, React 19 admin, D1, KV and R2, edge and isolate caching, and a five-tool MCP server."
+      },
+      "sections": [
+        {
+          "id": "hero",
+          "type": "page-hero",
+          "props": {
+            "eyebrow": "04 · Architecture",
+            "title": "One Worker. That is the whole thing.",
+            "lede": "API, MCP server, public pages and the admin all ship as a single Cloudflare Worker with D1, KV and R2 behind it. Here is how a request moves and why it stays inside the free plan.",
+            "art": "zero",
+            "primaryCta": {
+              "label": "Read the docs",
+              "href": "/docs"
+            },
+            "secondaryCta": {
+              "label": "Source on GitHub",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            }
+          }
+        },
+        {
+          "id": "blueprint",
+          "type": "brutalist-grid",
+          "props": {
+            "schematic": "architecture",
+            "rows": [
+              {
+                "cells": [
+                  {
+                    "word": "One",
+                    "label": "[01]",
+                    "span": 2,
+                    "tone": "void"
+                  },
+                  {
+                    "word": "",
+                    "label": "Worker",
+                    "span": 1,
+                    "tone": "void"
+                  },
+                  {
+                    "word": "deploy",
+                    "label": "",
+                    "span": 3,
+                    "tone": "void"
+                  }
+                ]
+              },
+              {
+                "cells": [
+                  {
+                    "word": "",
+                    "label": "Public",
+                    "span": 1,
+                    "tone": "void"
+                  },
+                  {
+                    "word": "0 KB",
+                    "label": "[02]",
+                    "span": 3,
+                    "tone": "accent"
+                  },
+                  {
+                    "word": "",
+                    "label": "admin JS",
+                    "span": 2,
+                    "tone": "void"
+                  }
+                ]
+              },
+              {
+                "cells": [
+                  {
+                    "word": "Five",
+                    "label": "[03]",
+                    "span": 3,
+                    "tone": "void"
+                  },
+                  {
+                    "word": "",
+                    "label": "MCP",
+                    "span": 1,
+                    "tone": "void"
+                  },
+                  {
+                    "word": "tools",
+                    "label": "",
+                    "span": 2,
+                    "tone": "bone"
+                  }
+                ]
+              }
+            ],
+            "copy": [
+              "Hono answers /api and /mcp. Astro 7 renders public pages on the server. The React 19 admin loads only under /admin.",
+              "D1 holds content and settings, KV holds short-lived caches, R2 holds media and backups."
+            ]
+          }
+        },
+        {
+          "id": "request",
+          "type": "scroll-story",
+          "props": {
+            "eyebrow": "A public request",
+            "title": "Six stops, most of them skipped",
+            "intro": "Warm requests skip almost every step below.",
+            "steps": [
+              {
+                "label": "Edge cache",
+                "title": "Served from the edge HTML cache",
+                "body": "Public pages are cached per URL, language and content version for 60 seconds, then refreshed in the background. A publish changes the version, so old copies are never served."
+              },
+              {
+                "label": "Redirects",
+                "title": "Redirect rules from memory",
+                "body": "When Redirects Manager is installed, its rules sit in isolate memory for 30 seconds in front of KV. Sites without it skip the check entirely."
+              },
+              {
+                "label": "Router",
+                "title": "Hono routes the request",
+                "body": "/api, /mcp, /media and /llms.txt are answered by Hono. Everything else falls through to Astro."
+              },
+              {
+                "label": "Context",
+                "title": "Site context from memory",
+                "body": "The 85 KB schema, theme, facts and page list are parsed once per isolate and reused while the content version matches: one small D1 read instead of a full load."
+              },
+              {
+                "label": "Render",
+                "title": "Astro renders the page",
+                "body": "Sections become plain HTML and CSS. No React, no Recharts, no admin code reaches a public page."
+              },
+              {
+                "label": "Storage",
+                "title": "D1, KV and R2",
+                "body": "Writes bump one content version counter, which retires every cache above them at once."
+              }
+            ]
+          }
+        },
+        {
+          "id": "layers",
+          "type": "comparison-table",
+          "props": {
+            "title": "Where the speed comes from",
+            "intro": "Each cache is keyed so it can never serve stale content after a write.",
+            "columns": [
+              "Layer",
+              "Lifetime",
+              "Invalidated by"
+            ],
+            "rows": [
+              {
+                "label": "Public HTML",
+                "values": [
+                  "Edge cache",
+                  "60 s, 300 s stale-while-revalidate",
+                  "Content version in the key"
+                ]
+              },
+              {
+                "label": "Site context",
+                "values": [
+                  "Isolate memory",
+                  "Until the version changes (60 s cap)",
+                  "Any content write"
+                ]
+              },
+              {
+                "label": "Redirect rules",
+                "values": [
+                  "Isolate memory, then KV",
+                  "30 s, then 1 h",
+                  "Any rule change"
+                ]
+              },
+              {
+                "label": "Encryption key",
+                "values": [
+                  "Isolate memory",
+                  "Isolate lifetime",
+                  "Key rotation (new isolate)"
+                ]
+              },
+              {
+                "label": "Agent checkpoints",
+                "values": [
+                  "D1, copy-on-write",
+                  "Last 30 per chat",
+                  "Rewind or commit"
+                ],
+                "highlight": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "boundary",
+          "type": "rich-markdown",
+          "props": {
+            "title": "Core files, site files, one-click upgrades",
+            "width": "wide",
+            "body": "`sektor.core-files.json` splits the repo in two. Core paths (server, admin, packages, shared blocks, the four code Sectors, the worker entry) are replaced on upgrade. Site paths (your schema, seed, pages, layouts, styles and custom Sectors) are never touched.\n\n```json\n{\n  \"version\": \"2.3.0\",\n  \"corePaths\": [\"packages/core/**\", \"apps/sektor/src/server/**\", \"apps/sektor/src/admin/**\", \"…\"],\n  \"siteOwnedPaths\": [\"apps/sektor/sektor.schema.json\", \"apps/sektor/src/pages/**\", \"…\"],\n  \"seedIfMissingPaths\": [\"apps/sektor/src/sectors/custom/**\"]\n}\n```\n\nThe upgrade workflow reads this file **from the release tag**, not from your repo, so sites on an older version pull every new core directory. It fails the job if a site file would change, and commits only what it staged. Downstream sites such as the Sektor-Core template upgrade the same way."
+          }
+        },
+        {
+          "id": "tiers",
+          "type": "rich-markdown",
+          "props": {
+            "title": "Three tiers of sections",
+            "width": "wide",
+            "body": "- **Tier A** primitives such as hero, grid, table, FAQ and banner: typed props, validated on save, rendered with zero framework JS.\n- **Tier B** block trees: an agent can compose a section from eleven safe node types. Trees are sanitised (no scripts, no `javascript:` links, depth and size limits).\n- **Tier C** code: real Astro components and code Sectors, changed through the repo API and a pull request.\n\nOutside agents use the `/mcp` server with exactly five tools: `site_brief`, `cms_read`, `cms_patch`, `cms_verify` and `cms_memory`. The level-0 brief stays at or under 380 tokens even with all 18 Sectors installed."
+          }
+        },
+        {
+          "id": "budget",
+          "type": "stat-bar",
+          "props": {
+            "title": "Inside Workers Free",
+            "tone": "dark",
+            "stats": [
+              {
+                "value": "$0",
+                "unit": "/mo",
+                "label": "Hosting on the free plan"
+              },
+              {
+                "value": "10",
+                "unit": "ms",
+                "label": "CPU budget per request"
+              },
+              {
+                "value": "50",
+                "unit": "",
+                "label": "Subrequests per request"
+              },
+              {
+                "value": "380",
+                "unit": "tok",
+                "label": "Agent brief ceiling"
+              }
+            ]
+          }
+        },
+        {
+          "id": "launch",
+          "type": "cta-banner",
+          "props": {
+            "variant": "launch",
+            "eyebrow": "Read every line",
+            "headline": "Open source, top to bottom.",
+            "body": "MIT or Apache 2.0. Fork it, deploy it, change anything outside the core boundary.",
+            "primaryCta": {
+              "label": "Source on GitHub",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            },
+            "secondaryCta": {
+              "label": "Read the docs",
+              "href": "/docs"
             }
           }
         }
@@ -2767,286 +3327,69 @@
       "title": "Docs",
       "seo": {
         "title": "Sektor docs",
-        "description": "Quickstart, deploy, plugins, agents, MCP, upgrades and CLI for Sektor."
+        "description": "Quick start, the schema, AI providers, the five MCP tools, building Sectors, upgrades and merging Sektor into an existing site."
       },
       "sections": [
         {
           "id": "hero",
           "type": "page-hero",
           "props": {
-            "eyebrow": "Docs",
-            "title": "Everything in one page.",
-            "lede": "Quickstart to upgrades. Each section is short, with the exact commands and where to run them.",
-            "art": "globe"
-          }
-        },
-        {
-          "id": "index",
-          "type": "link-grid",
-          "props": {
-            "cards": [
-              {
-                "kicker": "01",
-                "title": "Quickstart",
-                "href": "#quickstart"
-              },
-              {
-                "kicker": "02",
-                "title": "Deploy",
-                "href": "#deploy"
-              },
-              {
-                "kicker": "03",
-                "title": "Plugins",
-                "href": "#plugins"
-              },
-              {
-                "kicker": "04",
-                "title": "Operator",
-                "href": "#operator"
-              },
-              {
-                "kicker": "05",
-                "title": "MCP for outside agents",
-                "href": "#mcp"
-              },
-              {
-                "kicker": "06",
-                "title": "Upgrades",
-                "href": "#upgrade"
-              },
-              {
-                "kicker": "07",
-                "title": "CLI",
-                "href": "#cli"
-              },
-              {
-                "kicker": "08",
-                "title": "Security",
-                "href": "#security"
-              }
-            ]
-          }
-        },
-        {
-          "id": "quickstart",
-          "type": "rich-markdown",
-          "props": {
-            "title": "Quickstart",
-            "width": "narrow",
-            "body": "Run these in a terminal at the repo root (Ubuntu/WSL, macOS or the VS Code terminal), with Node 22.23 or newer:\n\n```\ncorepack enable\ncorepack pnpm install\ncorepack pnpm -r build\ncorepack pnpm --filter @sektor/app run preview\n```\n\nOpen `http://localhost:8787/admin` and create the owner account."
-          }
-        },
-        {
-          "id": "deploy",
-          "type": "rich-markdown",
-          "props": {
-            "title": "Deploy",
-            "width": "narrow",
-            "body": "From `apps/sektor`, in the same terminal:\n\n```\ncorepack pnpm exec wrangler login\ncorepack pnpm exec wrangler deploy --domain your-site.example\ncorepack pnpm exec wrangler secret put SEKTOR_ENCRYPTION_KEY\n```\n\nThe first deploy creates D1, KV and R2. Claim `/admin` right away: the first visitor becomes the owner. `SETUP.md` in the repo has a prompt for a deploy agent."
-          }
-        },
-        {
-          "id": "plugins",
-          "type": "rich-markdown",
-          "props": {
-            "title": "Plugins",
-            "width": "narrow",
-            "body": "Plugins (Sectors) add data types, admin screens, public feeds and MCP access. All 18 official plugins are free.\n\n1. Admin → Sectors Store → pick one → **Install**.\n2. It appears in the sidebar at once; no redeploy.\n3. Its records are readable by agents with `cms_read` and writable with `cms_patch` in record mode.\n\nRuntime plugins are pure data. Code plugins (Stock Manager, Lead Forms, Redirects, Webhooks) also ship server routes."
-          }
-        },
-        {
-          "id": "operator",
-          "type": "rich-markdown",
-          "props": {
-            "title": "Operator",
-            "width": "narrow",
-            "body": "The Operator is the in-admin agent. Open it with **Cmd/Ctrl+J** or from Agents in the sidebar.\n\n- **Plan**: reads only, then writes a full plan (steps, affected items, diffs) for you to approve.\n- **Auto**: runs edits, asks before anything destructive.\n- **Bypass**: runs everything except locked paths and secrets.\n\nIt can edit pages and sections, create products, manage and publish blog posts, configure SEO, adjust stock, manage media, install plugins and change settings. Each turn is a checkpoint: **Rewind** undoes it. Add your key in Settings → AI Providers."
-          }
-        },
-        {
-          "id": "mcp",
-          "type": "rich-markdown",
-          "props": {
-            "title": "MCP for outside agents",
-            "width": "narrow",
-            "body": "Create a token in Agents → Connect, then point any MCP client at `https://your-site/mcp` with `Authorization: Bearer <token>`.\n\n| Tool | Does |\n|---|---|\n| `site_brief` | The site in at most 380 tokens |\n| `cms_read` | Pages, schema, theme, facts, posts, plugin records, repo files |\n| `cms_patch` | JSON Patch with `_rev` lock, dry run and contrast gate |\n| `cms_verify` | Launch readiness and contrast audit |\n| `cms_memory` | Decisions, facts, branches, rollback |"
-          }
-        },
-        {
-          "id": "upgrade",
-          "type": "rich-markdown",
-          "props": {
-            "title": "Upgrades",
-            "width": "narrow",
-            "body": "Settings → Versions shows new releases. **Start Upgrade** backs up D1 to R2, checks compatibility, then runs the `sektor-upgrade.yml` workflow in your repository. Press **Check GitHub setup** first: it tells you exactly what is missing.\n\nThe workflow needs:\n\n1. `.github/workflows/sektor-upgrade.yml` on your default branch.\n2. Repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.\n3. A GitHub token saved in the admin with Actions and Contents: Read and write on that repository (classic: `repo` + `workflow`).\n4. The target release tag published on the Sektor repository.\n\nNo GitHub? The upgrade drawer shows the manual path, command by command."
-          }
-        },
-        {
-          "id": "cli",
-          "type": "rich-markdown",
-          "props": {
-            "title": "CLI",
-            "width": "narrow",
-            "body": "Run from the repo root:\n\n```\ncorepack pnpm --filter @sektor/cli exec sektor doctor\ncorepack pnpm --filter @sektor/cli exec sektor validate\ncorepack pnpm --filter @sektor/cli exec sektor repo map\ncorepack pnpm --filter @sektor/cli exec sektor upgrade --to 2.3.0\n```\n\n`sektor upgrade` without `--url` prints the safe local steps for your repository."
-          }
-        },
-        {
-          "id": "security",
-          "type": "rich-markdown",
-          "props": {
-            "title": "Security",
-            "width": "narrow",
-            "body": "- Keys (model, GitHub, webhooks) are AES-GCM encrypted with `SEKTOR_ENCRYPTION_KEY`.\n- Every admin write checks the origin; MCP tokens carry scopes.\n- Agents never see secrets; core paths and direct main commits are locked until an owner opens them.\n- Outbound fetches (webhooks, model endpoints) block private networks and redirects.\n\nReport issues through `SECURITY.md` in the repo."
-          }
-        }
-      ]
-    },
-    {
-      "slug": "pricing",
-      "title": "Pricing",
-      "seo": {
-        "title": "Sektor pricing: free forever",
-        "description": "Sektor and all 18 plugins are free forever. You only pay Cloudflare if you outgrow its free tier."
-      },
-      "sections": [
-        {
-          "id": "hero",
-          "type": "page-hero",
-          "props": {
-            "eyebrow": "Pricing",
-            "title": "Free. Forever. All of it.",
-            "lede": "No plans, no seats, no paid plugins. Sektor runs on your own Cloudflare account, and most sites never leave the free tier.",
-            "art": "zero",
+            "eyebrow": "05 · Docs",
+            "title": "Everything you need, on one page.",
+            "lede": "Start with the four-command quick start. Each chapter has the exact commands and where to run them.",
+            "art": "none",
             "primaryCta": {
-              "label": "Start on GitHub",
-              "href": "https://github.com/16JoeTheCoder/Sektor"
-            }
-          }
-        },
-        {
-          "id": "plan",
-          "type": "free-plan",
-          "props": {
-            "eyebrow": "The only plan",
-            "title": "Sektor",
-            "price": "$0",
-            "priceNote": "forever",
-            "note": "Your only possible cost is Cloudflare itself, and only past the Workers Free limits. Model usage for the Operator is billed by your own provider.",
-            "includes": [
-              "The whole CMS: pages, blog, media, themes, languages",
-              "All 18 plugins, current and future official ones",
-              "The Operator agent with your own model key",
-              "MCP server with five tools for outside agents",
-              "Backups to R2, one-click upgrades, rewind",
-              "Source code under MIT or Apache 2.0"
-            ],
-            "primaryCta": {
-              "label": "Deploy free",
-              "href": "/docs#deploy"
-            }
-          }
-        },
-        {
-          "id": "faq",
-          "type": "faq-accordion",
-          "props": {
-            "title": "Pricing questions",
-            "items": [
-              {
-                "question": "What does it cost to run?",
-                "answer": "Nothing for most sites. Workers Free covers the Worker, and D1, KV and R2 have free allowances. You pay Cloudflare only if you go past them."
-              },
-              {
-                "question": "Are any plugins paid?",
-                "answer": "No. All 18 official plugins are free, and so will future official ones."
-              },
-              {
-                "question": "What about AI costs?",
-                "answer": "The Operator uses your own key, so your model provider bills you directly. OpenCode Go is the default."
-              },
-              {
-                "question": "Is there a catch?",
-                "answer": "No. It is open source; fork it, change it, keep it."
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "slug": "about",
-      "title": "About",
-      "seo": {
-        "title": "About Sektor: One Cloudflare Worker CMS Architecture",
-        "description": "Why Sektor combines Hono, Astro 7, React 19, D1, KV, and R2 into one Worker with Stackable Sectors and a 5-tool MCP server."
-      },
-      "sections": [
-        {
-          "id": "story",
-          "type": "rich-story",
-          "props": {
-            "title": "Why one Worker beats a plugin stack",
-            "body": "Traditional CMS stacks split your site across a host, a plugin runtime, an asset CDN, and a separate frontend build. When something breaks, half your time goes to finding which layer drifted.\n\nSektor v{{facts.version}} puts the entire stack into one TypeScript Cloudflare Worker. Hono serves the REST API, R2 media streaming, and 5-tool MCP server. Astro 7 renders fast, zero-bloat public HTML. React 19 runs the admin studio at `/admin`—never bundled into public routes.\n\n## Stackable Sectors without redeploys\n\nNeed a product catalogue, dealer locator, FAQ, or lead intake inbox? Install a Sector from the built-in store. Tier 1 Runtime Sectors activate in D1 in under 100 ms; Tier 2 Code Sectors wire hardened custom endpoints like SSRF-protected lead webhooks.\n\n## Safe upgrades for real production sites\n\n`sektor.core-files.json` freezes the boundary between core CMS files and your site's pages, components, and schema. Upgrades snapshot D1 to R2 first and never touch your site-owned files.",
-            "image": {
-              "url": "",
-              "alt": ""
-            },
-            "imageSide": "right",
-            "sourceFact": "license"
-          }
-        },
-        {
-          "id": "principles",
-          "type": "feature-grid",
-          "props": {
-            "title": "Architectural guarantees",
-            "intro": "",
-            "columns": 2,
-            "features": [
-              {
-                "icon": "Terminal",
-                "title": "TypeScript end to end",
-                "body": "One frozen contracts file shared across core, server, admin, public Astro pages, and CLI.",
-                "href": ""
-              },
-              {
-                "icon": "Database",
-                "title": "Your Cloudflare account",
-                "body": "All rows live in your D1 database and R2 bucket. Zero third-party SaaS lock-in.",
-                "href": ""
-              },
-              {
-                "icon": "Rocket",
-                "title": "White-label merge ready",
-                "body": "Site name, tagline, logo, and theme resolve from D1 so any business site can adopt Sektor cleanly.",
-                "href": ""
-              },
-              {
-                "icon": "GitBranch",
-                "title": "Reversible by default",
-                "body": "Page revisions, MCP flight snapshots, and full R2 D1 backups make every change safely reversible.",
-                "href": ""
-              }
-            ],
-            "tone": "surface"
-          }
-        },
-        {
-          "id": "cta",
-          "type": "cta-banner",
-          "props": {
-            "headline": "Inspect the codebase",
-            "body": "Every line of Sektor is open source under {{facts.license}} and auditable in an afternoon.",
-            "primaryCta": {
-              "label": "View on GitHub",
-              "href": "https://github.com/16JoeTheCoder/Sektor"
+              "label": "Quick start",
+              "href": "#quick-start"
             },
             "secondaryCta": {
-              "label": "Read the blog",
-              "href": "/blog"
-            },
-            "background": "#12234A"
+              "label": "Source on GitHub",
+              "href": "https://github.com/16JoeTheCoder/Sektor"
+            }
+          }
+        },
+        {
+          "id": "guide",
+          "type": "doc-hub",
+          "props": {
+            "chapters": [
+              {
+                "id": "quick-start",
+                "title": "Quick start",
+                "body": "Run these in a terminal at the repo root (Ubuntu/WSL, macOS or the VS Code terminal) with Node 22.23 or newer:\n\n```\ncorepack enable\ncorepack pnpm install\ncorepack pnpm -r build\ncorepack pnpm --filter @sektor/app run preview\n```\n\nOpen `http://localhost:8787/admin` and create the owner account. To go live, run `corepack pnpm --filter @sektor/app run deploy` with a Cloudflare API token in `CLOUDFLARE_API_TOKEN`; D1, KV and R2 are created from `wrangler.jsonc` on the first deploy."
+              },
+              {
+                "id": "schema",
+                "title": "The 1:1 schema",
+                "body": "`apps/sektor/sektor.schema.json` is the site. It lists the section types (each with typed fields), the pages and their sections, the navigation and the facts. The admin forms are generated from it, so a new field appears in the editor as soon as the schema is deployed.\n\n```json\n{\n  \"type\": \"cta-banner\",\n  \"fields\": [\n    { \"key\": \"headline\", \"type\": \"text\", \"required\": true, \"max\": 90 },\n    { \"key\": \"primaryCta\", \"type\": \"object\", \"fields\": [\n      { \"key\": \"label\", \"type\": \"text\" }, { \"key\": \"href\", \"type\": \"url\" } ] }\n  ]\n}\n```\n\nCheck it before you deploy:\n\n```\ncorepack pnpm --filter @sektor/cli exec sektor validate\n```"
+              },
+              {
+                "id": "providers",
+                "title": "Connecting AI providers",
+                "body": "Open **Settings → AI Providers** in the admin.\n\n1. Pick a provider. Its base URL fills in by itself.\n2. Paste the API key. Use **How to get an API key** if you do not have one yet.\n3. Press **Fetch models**, tick the models you want and choose a default.\n4. Save. The models appear in the Agent composer, grouped by provider.\n\n| Provider | Base URL |\n|---|---|\n| OpenCode Go | `https://opencode.ai/inference/go/v1` |\n| Anthropic | `https://api.anthropic.com/v1` |\n| OpenAI | `https://api.openai.com/v1` |\n| Google Gemini | `https://generativelanguage.googleapis.com/v1beta` |\n| OpenRouter | `https://openrouter.ai/api/v1` |\n| Custom | Any OpenAI-compatible HTTPS endpoint |\n\nKeys are encrypted with AES-GCM in D1. Set `SEKTOR_ENCRYPTION_KEY` as a Worker secret to use your own encryption key."
+              },
+              {
+                "id": "mcp",
+                "title": "The five MCP tools",
+                "body": "Point any MCP client at `https://your-site/mcp` with a token from **Agent → MCP & API Keys**.\n\n| Tool | Use it to |\n|---|---|\n| `site_brief` | Get the whole site in at most 380 tokens. Call it first. |\n| `cms_read` | Read a page, section, post, record, fact, theme, schema or stock item, plus `repo_tree` and `repo_file` with `repo:read`. |\n| `cms_patch` | Change a page, theme, post or record with JSON Patch and the `_rev` you read. `dryRun` previews. |\n| `cms_verify` | Run the publishing checks on a page, the theme or the site. |\n| `cms_memory` | Decisions, facts, branches, history with rollback and alerts. |\n\n```json\n{ \"mcpServers\": { \"sektor\": { \"type\": \"http\", \"url\": \"https://your-site/mcp\", \"headers\": { \"Authorization\": \"Bearer skt_...\" } } } }\n```"
+              },
+              {
+                "id": "sectors",
+                "title": "Building Tier 1 and Tier 2 Sectors",
+                "body": "**Tier 1** Sectors are a manifest: fields, sample records and settings. Make one in the admin (**Sectors Store → Create**) or ask the agent with `/build-sector`. It installs in under 100 ms and needs no deploy.\n\n**Tier 2** Sectors are code. Add a folder under `apps/sektor/src/sectors/custom/` with a `server.ts` that calls `defineCodeSectorServer({ slug, tier: \"code\", registerRoutes })` and an admin panel, then register both in `sectors/custom/server.ts` and `sectors/custom/admin.ts`. Those custom folders are site-owned, so upgrades never overwrite them.\n\n```ts\nexport const myCodeSector = defineCodeSectorServer({\n  slug: \"my-sector\",\n  tier: \"code\",\n  description: \"What it does.\",\n  registerRoutes(app, helpers) {\n    app.get(\"/api/sectors/my-sector/items\", helpers.requireAuth, (c) => c.json({ ok: true, data: [] }));\n  },\n});\n```"
+              },
+              {
+                "id": "upgrades",
+                "title": "Auto-updates and rollback",
+                "body": "**Settings → Versions** shows the latest release. **Upgrade** takes an R2 backup first, then runs the `sektor-upgrade.yml` workflow in your GitHub repo. The workflow checks out the release tag's `sektor.core-files.json`, replaces only the core paths, fails if a site file would change, builds, commits and deploys.\n\nIf anything looks wrong, **Revert** restores the backup atomically and you stay signed in.\n\nFrom a terminal (repo root):\n\n```\ncorepack pnpm --filter @sektor/cli exec sektor upgrade --to 2.3.0\n```\n\nThe workflow cannot update its own file (GitHub tokens may not push workflow changes). When a release changes `.github/workflows/sektor-upgrade.yml`, the job prints a notice; copy that one file by hand."
+              },
+              {
+                "id": "merging",
+                "title": "Merging into an existing site",
+                "body": "You can bring Sektor into a site you already run:\n\n1. Copy `apps/sektor`, `packages/` and `sektor.core-files.json` into your repo, or start from the Sektor-Core template.\n2. Move your pages into `sektor.schema.json` as sections, or keep them as Astro files under `src/pages/` (site-owned).\n3. Keep your styles in `src/styles/site.css` and your layouts in `src/layouts/`.\n4. Run `sektor validate`, then deploy.\n\n`MERGE_GUIDE.md` in the repo has the long version."
+              }
+            ],
+            "agentNote": "**For AI agents:** a plain-text version of these docs is at [/llms.txt](/llms.txt) and [/llms-full.txt](/llms-full.txt)."
           }
         }
       ]

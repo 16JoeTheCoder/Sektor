@@ -225,7 +225,8 @@ h3.sb-node-heading { font-size: 1.4rem; } h4.sb-node-heading { font-size: 1.1rem
     .sb-brutal-cell { animation: sb-slab ease-out both; animation-timeline: view(); animation-range: entry 0% entry 80%; }
     .sb-brutal-row:nth-child(even) .sb-brutal-cell { animation-name: sb-slab-r; }
     .sb-brutal-word { animation: sb-word ease-out both; animation-timeline: view(); animation-range: entry 20% cover 35%; }
-    .sb-brutal-schematic img { animation: sb-scan linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    /* Fade and rise, finished by 55% of entry: the whole blueprint is always readable (no horizontal clip). */
+    .sb-brutal-schematic img { animation: sb-schematic-in ease-out both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
     .sb-bento-card, .sb-quote, .sb-gallery-grid li { animation: sb-lift ease-out both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
     .sb-matrix-cell { animation: sb-light linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
     .sb-stat { animation: sb-lift ease-out both; animation-timeline: view(); animation-range: entry 10% entry 90%; }
@@ -241,7 +242,7 @@ h3.sb-node-heading { font-size: 1.4rem; } h4.sb-node-heading { font-size: 1.1rem
 @keyframes sb-slab { from { transform: translateX(-6%); opacity: 0.25; } }
 @keyframes sb-slab-r { from { transform: translateX(6%); opacity: 0.25; } }
 @keyframes sb-word { from { transform: translateY(35%); clip-path: inset(0 0 60% 0); } to { transform: none; clip-path: inset(0 0 -10% 0); } }
-@keyframes sb-scan { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes sb-schematic-in { from { opacity: 0.35; transform: translateY(1.5rem); } to { opacity: 1; transform: none; } }
 @keyframes sb-lift { from { transform: translateY(2.5rem); opacity: 0.2; } }
 @keyframes sb-light { from { background-color: var(--sb-carbon); } }
 @keyframes sb-word-up { from { transform: translateY(40%); } }
@@ -339,6 +340,18 @@ h3.sb-node-heading { font-size: 1.4rem; } h4.sb-node-heading { font-size: 1.1rem
 a.sb-link-inner:hover { border-color: var(--sb-ember); background: color-mix(in oklab, var(--sb-ember) 6%, var(--sb-carbon)); }
 .sb-link-arrow { position: absolute; top: 1.2rem; right: 1.2rem; color: var(--sb-ember); font-size: 1.2rem; }
 .sb-store-group { margin-top: 2.5rem; }
+/* Tier filter with zero JS: radio state drives :has() selectors. */
+.sb-store-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1.5rem 0 0; padding: 0; border: 0; }
+.sb-store-filter legend { float: left; margin-right: 0.5rem; }
+.sb-store-filter label { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.75rem; padding: 0 0.9rem; border: 1px solid var(--sb-seam); color: var(--sb-ink); font: 500 0.875rem/1 var(--font-mono); cursor: pointer; }
+.sb-store-filter label span { color: var(--sb-ember); }
+.sb-store-filter label:has(:checked) { border-color: var(--sb-ember); background: color-mix(in oklab, var(--sb-ember) 14%, transparent); }
+.sb-store-filter label:has(:focus-visible) { outline: 2px solid var(--sb-ember); outline-offset: 2px; }
+.sb-store-filter input { accent-color: var(--sb-ember); }
+.sb-store:has([value="code"]:checked) .sb-store-card:not([data-tier="code"]),
+.sb-store:has([value="runtime"]:checked) .sb-store-card[data-tier="code"],
+.sb-store:has([value="code"]:checked) .sb-store-group:not([data-tiers~="code"]),
+.sb-store:has([value="runtime"]:checked) .sb-store-group:not([data-tiers~="runtime"]) { display: none; }
 .sb-store-cat { display: flex; gap: 0.6rem; margin-bottom: 1rem; color: var(--sb-ink); }
 .sb-store-cat span { color: var(--sb-ember); }
 .sb-store-card a { display: grid; grid-template-columns: 6.5rem 1fr; gap: 1rem; height: 100%; padding: 0.8rem; border: 1px solid var(--sb-seam); background: var(--sb-carbon); transition: border-color 0.2s; }
@@ -457,3 +470,28 @@ a.sb-link-inner:hover { border-color: var(--sb-ember); background: color-mix(in 
 .sb-rich + .sb-rich { padding-top: 0; }
 .sb-rich { padding-block: clamp(2.5rem, 5vw, 4rem); }
 .sb-page-hero { min-height: min(38rem, calc(100svh - var(--sb-head))); }
+
+/* ---------------- Doc hub (/docs) ---------------- */
+.sb-docs-grid { display: grid; gap: 2.5rem; grid-template-columns: minmax(0, 1fr); }
+.sb-docs-nav ol { margin: 0.75rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.15rem; }
+.sb-docs-nav a { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.55rem 0.6rem; border-left: 2px solid var(--sb-seam); color: var(--sb-dim); text-decoration: none; font-size: 0.95rem; }
+.sb-docs-nav a span { font: 0.75rem var(--sb-mono); color: var(--sb-ember); }
+.sb-docs-nav a:hover, .sb-docs-nav a:focus-visible { color: var(--sb-ink); border-left-color: var(--sb-ember); }
+.sb-docs-agents { margin-top: 1.5rem; padding: 1rem; border: 1px dashed var(--sb-seam); font-size: 0.875rem; }
+.sb-docs-body { min-width: 0; display: grid; gap: 3.5rem; }
+.sb-docs-chapter { scroll-margin-top: 5.5rem; display: grid; gap: 1.1rem; max-width: 46rem; }
+.sb-docs-h { display: grid; gap: 0.35rem; margin: 0; color: var(--sb-ink); font: 700 clamp(1.5rem, 2.6vw, 2rem)/1.15 var(--sb-poster); letter-spacing: -0.02em; }
+.sb-docs pre { position: relative; }
+.sb-copy { position: absolute; top: 0.45rem; right: 0.45rem; min-height: 2rem; padding: 0 0.7rem; border: 1px solid var(--sb-seam); background: var(--sb-carbon); color: var(--sb-ink); font: 0.75rem var(--sb-mono); cursor: pointer; }
+.sb-copy:hover, .sb-copy:focus-visible { border-color: var(--sb-ember); }
+.sb-prose table { width: 100%; border-collapse: collapse; font-size: 0.9rem; display: block; overflow-x: auto; }
+.sb-prose th, .sb-prose td { padding: 0.55rem 0.75rem; border: 1px solid var(--sb-seam); text-align: left; vertical-align: top; }
+.sb-prose th { color: var(--sb-ink); background: var(--sb-carbon); }
+@media (min-width: 64rem) {
+  .sb-docs-grid { grid-template-columns: 15rem minmax(0, 1fr); gap: 4rem; }
+  .sb-docs-nav { position: sticky; top: 5.5rem; align-self: start; max-height: calc(100svh - 7rem); overflow-y: auto; }
+}
+@media (max-width: 63.99rem) {
+  .sb-docs-nav ol { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; padding-bottom: 0.4rem; }
+  .sb-docs-nav a { border-left: 0; border-bottom: 2px solid var(--sb-seam); white-space: nowrap; min-height: 2.75rem; align-items: center; }
+}
