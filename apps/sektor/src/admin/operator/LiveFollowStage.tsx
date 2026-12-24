@@ -179,7 +179,7 @@ export function LiveFollowStage({ focus, refresh, follow, setFollow, targeting, 
     setTab("preview");
     setSlug(target);
     const requestId = crypto.randomUUID();
-    const timer = window.setTimeout(() => { inspectWaiters.current.delete(requestId); resolve(null); }, 4000);
+    const timer = window.setTimeout(() => { inspectWaiters.current.delete(requestId); resolve(null); }, 5000);
     inspectWaiters.current.set(requestId, (result) => { window.clearTimeout(timer); resolve(result); });
     setCommand({ kind: "inspect", requestId, nonce: Date.now() });
   }), []);

@@ -55,7 +55,7 @@ export async function urgentAlerts(env: Env, codeSectorSlugs: ReadonlySet<string
   }
   const packets = rows<{ id: string; kind: string; path: string; title: string; count: number }>(await env.DB.prepare(OPEN_PACKETS_SQL).all());
   for (const packet of packets.filter((entry) => entry.kind === "http_500").slice(0, 5)) {
-    alerts.push({ id: `packet:${packet.id}`, kind: "http_500", navId: "dashboard", severity: "critical", title: `Server error on ${packet.path}`, detail: `${packet.count} failures: ${packet.title}`, href: "/admin/agents/sentinel" });
+    alerts.push({ id: `packet:${packet.id}`, kind: "http_500", navId: "dashboard", severity: "critical", title: `Server error on ${packet.path}`, detail: `${packet.count} failures: ${packet.title}`, href: "/admin/agent/history/sentinel" });
   }
   if (enabled.has("lead-forms")) {
     const stale = await env.DB.prepare(`SELECT COUNT(*) AS n FROM sektor_module_records WHERE module_slug = 'lead-forms' AND json_extract(data, '$.leadStatus') = 'new' AND updated_at < ?1`)

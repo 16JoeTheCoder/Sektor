@@ -118,7 +118,7 @@ await withWorker(async ({ base }) => {
         await id("theme-option-obsidian-ember").click();
 
         // Agent chat page.
-        await go("/admin/operator");
+        await go("/admin/agent");
         await id("operator-workspace").waitFor();
         await id("agent-empty").waitFor();
         await audit(page, "d-agent-empty");
@@ -207,7 +207,7 @@ await withWorker(async ({ base }) => {
         await id("seo-autoconfig").click();
         await page.waitForFunction(() => document.body.innerText.includes("Last auto-configured"), null, { timeout: 15000 });
         await audit(page, "d-seo", { full: true });
-        await go("/admin/operator");
+        await go("/admin/agent");
         await id("operator-workspace").waitFor();
         if (!(await id("stage-toggle").getAttribute("aria-pressed") === "true")) await id("stage-toggle").click();
 
@@ -229,7 +229,7 @@ await withWorker(async ({ base }) => {
         await id("worktree-discard").click();
         await id("worktree-toggle").waitFor({ timeout: 10000 });
       } else {
-        await go("/admin/operator");
+        await go("/admin/agent");
         await id("agent-empty").waitFor();
         await audit(page, "m-agent-empty");
         await id("mode-plan").click();

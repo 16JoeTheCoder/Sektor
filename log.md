@@ -72,3 +72,6 @@ Working log that keeps the agent on track across passes.
 ## Pass 1–2 — 2026-12-24
 - Gate 1+2 32/32 (L0 376), Gate 3 12/12 (read turn snapshot 2 B; write turn 20.6 KB across 3 scopes vs whole-table dumps before), Gate 4 5/5, unit 2/2.
 - Tests updated for 2.3.0 and the new OpenCode Go URL; the old rewind test wrote through REST and now goes through the tool runner, which is the only path that checkpoints.
+
+## Pass 3 — 2026-12-24
+- Agent hub + legacy redirects, AI Providers rewrite (fetch models, checkboxes, default radio, custom ids, edit in place, key guides), grouped model selector sending {profileId, model}, diagnostic card. Typecheck 0 errors.

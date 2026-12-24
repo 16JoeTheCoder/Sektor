@@ -1,6 +1,5 @@
 import { DEFAULT_I18N_CONFIG, DEFAULT_SIDEBAR_PREFS, type OperatorLaunchContext, type SiteI18nConfig, type AuthUser, type FactRecord, type InstalledSectorState, type ModuleManifest, type SectorCatalogItem, type SidebarPrefs, type SidebarUrgentAlerts } from "@sektor/core";
 import {
-  Bot,
   ExternalLink,
   Eye,
   FileText,
@@ -37,8 +36,9 @@ const BUILT_IN: Record<string, LazyExoticComponent<ComponentType>> = {
   media: lazy(() => import("../modules/Media")),
   blog: lazy(() => import("../modules/Blog")),
   settings: lazy(() => import("../modules/Settings")),
-  agents: lazy(() => import("../modules/Agents")),
-  operator: lazy(() => import("../modules/Operator")),
+  agent: lazy(() => import("../modules/AgentHub")),
+  agents: lazy(() => import("../modules/AgentHub").then((m) => ({ default: m.LegacyAgentRedirect }))),
+  operator: lazy(() => import("../modules/AgentHub").then((m) => ({ default: m.LegacyAgentRedirect }))),
   seo: lazy(() => import("../modules/Seo")),
 };
 const OperatorDrawer = lazy(() => import("../operator/OperatorDrawer"));
@@ -57,14 +57,15 @@ interface CoreNavItem {
 
 const CORE_NAV_BASE: CoreNavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/admin", icon: LayoutDashboard },
-  { id: "operator", label: "Agent", href: "/admin/operator", icon: Sparkles },
+  // One Agent entry (Chat, MCP & API Keys, Flight Recorder). Its id stays "agents" so saved sidebar order and the
+  // built-in module toggle keep working.
+  { id: "agents", label: "Agent", href: "/admin/agent", icon: Sparkles },
   { id: "pages", label: "Pages", href: "/admin/pages", icon: FileText },
   { id: "media", label: "Media", href: "/admin/media", icon: Images },
   { id: "blog", label: "Blog", href: "/admin/blog", icon: Newspaper },
   { id: "seo", label: "SEO", href: "/admin/seo", icon: SearchCheck },
   { id: "store", label: "Sectors Store", href: "/admin/store", icon: Store },
   { id: "settings", label: "Settings", href: "/admin/settings", icon: Settings },
-  { id: "agents", label: "Agents", href: "/admin/agents", icon: Bot },
 ];
 
 const FOLD_KEY = "sektor.sidebar.folded";
@@ -391,7 +392,7 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
       ? `sector/${second}`
       : isLegacyCustom
         ? `m/${second}`
-        : first;
+        : first === "agent" || first === "operator" ? "agents" : first;
 
   const currentModule = list?.find((mod) =>
     isLegacyCustom ? !mod.builtIn && mod.slug === second : mod.builtIn && mod.slug === first,
@@ -554,7 +555,7 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
                 <span data-testid="readonly-badge">Read-only</span>
               </Badge>
             )}
-            {me.role !== "viewer" && first !== "operator" && (
+            {me.role !== "viewer" && first !== "agent" && (
               <button type="button" data-testid="open-operator" onClick={() => openOperator()} className="btn btn-plain btn-sm max-lg:min-h-11" aria-keyshortcuts="Control+J Meta+J">
                 <span className="text-accent" aria-hidden>✦</span><span className="hidden sm:inline">Agent</span>
               </button>

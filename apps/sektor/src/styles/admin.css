@@ -532,3 +532,6 @@ dialog::backdrop { background: var(--adm-overlay); }
 .agent-send:disabled { opacity: .35; }
 .agent-send:not(:disabled):hover { transform: scale(1.06); }
 .agent-send.is-stop { background: var(--adm-ink); color: var(--adm-bg); }
+
+.agent-input { field-sizing: content; }
+.agent-diag { border: 1px solid var(--adm-border); border-radius: var(--adm-r); background: var(--adm-card); }
