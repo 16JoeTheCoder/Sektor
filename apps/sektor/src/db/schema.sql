@@ -57,3 +57,10 @@ CREATE INDEX IF NOT EXISTS idx_sektor_operator_sessions_updated ON sektor_operat
 ALTER TABLE sektor_updater_config ADD COLUMN allow_direct_main_commit INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE sektor_updater_config ADD COLUMN allow_core_path_edits INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE sektor_updater_config ADD COLUMN default_branch TEXT NOT NULL DEFAULT 'main';
+-- v2.3.0 (schema 5): multi-model providers and hot-path composite indexes.
+ALTER TABLE sektor_llm_profiles ADD COLUMN enabled_models_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE sektor_llm_profiles ADD COLUMN default_model TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_sektor_checkpoints_session ON sektor_operator_checkpoints (session_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sektor_pages_status_sort ON sektor_pages (status, sort_order, slug);
+CREATE INDEX IF NOT EXISTS idx_sektor_blog_status_pub ON sektor_blog_posts (status, published_at DESC, slug);
+CREATE INDEX IF NOT EXISTS idx_sektor_repair_status ON sektor_repair_packets (status);

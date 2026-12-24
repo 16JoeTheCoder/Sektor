@@ -29,3 +29,11 @@ Short record of choices made mid-build, newest last.
 - **SiteLayout is site-owned.** Existing sites get the SEO API and admin on upgrade, but the JSON-LD/title-template head tags only after they take the new `SiteLayout.astro` (noted in the upgrade guide).
 - **L0 brief reserves room.** The core brief now leaves space for the stock, locale and Sector lines so the extra pages never push them out (376/380).
 - **No real LLM call was made.** No provider key exists in this environment; every agent path was tested with `SEKTOR_MOCK_LLM`, which streams paced deltas so the UI is exercised as with a real provider.
+
+## v2.3.0
+
+- **Manual redirects everywhere.** Workers reject the "error" redirect mode at runtime, so `safeFetch` uses `redirect: "manual"` and throws a 400 on any 3xx. GitHub, BYOK streams and lead-form webhooks now go through it; the CLI refuses 3xx too so a token never follows a redirect.
+- **Upgrade reads the upstream manifest.** The workflow runs `git checkout TAG -- sektor.core-files.json` first, pulls every upstream core path (failing if one is missing from the tag), deletes files the tag removed under core paths, then checks the upstream `siteOwnedPaths`. It now also commits what it staged; before, it deployed without committing, so the next push from `main` would have reverted the upgrade.
+- **Core paths grew from 14 to 19.** A real v2.1.0 → v2.3.0 dry run (tests/upgrade-workflow.test.mjs on a Sektor-Core copy) failed typecheck: `sektor-blocks` imports `Actions.astro`, `Picture.astro` and landing art, and the registries import `sectors/custom`. Fix: blocks art moved into `sektor-blocks/art`, `worker.ts` + `Actions`/`Icon`/`icons`/`Picture` became core, and `seedIfMissingPaths` copies `sectors/custom` only into sites that lack it. After that the upgraded copy installs with the frozen lockfile and typechecks with 0 errors.
+- **Workflow self-update is manual.** `GITHUB_TOKEN` cannot push `.github/workflows/*`, so the job never touches its own file and prints a notice when it differs from the tag.
+- **Playbooks are seeded by bootstrap.** A `playbooks_hash` meta row re-seeds once when a deploy changes the built-in text; `GET /api/operator/playbooks` is read-only.

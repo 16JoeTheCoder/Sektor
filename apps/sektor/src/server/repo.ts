@@ -14,6 +14,7 @@ import { writeAudit } from "./audit";
 import { authenticate } from "./auth";
 import { now } from "./db";
 import { ApiException, readBody, reply, type AppContext, type AppEnv, type Principal } from "./http";
+import { safeFetch } from "./net";
 import { decryptSecret, envFlag } from "./secrets";
 
 export const CORE_MANIFEST: CoreFilesManifest = { corePaths: coreFiles.corePaths, siteOwnedPaths: coreFiles.siteOwnedPaths };
@@ -59,12 +60,10 @@ function fixtureContent(path: string): string {
 
 async function github<T>(cfg: { githubRepo: string; token: string }, path: string, init: RequestInit = {}): Promise<T> {
   if (!GITHUB_REPO_RE.test(cfg.githubRepo) || !cfg.token) throw new ApiException("BAD_REQUEST", "Connect GitHub in Settings → Versions & GitHub (repository and token) first.");
-  const response = await fetch(`https://api.github.com/repos/${cfg.githubRepo}${path}`, {
+  const response = await safeFetch(`https://api.github.com/repos/${cfg.githubRepo}${path}`, {
     ...init,
     headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${cfg.token}`, "User-Agent": `Sektor/${APP_VERSION}`, "X-GitHub-Api-Version": "2022-11-28", ...(init.body ? { "Content-Type": "application/json" } : {}) },
-    redirect: "error",
-    signal: AbortSignal.timeout(10_000),
-  });
+  }, 10_000, "GitHub URL");
   if (!response.ok) {
     const detail = ((await response.json().catch(() => ({}))) as { message?: string }).message ?? "";
     throw new ApiException(response.status === 404 ? "NOT_FOUND" : response.status === 409 || response.status === 422 ? "CONFLICT" : "BAD_REQUEST", `GitHub answered ${response.status}${detail ? `: ${detail}` : ""}.`);

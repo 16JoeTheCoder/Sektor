@@ -6,8 +6,9 @@ import { now, rows } from "./db";
 import { ApiException } from "./http";
 import { buildSeed } from "./seed";
 import { syncManifest } from "./schemas";
+import { playbookSeedHash, playbookSeedStatements } from "./operator/playbook-seeds";
 
-const SCHEMA_VERSION = "4";
+const SCHEMA_VERSION = "5";
 
 /** One statement per ';' once comment lines are removed. */
 const allStatements = ddl.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n").split(";").map((sql) => sql.trim()).filter(Boolean);
@@ -41,7 +42,9 @@ function bundledManifest(): SiteSchemaManifest {
   return loaded.manifest;
 }
 
-const bundleHash = checksum(JSON.stringify(bundled));
+/** Computed on the first ensureReady() call, never at import time, so a cold public pageview skips the 85 KB stringify. */
+let cachedBundleHash: string | null = null;
+const bundleHashOf = (): string => (cachedBundleHash ??= checksum(JSON.stringify(bundled)));
 
 const FRESH = "NOT EXISTS (SELECT 1 FROM sektor_meta WHERE key = 'schema_version')";
 
@@ -50,6 +53,7 @@ const FRESH = "NOT EXISTS (SELECT 1 FROM sektor_meta WHERE key = 'schema_version
  * writes it, so when two cold starts race the second finds the marker and inserts nothing.
  */
 async function seed(env: Env): Promise<void> {
+  const bundleHash = bundleHashOf();
   const manifest = bundledManifest();
   const data = buildSeed(manifest, new Date());
   const insert = (sql: string, source: unknown[]) => env.DB.prepare(`${sql} FROM json_each(?1) WHERE ${FRESH}`).bind(JSON.stringify(source));
@@ -87,12 +91,13 @@ export async function ensureReady(env: Env): Promise<void> {
   if (ready) return;
   let meta: Map<string, string>;
   try {
-    const result = await env.DB.prepare("SELECT key, value FROM sektor_meta WHERE key IN ('schema_version', 'bundle_hash')").all();
+    const result = await env.DB.prepare("SELECT key, value FROM sektor_meta WHERE key IN ('schema_version', 'bundle_hash', 'playbooks_hash')").all();
     meta = new Map(rows<{ key: string; value: string }>(result).map((row) => [row.key, row.value]));
   } catch (error) {
     if (!(error instanceof Error && error.message.includes("no such table"))) throw error;
     meta = new Map();
   }
+  const bundleHash = bundleHashOf();
   if (meta.get("schema_version") !== SCHEMA_VERSION) {
     await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)));
     await runGuardedAlters(env);
@@ -102,6 +107,14 @@ export async function ensureReady(env: Env): Promise<void> {
     // A new deploy brought a new schema file. Manifests pushed by the CLI since the last deploy stay otherwise.
     await syncManifest(env, bundledManifest(), "Deploy", [
       env.DB.prepare("UPDATE sektor_meta SET value = ?1 WHERE key = 'bundle_hash'").bind(bundleHash),
+    ]);
+  }
+  const playbooksHash = playbookSeedHash();
+  if (meta.get("playbooks_hash") !== playbooksHash) {
+    // Built-in playbooks are seeded here once per change, so GET /api/operator/playbooks writes nothing.
+    await env.DB.batch([
+      ...playbookSeedStatements(env, now()),
+      env.DB.prepare("INSERT INTO sektor_meta (key, value) VALUES ('playbooks_hash', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(playbooksHash),
     ]);
   }
   ready = true;

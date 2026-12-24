@@ -1,8 +1,23 @@
 {
   "schemaVersion": 1,
-  "latest": "2.2.0",
-  "latestBeta": "2.2.0",
+  "latest": "2.3.0",
+  "latestBeta": "2.3.0",
   "releases": [
+    {
+      "version": "2.3.0",
+      "channel": "stable",
+      "tag": "v2.3.0",
+      "releasedAt": "2026-12-24T00:00:00Z",
+      "minCompatVersion": "2.0.0",
+      "breaking": false,
+      "notes": [
+        "Worker-safe outbound fetch: redirect \"manual\" with 3xx refused, fixing \"Invalid redirect value\" on LLM calls, webhooks, ERP connectors and GitHub commits.",
+        "Upgrade workflow reads the upstream tag's sektor.core-files.json before checking out core paths, so v2.1.0 sites pull sektor-blocks and the Tier 2 code Sectors cleanly.",
+        "Lazy scoped Operator checkpoints, in-process tool dispatch, isolate key/context/redirect caches, edge HTML caching and no write-on-GET.",
+        "Multi-model AI providers with live model discovery, one Agent hub (Chat, MCP & API Keys, Flight Recorder), working Inspect Viewport and a lag-free composer.",
+        "New Operator actions: theme updates, safe deletes, webhooks and repo search; worktree branches never touch live drafts. Five-page official site."
+      ]
+    },
     {
       "version": "2.2.0",
       "channel": "stable",

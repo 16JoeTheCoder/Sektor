@@ -72,7 +72,7 @@
       "key": "version",
       "label": "Version",
       "type": "text",
-      "value": "2.2.0"
+      "value": "2.3.0"
     },
     {
       "key": "toolCount",
@@ -2888,7 +2888,7 @@
           "props": {
             "title": "CLI",
             "width": "narrow",
-            "body": "Run from the repo root:\n\n```\ncorepack pnpm --filter @sektor/cli exec sektor doctor\ncorepack pnpm --filter @sektor/cli exec sektor validate\ncorepack pnpm --filter @sektor/cli exec sektor repo map\ncorepack pnpm --filter @sektor/cli exec sektor upgrade --to 2.2.0\n```\n\n`sektor upgrade` without `--url` prints the safe local steps for your repository."
+            "body": "Run from the repo root:\n\n```\ncorepack pnpm --filter @sektor/cli exec sektor doctor\ncorepack pnpm --filter @sektor/cli exec sektor validate\ncorepack pnpm --filter @sektor/cli exec sektor repo map\ncorepack pnpm --filter @sektor/cli exec sektor upgrade --to 2.3.0\n```\n\n`sektor upgrade` without `--url` prints the safe local steps for your repository."
           }
         },
         {

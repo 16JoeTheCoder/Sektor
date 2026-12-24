@@ -1,7 +1,7 @@
 {
-  "$comment": "Core-vs-site upgrade boundary for Sektor. Auto-upgrades only touch corePaths and never overwrite siteOwnedPaths. Shared component helpers outside both lists (props.ts, markdown.ts, SectionList.astro) are left alone by upgrades too.",
+  "$comment": "Core-vs-site upgrade boundary for Sektor. Auto-upgrades replace corePaths from the upstream tag, never overwrite siteOwnedPaths, and copy seedIfMissingPaths only into sites that do not have them yet. props.ts, markdown.ts and SectionList.astro stay outside both lists.",
   "schemaVersion": 1,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "corePaths": [
     "packages/core/**",
     "packages/cli/**",
@@ -9,6 +9,11 @@
     "apps/sektor/src/admin/**",
     "apps/sektor/src/styles/admin.css",
     "apps/sektor/src/db/schema.sql",
+    "apps/sektor/src/worker.ts",
+    "apps/sektor/src/components/Actions.astro",
+    "apps/sektor/src/components/Icon.astro",
+    "apps/sektor/src/components/icons.ts",
+    "apps/sektor/src/components/Picture.astro",
     "apps/sektor/src/components/sektor-blocks/**",
     "apps/sektor/src/sectors/server-registry.ts",
     "apps/sektor/src/sectors/admin-registry.ts",
@@ -27,6 +32,9 @@
     "apps/sektor/src/styles/site.css",
     "apps/sektor/src/components/sections/**",
     "apps/sektor/src/components/landing/**",
+    "apps/sektor/src/sectors/custom/**"
+  ],
+  "seedIfMissingPaths": [
     "apps/sektor/src/sectors/custom/**"
   ]
 }

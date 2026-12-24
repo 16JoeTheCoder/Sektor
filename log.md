@@ -60,3 +60,11 @@ Working log that keeps the agent on track across passes.
 - SEO area: config, audit with per-issue fixes, auto-configure, robots.txt, sitemap.xml, JSON-LD; `/api/seo` was missing from the API allow-list (404) until fixed.
 - Agent page: Claude-style chat, Plan/Auto/Bypass, plan.propose with approval, visibility levels, live tool cards with timers and diffs, Markdown replies, export, 9 playbooks, seo tool. AGENT_CAPABILITIES.md at repo root.
 - Gates: 1+2 32/32 (L0 376), 3 10/10 (new plan + SEO checks), 4 5/5, 5 74 screenshots 0 defects.
+
+# Build log (v2.3.0)
+
+## Pass 0 — 2026-12-24
+- Baseline typecheck 0 errors. Versions 2.2.0 → 2.3.0 (workspace, APP_VERSION, release manifest, core-files, schema facts).
+- `redirect: "error"` gate: 0 matches in apps/ and packages/.
+- Upgrade dry run against Sektor-Core v2.1.0: 19/19 core paths pulled, site edit kept, upgraded copy typechecks (it failed with 8 errors before the core-path fix).
+- Schema 5: `enabled_models_json`, `default_model`, 4 indexes. smoke.svg removed.

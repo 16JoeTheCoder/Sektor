@@ -10,7 +10,7 @@ import {
   type OperatorStreamEvent, type OperatorToolCall,
 } from "@sektor/core";
 import { ApiException, readBody, type AppEnv } from "../http";
-import { assertPublicHttps } from "../net";
+import { safeFetch } from "../net";
 import { envFlag } from "../secrets";
 import { loadProfile, type ProfileRow } from "./profiles";
 
@@ -296,8 +296,8 @@ export function registerStream(app: Hono<AppEnv>): void {
       return c.json({ ok: true, data: { url: request.url, headers: redacted, model: row.model, provider: row.provider, toolCount: body.tools ? OPERATOR_TOOL_SCHEMAS.length : 0 } });
     }
     if (!key) throw new ApiException("BAD_REQUEST", `The provider "${row.name}" has no API key yet.`);
-    assertPublicHttps(request.url, "Provider URL");
-    const upstream = await fetch(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(request.body), redirect: "error", signal: AbortSignal.timeout(120_000) }).catch((error: unknown) => {
+    const upstream = await safeFetch(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(request.body) }, 120_000, "Provider URL").catch((error: unknown) => {
+      if (error instanceof ApiException) throw error;
       throw new ApiException("BAD_REQUEST", `Could not reach ${row.name}: ${error instanceof Error ? error.message : String(error)}`);
     });
     if (!upstream.ok || !upstream.body) {
