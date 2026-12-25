@@ -65,7 +65,7 @@ language.
 | Tool cards | one line, target label | args line + field diff | args + full call + result JSON |
 | Token counter | hidden | shown | shown |
 
-## Tools (12) and actions
+## Tools (15; 14 without GitHub) and actions
 
 | Tool | Read actions | Write actions |
 |---|---|---|
@@ -78,12 +78,23 @@ language.
 | `site_config` | facts, theme, i18n | update_fact, set_i18n, update_theme (partial tokens, APCA-checked) |
 | `ops` | verify, alerts, redirects, webhooks | add_redirect, delete_redirect*, create_webhook*, toggle_webhook* |
 | `seo` | config, audit | set_config, fix (page), autoconfig* |
-| `repo_code` | tree, read, search (code search, line numbers) | commit* (to a branch; core paths and main locked by default) |
-| `preview_inspect` | inspect (viewport, visible sections, overflow, broken images), scroll | |
+| `repo_code` | tree, read, search (code search, line numbers) | commit* (to a branch; core paths and main locked by default). GitHub connection mode only. |
+| `preview_inspect` | inspect (viewport, visible sections, overflow, broken images), scroll, run_flow (tap/type/scroll/wait/assertText/assertNoOverflow at any viewport, form submits blocked) | |
+| `recall` | search (memory, Next Pass, pages, posts, plugins, docs, your past chats; code too for GitHub-mode maintainers), get (by citation tag) | |
+| `memory` | list, search | remember (your own memory, only when you asked), propose (shared note for a curator), supersede, forget |
+| `backlog` | list, get | submit (Next Pass item, origin "in-app-agent"), comment, propose_plan_edit |
 | `plan` | propose (runs in the browser, ends the turn) | |
 
 `*` = destructive. Products are `sectors` records on `product-catalogue`; every one of the 18
 plugins is reachable the same way.
+
+## v2.4.0: memory, context and the backlog
+
+- **Automatic context.** Each turn starts with the best few passages this user may read (keyword search, plus meaning search when an owner turns it on), wrapped in a `<context>` block the model treats as data. Claims cite tags such as `[p:pricing#hero]`, `[m:mem_x]`, `[np:NP-0042]`.
+- **What it remembers.** The system prompt carries up to 400 tokens of pinned and recent note titles for this user. Notes have a scope: only you, a role, or everyone. The agent writes to your own memory only when your message asks it to remember; anything else becomes a proposal.
+- **Untrusted text.** Next Pass items from viewers and outside AIs are marked UNTRUSTED. A turn that has read one cannot write shared memory directly.
+- **The agent is never a reviewer.** Even an owner's agent cannot triage, rank, accept, export a brief, ship, grant capabilities or upgrade. It files and comments; people decide.
+- **Without GitHub** (Standalone or CLI mode) `repo_code` is not offered at all, and the agent files code changes in Next Pass with a proposed fix.
 
 ## What a person sees
 

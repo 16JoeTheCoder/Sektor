@@ -20,7 +20,8 @@
     "test:upgrade": "node tests/upgrade-workflow.test.mjs",
     "test:unit": "node tests/net-and-compact.test.mjs",
     "deploy": "corepack pnpm -r build && corepack pnpm --filter @sektor/app run deploy",
-    "test:v24": "node tests/v24-features.smoke.mjs"
+    "test:v24": "node tests/v24-features.smoke.mjs",
+    "test:mobile": "node tests/mobile-flows.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

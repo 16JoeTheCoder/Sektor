@@ -261,10 +261,10 @@ export function OperatorWorkspace({ launch, onClose }: { launch?: OperatorLaunch
               if (m.role === "user") {
                 const turnStart = m.turnId && state.messages.findIndex((x) => x.turnId === m.turnId) === i;
                 return (
-                  <div key={m.id} className={cx("ml-auto grid max-w-[85%] gap-1", m.rewound && "opacity-50")}>
+                  <div key={m.id} className={cx("ml-auto grid min-w-0 max-w-[85%] gap-1", m.rewound && "opacity-50")}>
                     {/^Approved\. Run the plan/.test(m.text)
                       ? <p className={cx("agent-user flex items-center gap-2 text-xs", m.rewound && "line-through")} data-testid="plan-approved-chip"><ClipboardList size={14} className="text-accent" aria-hidden />Approved the plan{/Skip step ([\d, ]+)/.exec(m.text) ? `, skipping step ${/Skip step ([\d, ]+)/.exec(m.text)![1]}` : ""}</p>
-                      : <p className={cx("agent-user", m.rewound && "line-through")}>{m.text}</p>}
+                      : <p className={cx("agent-user [overflow-wrap:anywhere]", m.rewound && "line-through")}>{m.text}</p>}
                     {turnStart && !m.rewound && !state.running && m.turnId && (
                       <button type="button" className="justify-self-end text-2xs text-dim hover:text-ink" data-testid="rewind-turn" onClick={() => void op.rewind(m.turnId!).then(() => { setRefresh((r) => r + 1); toast("Turn rewound. Every change it made is undone.", "ok"); }).catch((e: unknown) => toast(errorMessage(e), "warn"))}>
                         <RotateCcw size={11} className="mr-1 inline" aria-hidden />Rewind turn

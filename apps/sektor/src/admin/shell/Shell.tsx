@@ -1,5 +1,6 @@
 import { DEFAULT_I18N_CONFIG, DEFAULT_SIDEBAR_PREFS, type OperatorLaunchContext, type SiteI18nConfig, type AuthUser, type FactRecord, type InstalledSectorState, type ModuleManifest, type SectorCatalogItem, type SidebarPrefs, type SidebarUrgentAlerts } from "@sektor/core";
 import {
+  ClipboardList,
   ExternalLink,
   Eye,
   FileText,
@@ -29,6 +30,7 @@ import { ICON_MAP, NamedIcon } from "../ui/icons";
 import { Badge, cx, Empty, ErrorState, IconButton, Skeleton } from "../ui/kit";
 import { CommandPalette } from "./CommandPalette";
 import { ModuleBoundary } from "./ModuleBoundary";
+const FrictionSheet = lazy(() => import("../../sectors/next-pass/AdminPanel").then((m) => ({ default: m.FileSheet })));
 
 const BUILT_IN: Record<string, LazyExoticComponent<ComponentType>> = {
   dashboard: lazy(() => import("../modules/Dashboard")),
@@ -294,6 +296,7 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
   const [focusMode, setFocusModeState] = useState(false);
   const [focusFold, setFocusFold] = useState(true);
   const [drawer, setDrawer] = useState(false);
+  const [friction, setFriction] = useState(false);
   const [palette, setPalette] = useState(false);
   const [health, setHealth] = useState<Health>({ state: "unknown", count: 0 });
   const [overviewSiteName, setOverviewSiteName] = useState<string | null>(null);
@@ -371,7 +374,8 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
   const sectors: SectorCatalogItem[] = registry.data?.sectors ?? [];
   const installedSectors: InstalledSectorState[] = registry.data?.installed ?? [];
   const registrySource = registry.data?.source ?? "bundled";
-  const appVersion = registry.data?.appVersion ?? "2.3.0";
+  const appVersion = registry.data?.appVersion ?? "2.4.0";
+  const nextPass = installedSectors.some((s) => s.slug === "next-pass" && s.enabled && !s.archived);
 
   const siteBrand = useMemo(() => resolveSiteBrand(facts.data, overviewSiteName), [facts.data, overviewSiteName]);
   useEffect(() => {
@@ -560,7 +564,8 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
                 <span className="text-accent" aria-hidden>✦</span><span className="hidden sm:inline">Agent</span>
               </button>
             )}
-            <ThemeSwitcher />
+            {nextPass && <IconButton label="Report friction" icon={ClipboardList} testId="report-friction" className="max-lg:min-h-11 max-lg:min-w-11" onClick={() => setFriction(true)} />}
+            <span className="contents max-sm:hidden"><ThemeSwitcher /></span>
             <Link href="/admin" className="chip hidden sm:inline-flex" aria-label={`Site status: ${statusText}`}>
               <span className="relative flex size-2" aria-hidden>
                 {health.state !== "unknown" && (
@@ -590,6 +595,7 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
             className={cx(
               "min-w-0 flex-1 outline-none",
               !focusMode && "mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8",
+              !focusMode && "max-lg:pb-[calc(5rem+env(safe-area-inset-bottom))]",
             )}
           >
             {modules.error && !list ? (
@@ -624,8 +630,28 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
               </ModuleBoundary>
             )}
           </main>
+          {!focusMode && (
+            <nav aria-label="Quick" data-testid="bottom-tabs" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden">
+              {([
+                { href: "/admin", label: "Home", icon: LayoutDashboard, on: first === "dashboard" },
+                { href: "/admin/pages", label: "Pages", icon: FileText, on: first === "pages" },
+                ...(me.role !== "viewer" ? [{ href: "/admin/agent", label: "Agent", icon: Sparkles, on: first === "agent" }] : [{ href: "/admin/media", label: "Media", icon: Images, on: first === "media" }]),
+                nextPass ? { href: "/admin/sector/next-pass", label: "Backlog", icon: ClipboardList, on: first === "sector" && second === "next-pass" } : { href: "/admin/blog", label: "Blog", icon: Newspaper, on: first === "blog" },
+              ] as { href: string; label: string; icon: LucideIcon; on: boolean }[]).map((tab) => (
+                <Link key={tab.href} href={tab.href} className={cx("flex min-h-14 flex-col items-center justify-center gap-0.5 text-2xs", tab.on ? "text-accent" : "text-soft")} aria-current={tab.on ? "page" : undefined}>
+                  <tab.icon size={18} aria-hidden />{tab.label}
+                </Link>
+              ))}
+              <button type="button" className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-2xs text-soft" onClick={() => setDrawer(true)}><Menu size={18} aria-hidden />More</button>
+            </nav>
+          )}
         </div>
       </div>
+      {friction && (
+        <Suspense fallback={null}>
+          <FrictionSheet onClose={() => setFriction(false)} onDone={(id) => { setFriction(false); toast(`Filed ${id}. Thanks.`); }} />
+        </Suspense>
+      )}
       {operator.open && (
         <Suspense fallback={null}>
           <OperatorDrawer launch={operator.launch} onClose={() => setOperator({ open: false, launch: null })} />

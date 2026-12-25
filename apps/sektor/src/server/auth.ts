@@ -383,8 +383,13 @@ export function registerAuth(app: Hono<AppEnv>): void {
   });
 
   app.get("/api/settings/users", async (c) => {
-    const { results } = await c.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM sektor_users ORDER BY created_at`).all<UserRow>();
-    return reply(c, "GET /api/settings/users", results.map(toUser));
+    const [users, caps] = await c.env.DB.batch([
+      c.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM sektor_users ORDER BY created_at`),
+      c.env.DB.prepare("SELECT user_id, cap FROM sektor_user_caps"),
+    ]);
+    const byUser = new Map<string, UserCap[]>();
+    for (const row of (caps!.results as { user_id: string; cap: UserCap }[])) byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row.cap]);
+    return reply(c, "GET /api/settings/users", (users!.results as UserRow[]).map((row) => ({ ...toUser(row), caps: byUser.get(row.id) ?? [] })));
   });
 
   app.post("/api/settings/users", async (c) => {

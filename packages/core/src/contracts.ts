@@ -652,7 +652,7 @@ export interface ApiRoutes {
   "PUT /api/settings/theme": { body: z.infer<typeof themeUpdateSchema>; res: ThemeState };
   "GET /api/settings/facts": { res: FactRecord[] };
   "PUT /api/settings/facts": { body: FactsUpdate; res: { facts: FactRecord[]; affectedPages: string[] } };
-  "GET /api/settings/users": { res: AuthUser[] };
+  "GET /api/settings/users": { res: (AuthUser & { caps?: UserCap[] })[] };
   "POST /api/settings/users": { body: z.infer<typeof userCreateSchema>; res: AuthUser };
   "POST /api/settings/users/:id/password": { body: z.infer<typeof passwordResetSchema>; res: { reset: true } };
   /** The last owner cannot be deleted. */

@@ -1,3 +1,4 @@
+import { runFlow } from "./run-flow";
 import {
   OPERATOR_LOOP_LIMIT, buildOperatorSystemPrompt, renderContextBlock, classifyOperatorCall, deriveAgentFocusTarget, evaluateOperatorPermission, isOperatorTool, nextOperatorMode, readOperatorPlan,
   type AgentFocusTarget, type InspectResultMessage, type OperatorMessage, type OperatorMode, type OperatorPlan, type OperatorSession, type OperatorStreamEvent,
@@ -184,6 +185,10 @@ export function useOperator({ stage, profileId, model, locale, defaultLocale, br
       if (call.args.action === "scroll" && typeof call.args.sectionId === "string") {
         stage.scroll(slug, call.args.sectionId);
         return { text: JSON.stringify({ scrolled: call.args.sectionId }), isError: false, focus: deriveAgentFocusTarget(call.name, call.args, "applied"), diff: null };
+      }
+      if (call.args.action === "run_flow") {
+        const flow = await runFlow(slug, call.args.viewport as { w?: number; h?: number } | undefined, call.args.steps).catch((error: unknown) => ({ error: errorMessage(error) }));
+        return { text: JSON.stringify(flow), isError: "error" in flow || !flow.passed, focus: deriveAgentFocusTarget(call.name, call.args, "applied"), diff: null };
       }
       const result = await stage.inspect(slug);
       return { text: JSON.stringify(result ?? { error: "The preview did not answer." }), isError: !result, focus: deriveAgentFocusTarget(call.name, call.args, "applied"), diff: null };

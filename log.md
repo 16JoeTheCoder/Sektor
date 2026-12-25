@@ -82,3 +82,15 @@ Working log that keeps the agent on track across passes.
 ## Pass 5 — 2026-12-24
 - Visual audit (Chromium from @sparticuz/chromium) at 1440x900 and 390x844: 92 screenshots, automated checks clean; reading the screenshots found 4 real defects (see decision.md), fixed and re-shot.
 - Gates: 1+2 33/33 (L0 377), 3 12/12, 4 5/5 (L0 375), unit 2/2, upgrade dry run on Sektor-Core v2.1.0 PASS incl. frozen install + typecheck. `redirect: "error"` 0 matches, `smoke.svg` 0 refs. Worker 550.04 KiB gzip.
+
+## v2.4.0 — 2026-12-25
+- Plan: Claude Doc + `sektor-v24/master-prompt.md` (Pass 0–6), critic subagent findings folded in before build.
+- Branch `claude/sektor-v2.4.0` from `claude/sektor-v2.3.0`. Baseline all gates green.
+- Pass 0: `canDo` policy + capabilities, private Operator sessions, personal tokens, re-auth, delete cascades.
+- Pass 3: memory (scopes, proposals, curators, secret filter, tombstones), memory index in the agent prompt.
+- Pass 4: knowledge index (chunker, FTS5, optional Vectorize, RRF, source re-check, dirty-scan queue, cron + kick drains).
+- Pass 2: Next Pass code Sector (service, routes, admin panel, brief builder, registry entry, core path).
+- Operator: recall/memory/backlog tools as the agent actor, auto-context per turn, codeAccess gating of repo_code.
+- Pass 1: connection modes, signed release verify, direct upgrade step machine with mocked Cloudflare.
+- UI: Settings → Memory and Your AI, capability chips on Users, Connection panel, friction button, mobile bottom tabs, run_flow.
+- Gates: 1+2 33/33 (L0 377), 3 12/12, 4 5/5 (L0 375), unit 2/2, new Gate 6 13/13.

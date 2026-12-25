@@ -295,7 +295,7 @@ export function deriveAgentFocusTarget(name: OperatorToolName, args: Record<stri
       const slug = s(args.slug) ?? "home";
       return { kind: "page", slug, sectionId: s(args.sectionId), label: `Live preview → ${slug}${s(args.sectionId) ? ` → ${s(args.sectionId)}` : ""}`, status };
     }
-    case "recall": return { kind: "settings", slug: "knowledge", label: `Knowledge → ${s(args.query) ?? s(args.tag) ?? "search"}`, status };
+    case "recall": return { kind: "settings", slug: "memory", label: `Knowledge → ${s(args.query) ?? s(args.tag) ?? "search"}`, status };
     case "memory": return { kind: "settings", slug: "memory", recordId: s(args.id), label: `Memory${s(args.title) ? ` → ${s(args.title)}` : ""}`, status };
     case "backlog": return { kind: "sector", slug: "next-pass", recordId: s(args.id), label: `Next Pass${s(args.id) ? ` → ${s(args.id)}` : s(args.title) ? ` → ${s(args.title)}` : ""}`, status };
   }

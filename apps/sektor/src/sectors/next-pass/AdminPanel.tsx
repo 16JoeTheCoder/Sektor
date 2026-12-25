@@ -52,14 +52,14 @@ export function NextPassAdminPanel({ readOnly = false, onToast }: CodeSectorAdmi
         {items.length === 0 ? <Empty icon={ClipboardList} title="Nothing here yet" body="File a friction point or a fix you worked out with your agent. Reviewers rank them for the next version." /> : (
           <ul className="grid gap-2">
             {items.map((item, idx) => (
-              <li key={item.id} className="well flex items-start gap-3 px-3 py-2.5" data-testid="np-item">
+              <li key={item.id} className="well flex flex-wrap items-start gap-x-3 gap-y-1.5 px-3 py-2.5" data-testid="np-item">
                 {board.canReview && lane !== "done" && (
                   <span className="flex flex-col">
                     <button type="button" className="icon-btn tap" aria-label={`Move ${item.id} up`} disabled={idx === 0} onClick={() => move(item, -1)}><ArrowUp size={14} aria-hidden /></button>
                     <button type="button" className="icon-btn tap" aria-label={`Move ${item.id} down`} disabled={idx === items.length - 1} onClick={() => move(item, 1)}><ArrowDown size={14} aria-hidden /></button>
                   </span>
                 )}
-                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpen(item.id)}>
+                <button type="button" className="min-w-0 flex-1 basis-48 text-left" onClick={() => setOpen(item.id)}>
                   <span className="flex flex-wrap items-center gap-1.5"><span className="num text-2xs text-dim">{item.id}</span><Badge tone={SEV_TONE[item.severity]}>{item.severity}</Badge><Badge tone={STATUS_TONE[item.status] ?? "plain"}>{item.status.replace("_", " ")}</Badge>{item.untrusted && <Badge tone="warn">unreviewed text</Badge>}{item.targetVersion && <span className="num text-2xs text-dim">v{item.targetVersion}</span>}</span>
                   <span className="mt-1 block text-sm font-medium">{item.title}</span>
                   <span className="block truncate text-xs text-soft">{item.area || item.kind} · {item.authorName} · {timeAgo(item.createdAt)}</span>
@@ -87,7 +87,7 @@ export function NextPassAdminPanel({ readOnly = false, onToast }: CodeSectorAdmi
   );
 }
 
-function FileSheet({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
+export function FileSheet({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
   const [form, setForm] = useState<{ kind: NpKind; title: string; body: string; area: string; severity: NpSeverity; proposedFix: string }>({ kind: "friction", title: "", body: "", area: "", severity: "medium", proposedFix: "" });
   const [similar, setSimilar] = useState<Pick<NpItem, "id" | "title" | "status">[]>([]);
   const [busy, setBusy] = useState(false);
