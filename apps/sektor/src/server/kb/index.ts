@@ -10,7 +10,7 @@ import {
 import docsPack from "../../../../../AGENT_CAPABILITIES.md?raw";
 import { now, rows } from "../db";
 import { envFlag, envString } from "../secrets";
-import { parseKbRef, scanDirty } from "./queue";
+import { parseKbRef, queueFullIndexStatements, scanDirty } from "./queue";
 
 /** Sources whose chunks also get a vector. Records and code stay keyword-only to save the Vectorize budget. */
 export const VECTOR_SOURCES: ReadonlySet<KbSource> = new Set(["memory", "np", "page", "blog", "docs", "chat"]);
@@ -234,7 +234,22 @@ export async function embedPending(env: Env, limit = 32): Promise<number> {
 }
 
 /** Drains up to `maxRefs` queued refs and embeds what changed. Called inline after saves (small) and by the hourly cron. */
+/**
+ * `wrangler d1 export` refuses databases with virtual tables, so an owner may drop sektor_kb_fts before a raw export.
+ * The next drain recreates it and re-indexes everything; search answers keyword-empty until then.
+ */
+async function ensureFts(env: Env): Promise<void> {
+  const found = await env.DB.prepare("SELECT 1 AS ok FROM sqlite_master WHERE name = 'sektor_kb_fts'").first();
+  if (found) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE VIRTUAL TABLE IF NOT EXISTS sektor_kb_fts USING fts5(chunk_id UNINDEXED, title, text, tokenize = 'unicode61 remove_diacritics 2')"),
+    env.DB.prepare("DELETE FROM sektor_kb_chunks"),
+    ...queueFullIndexStatements(env, now()),
+  ]);
+}
+
 export async function drainQueue(env: Env, maxRefs = 24): Promise<{ processed: number; remaining: number }> {
+  await ensureFts(env);
   await scanDirty(env);
   const queued = rows<{ chunk_ref: string; op: "upsert" | "delete"; attempts: number }>(
     await env.DB.prepare("SELECT chunk_ref, op, attempts FROM sektor_index_queue WHERE attempts < 5 ORDER BY queued_at LIMIT ?1").bind(maxRefs).all(),

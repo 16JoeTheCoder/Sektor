@@ -161,7 +161,7 @@ async function runStep(env: Env, origin: string, row: JobRow, principal: Princip
       const files = m!.modules;
       const i = state.fileIndex ?? 0;
       const file = files[i]!;
-      const data = await fetchRelease(env, releaseUrl(env, row.target_version, file.name), file.size);
+      const data = await fetchRelease(env, releaseUrl(env, row.target_version, file.file ?? file.name), file.size);
       if ((await sha256Hex(new Uint8Array(data))) !== file.sha256) throw new Error(`${file.name} does not match its signed hash.`);
       await env.MEDIA.put(stageKey(row.id, file.name), data, { httpMetadata: { contentType: file.type } });
       const nextIndex = i + 1;
@@ -211,7 +211,7 @@ async function runStep(env: Env, origin: string, row: JobRow, principal: Princip
         main_module: m!.mainModule, compatibility_date: m!.compatibilityDate, compatibility_flags: m!.compatibilityFlags,
         // Bindings (D1, KV, R2, vars, secrets) are kept from the live version, so the new code sees the same data.
         keep_bindings: ["d1", "kv_namespace", "r2_bucket", "plain_text", "secret_text", "json", "ai", "vectorize", "assets"],
-        ...(state.completionJwt ? { assets: { jwt: state.completionJwt } } : {}),
+        ...(state.completionJwt ? { assets: { jwt: state.completionJwt, ...(m!.assetHeaders ? { config: { _headers: m!.assetHeaders } } : {}) } } : {}),
         annotations: { "workers/message": `Sektor direct upgrade to v${row.target_version}`, "workers/tag": `v${row.target_version}` },
       };
       form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));

@@ -61,7 +61,9 @@ export async function searchKnowledge(env: Env, principal: AccessPrincipal, opti
     const stmt = env.DB.prepare(`SELECT ${COLS} FROM sektor_kb_fts JOIN sektor_kb_chunks c ON c.id = sektor_kb_fts.chunk_id
       WHERE sektor_kb_fts MATCH ?1 AND c.scope_key IN (SELECT value FROM json_each(?2))${sourceFilter} ORDER BY bm25(sektor_kb_fts, 0, 2.0, 1.0) LIMIT 20`);
     const bound = sources?.length ? stmt.bind(match, JSON.stringify(scopes), JSON.stringify(sources)) : stmt.bind(match, JSON.stringify(scopes));
-    for (const row of rows<ChunkRow>(await bound.all())) { keywordIds.push(row.id); byId.set(row.id, row); }
+    // A missing FTS table (dropped before a raw D1 export) means no keyword hits until the next drain rebuilds it.
+    const found = await bound.all().catch((error: unknown) => { if (String(error).includes("no such table")) return null; throw error; });
+    if (found) for (const row of rows<ChunkRow>(found)) { keywordIds.push(row.id); byId.set(row.id, row); }
   }
   let vectorIds: string[] = [];
   let mode: SearchResult["mode"] = "keyword";

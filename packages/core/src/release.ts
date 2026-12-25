@@ -19,7 +19,8 @@ export const RELEASE_HOSTS = ["github.com", "objects.githubusercontent.com", "re
 export const RELEASE_REPO = "16JoeTheCoder/Sektor";
 
 const sha = z.string().regex(/^[0-9a-f]{64}$/);
-export const releaseFileSchema = z.strictObject({ name: z.string().regex(/^[A-Za-z0-9._/-]{1,200}$/), sha256: sha, size: z.number().int().min(0).max(20 * 1024 * 1024), type: z.string().max(80) });
+/** `name` is the Worker module name; `file` is the flat download name (GitHub release assets cannot contain "/"). */
+export const releaseFileSchema = z.strictObject({ name: z.string().regex(/^[A-Za-z0-9._/-]{1,200}$/), file: z.string().regex(/^[A-Za-z0-9._-]{1,200}$/).optional(), sha256: sha, size: z.number().int().min(0).max(20 * 1024 * 1024), type: z.string().max(80) });
 export const releaseAssetSchema = z.strictObject({ path: z.string().regex(/^\/[^\s?#]{0,300}$/), file: z.string().regex(/^[A-Za-z0-9._/-]{1,200}$/), sha256: sha, cfHash: z.string().regex(/^[0-9a-f]{32}$/), size: z.number().int().min(0).max(25 * 1024 * 1024) });
 export const signedReleaseManifestSchema = z.strictObject({
   format: z.literal(1),
@@ -34,7 +35,9 @@ export const signedReleaseManifestSchema = z.strictObject({
   /** Hash of the site-owned files (custom Sectors) in a pristine build; a site whose own hash differs has custom code. */
   pristineSiteOwnedHash: z.string().max(64),
   modules: z.array(releaseFileSchema).min(1).max(60),
-  assets: z.array(releaseAssetSchema).max(2000),
+  assets: z.array(releaseAssetSchema).max(900),
+  /** Contents of the assets `_headers` file, sent as asset config rather than uploaded as a file. */
+  assetHeaders: z.string().max(16_384).optional(),
   createdAt: z.string().max(40),
   keyId: z.string().max(40),
 });
