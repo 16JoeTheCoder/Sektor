@@ -6,7 +6,7 @@ import {
 } from "@sektor/core";
 import { z } from "zod";
 import { bumpVersion, clearContextCache, newId, now, parse, rows } from "../db";
-import { ApiException, notFound, readBody, reply, type AppEnv } from "../http";
+import { ApiException, notFound, readBody, reply, type AppEnv, type Principal } from "../http";
 import { invalidateBriefCache } from "../sectors";
 import {
   CHECKPOINT_TABLES, asScopedSnapshot, readScopes, restoreScopedStatements, restoreStatements, scopeKey,
@@ -24,14 +24,32 @@ const toCheckpoint = (row: CheckpointRow): OperatorTurnCheckpoint => ({ turnId: 
 
 const MAX_SNAPSHOT_BYTES = 900_000;
 
+/**
+ * v2.4.0: a chat is private to its author. Owners may read anyone's (read-only, for the Flight Recorder) only when
+ * they ask for it with ?audit=1; nobody else ever sees another person's chats, summaries or the context they held.
+ */
+async function loadOwnSession(env: Env, id: string, principal: Principal, audit = false): Promise<SessionRow> {
+  const row = await env.DB.prepare("SELECT * FROM sektor_operator_sessions WHERE id = ?1").bind(id).first<SessionRow>();
+  if (!row) throw notFound("The session");
+  const mine = row.created_by === principal.id;
+  if (!mine && !(audit && principal.kind === "user" && principal.role === "owner")) throw notFound("The session");
+  return row;
+}
+
+async function assertTurnOwner(env: Env, sessionId: string, principal: Principal): Promise<void> {
+  const row = await env.DB.prepare("SELECT created_by FROM sektor_operator_sessions WHERE id = ?1").bind(sessionId).first<{ created_by: string }>();
+  if (row && row.created_by !== principal.id && principal.role !== "owner") throw notFound("The session");
+}
+
 export function registerSessions(app: Hono<AppEnv>): void {
   const noViewer = (role: string) => {
     if (role === "viewer") throw new ApiException("FORBIDDEN", "Viewers cannot use the Operator.");
   };
 
   app.get("/api/operator/sessions", async (c) => {
-    const result = await c.env.DB.prepare("SELECT id, title, profile_id, mode, locale, branch, json_array_length(messages) AS n, created_at, updated_at FROM sektor_operator_sessions ORDER BY updated_at DESC LIMIT 100")
-      .all<Omit<SessionRow, "messages" | "created_by"> & { n: number }>();
+    const principal = c.get("principal");
+    const result = await c.env.DB.prepare("SELECT id, title, profile_id, mode, locale, branch, json_array_length(messages) AS n, created_at, updated_at FROM sektor_operator_sessions WHERE created_by = ?1 ORDER BY updated_at DESC LIMIT 100")
+      .bind(principal.id).all<Omit<SessionRow, "messages" | "created_by"> & { n: number }>();
     const list: OperatorSessionSummary[] = rows<Omit<SessionRow, "messages" | "created_by"> & { n: number }>(result).map((row) => ({
       id: row.id, title: row.title, profileId: row.profile_id, mode: row.mode, locale: row.locale, branch: row.branch, messageCount: row.n, createdAt: row.created_at, updatedAt: row.updated_at,
     }));
@@ -50,16 +68,14 @@ export function registerSessions(app: Hono<AppEnv>): void {
   });
 
   app.get("/api/operator/sessions/:id", async (c) => {
-    const row = await c.env.DB.prepare("SELECT * FROM sektor_operator_sessions WHERE id = ?1").bind(c.req.param("id")).first<SessionRow>();
-    if (!row) throw notFound("The session");
+    const row = await loadOwnSession(c.env, c.req.param("id"), c.get("principal"), c.req.query("audit") === "1");
     return reply(c, "GET /api/operator/sessions/:id", toSession(row));
   });
 
   app.put("/api/operator/sessions/:id", async (c) => {
     noViewer(c.get("principal").role);
     const body = await readBody(c, operatorSessionInputSchema, 1024 * 1024);
-    const row = await c.env.DB.prepare("SELECT * FROM sektor_operator_sessions WHERE id = ?1").bind(c.req.param("id")).first<SessionRow>();
-    if (!row) throw notFound("The session");
+    const row = await loadOwnSession(c.env, c.req.param("id"), c.get("principal"));
     await c.env.DB.prepare("UPDATE sektor_operator_sessions SET title = ?2, profile_id = ?3, mode = ?4, locale = ?5, branch = ?6, messages = ?7, updated_at = ?8 WHERE id = ?1")
       .bind(row.id, body.title ?? row.title, body.profileId === undefined ? row.profile_id : body.profileId, body.mode ?? row.mode, body.locale ?? row.locale,
         body.branch === undefined ? row.branch : body.branch, body.messages ? JSON.stringify(body.messages) : row.messages, now()).run();
@@ -69,6 +85,7 @@ export function registerSessions(app: Hono<AppEnv>): void {
 
   app.delete("/api/operator/sessions/:id", async (c) => {
     noViewer(c.get("principal").role);
+    await loadOwnSession(c.env, c.req.param("id"), c.get("principal"));
     const result = await c.env.DB.batch([
       c.env.DB.prepare("DELETE FROM sektor_operator_checkpoints WHERE session_id = ?1").bind(c.req.param("id")),
       c.env.DB.prepare("DELETE FROM sektor_operator_sessions WHERE id = ?1").bind(c.req.param("id")),
@@ -112,6 +129,7 @@ export function registerSessions(app: Hono<AppEnv>): void {
   app.post("/api/operator/checkpoints/begin", async (c) => {
     noViewer(c.get("principal").role);
     const body = await readBody(c, checkpointBeginSchema, 4096);
+    await assertTurnOwner(c.env, body.sessionId, c.get("principal"));
     const turnId = newId("turn");
     const at = now();
     // Lazy copy-on-write: nothing is read here. The first mutating tool call of the turn captures only the rows it
@@ -147,6 +165,7 @@ export function registerSessions(app: Hono<AppEnv>): void {
     noViewer(c.get("principal").role);
     const row = await c.env.DB.prepare("SELECT * FROM sektor_operator_checkpoints WHERE turn_id = ?1").bind(c.req.param("turnId")).first<CheckpointRow>();
     if (!row) throw notFound("The checkpoint");
+    await assertTurnOwner(c.env, row.session_id, c.get("principal"));
     if (row.status === "rewound") throw new ApiException("CONFLICT", "This turn was already rewound.");
     const raw = parse<unknown>(row.snapshot);
     const scoped = asScopedSnapshot(raw);

@@ -2470,6 +2470,109 @@
         "privacy",
         "terms"
       ]
+    },
+    {
+      "slug": "next-pass",
+      "name": "Next Pass",
+      "tagline": "One shared backlog for your site's next version, from friction report to coding-agent brief.",
+      "description": "Everyone in the admin can file a friction point or a fix they worked out with their own AI. Reviewers triage, rank and target a version; maintainers export a ready-to-paste brief for Claude Code, Codex or any coding agent, then mark items shipped. Works with or without GitHub.",
+      "version": "1.0.0",
+      "sektorCompat": ">=2.4.0 <3.0.0",
+      "sha256": "8c1c1c2194571bef33e94557f8f75bae9bfab32e37ba5c8a0cca9446482482e1",
+      "tier": "code",
+      "category": "operations",
+      "icon": "ClipboardList",
+      "author": "Sektor Core",
+      "license": "MIT OR Apache-2.0",
+      "verified": true,
+      "featured": true,
+      "viewMode": "inbox",
+      "publicApi": false,
+      "fields": [
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "text",
+          "required": true,
+          "max": 140
+        },
+        {
+          "key": "severity",
+          "label": "Severity",
+          "type": "text",
+          "max": 20
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "text",
+          "max": 20
+        }
+      ],
+      "defaultConfig": {
+        "dailyLimit": 20
+      },
+      "features": [
+        "File friction, bugs, ideas and proposed fixes from any admin screen",
+        "Duplicate check as you type, votes and threaded discussion",
+        "Reviewer triage, drag-free ranking and target versions",
+        "One-click coding-agent brief built from accepted items and the version plan"
+      ],
+      "changelog": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-25",
+          "notes": [
+            "Initial release for Sektor v2.4.0."
+          ]
+        }
+      ],
+      "previewScreens": [
+        {
+          "id": "admin-table",
+          "label": "Admin Table",
+          "caption": "Inbox, Accepted and Done lanes with severity and votes.",
+          "sampleRecords": [
+            {
+              "title": "Save button hidden by the phone keyboard",
+              "severity": "high",
+              "status": "accepted"
+            },
+            {
+              "title": "Let editors schedule blog posts",
+              "severity": "medium",
+              "status": "new"
+            }
+          ]
+        },
+        {
+          "id": "record-form",
+          "label": "Record Form",
+          "caption": "File sheet with duplicate suggestions and a proposed-fix box."
+        },
+        {
+          "id": "mcp-json",
+          "label": "MCP JSON",
+          "caption": "Outside agents file items through cms_memory without new MCP tools.",
+          "mcpExample": {
+            "tool": "cms_memory",
+            "arguments": {
+              "action": "backlog_submit",
+              "title": "Save button hidden by the phone keyboard"
+            }
+          }
+        }
+      ],
+      "d1Footprint": "sektor_np_items + votes, comments, plans, briefs (~2 KB/item)",
+      "permissions": [
+        "backlog:write"
+      ],
+      "tags": [
+        "backlog",
+        "feedback",
+        "roadmap",
+        "agents"
+      ]
     }
   ]
 }

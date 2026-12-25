@@ -28,6 +28,14 @@ export const TABLE_COLUMNS = {
   sektor_stock_movements: ["id", "item_id", "sku", "delta", "qty_after", "source", "reason", "actor", "created_at"],
   sektor_redirects: ["id", "from_path", "to_url", "status", "enabled", "hits", "last_hit_at", "created_at", "updated_at"],
   sektor_playbooks: ["id", "command", "title", "description", "prompt", "mode", "built_in", "created_at"],
+  // v2.4.0. Capabilities and memory tombstones are auth-like and never restored; the knowledge index is rebuilt instead.
+  sektor_memory: ["id", "scope_key", "kind", "title", "body", "source", "evidence", "pinned", "status", "superseded_by", "expires_at", "author_id", "author_kind", "rev", "created_at", "updated_at"],
+  sektor_np_items: ["id", "seq", "kind", "title", "body", "area", "severity", "status", "rank", "target_version", "votes", "evidence", "proposed_fix", "origin", "untrusted", "duplicate_of", "author_id", "author_kind", "rev", "created_at", "updated_at"],
+  sektor_np_votes: ["item_id", "user_id", "created_at"],
+  sektor_np_comments: ["id", "item_id", "author_id", "body", "private", "created_at"],
+  sektor_np_plans: ["target_version", "body", "rev", "updated_by", "updated_at", "proposal"],
+  sektor_np_plan_revisions: ["target_version", "rev", "body", "updated_by", "created_at"],
+  sektor_np_briefs: ["id", "target_version", "item_ids", "body", "status", "created_by", "created_at", "exported_at", "committed_path"],
 } as const;
 export type ContentTable = keyof typeof TABLE_COLUMNS;
 
@@ -36,6 +44,7 @@ export const BACKUP_TABLES: readonly ContentTable[] = [
   "sektor_schemas", "sektor_pages", "sektor_page_revisions", "sektor_blog_posts", "sektor_media", "sektor_facts", "sektor_facts_refs",
   "sektor_theme", "sektor_modules", "sektor_module_records", "sektor_sector_installs", "sektor_admin_prefs", "sektor_memory_decisions",
   "sektor_i18n_config", "sektor_seo_config", "sektor_custom_themes", "sektor_sidebar_prefs", "sektor_stock_items", "sektor_stock_movements", "sektor_redirects", "sektor_playbooks",
+  "sektor_memory", "sektor_np_items", "sektor_np_votes", "sektor_np_comments", "sektor_np_plans", "sektor_np_plan_revisions", "sektor_np_briefs",
 ];
 
 /** What each Operator checkpoint scope captures. */

@@ -5,7 +5,11 @@ import {
   APP_VERSION, checkTheme, estimateTokens, factValueSchema, BRIEF_TOKEN_BUDGET, isPlainObject, keySchema, MCP_TOOLS, mcpInputs, pageToMarkdown, postToMarkdown, resolveSections, resolveSeo, slugSchema,
   type McpToolName,
 } from "@sektor/core";
+import { canDo } from "@sektor/core";
 import { writeAudit } from "./audit";
+import { forgetMemory, listMemory, writeMemory } from "./memory";
+import { searchKnowledge } from "./kb/search";
+import { loadBoard, submitItem } from "../sectors/next-pass/service";
 import { authenticate } from "./auth";
 import { getPost, listPosts, toPost } from "./blog";
 import { createBranch, discardBranch, listBranches, mergeBranch } from "./branches";
@@ -97,6 +101,12 @@ async function read(env: Env, args: Args<"cms_read">, origin: string, principal:
     case "repo_file":
     case "stock":
       return extendedRead(env, args, principal);
+    case "search": {
+      const decision = canDo(principal, "kb.read");
+      if (!decision.ok) throw new ApiException("FORBIDDEN", decision.reason ?? "Not allowed.");
+      const { hits, mode } = await searchKnowledge(env, principal, { query: need(args.query, "query"), k: Math.min(limit, 20) });
+      return { content: { mode, hits: hits.map(({ tag, title, text, source, author, untrusted }) => ({ tag, title, text, source, author, untrusted })) } };
+    }
   }
 }
 
@@ -121,27 +131,37 @@ export async function verify(env: Env, args: Args<"cms_verify">): Promise<ToolRe
   return { content: { passed: results.every((page) => page.passed) && contrast.length === 0 && alerts.length === 0, pages: results, contrast, alerts: alerts.map(({ id, title, count }) => ({ id, title, count })) } };
 }
 
-async function memory(env: Env, args: Args<"cms_memory">, author: string): Promise<ToolReply> {
+async function memory(env: Env, args: Args<"cms_memory">, principal: Principal): Promise<ToolReply> {
+  const author = principal.label;
   const limit = args.limit ?? 20;
   switch (args.action) {
     case "query": {
-      const { results } = await env.DB.prepare(`SELECT id, topic, decision, author, created_at AS createdAt FROM sektor_memory_decisions
-        WHERE (?1 = '' OR instr(lower(topic || ' ' || decision), ?1)) AND (?2 IS NULL OR topic = ?2) ORDER BY created_at DESC LIMIT ?3`)
-        .bind((args.query ?? "").trim().toLowerCase(), args.key ?? null, limit).all();
-      return { content: { decisions: results } };
+      // v2.4.0: decisions live in sektor_memory; the reply keeps the old `decisions` shape for existing agents.
+      const notes = (await listMemory(env, principal, { query: args.query?.trim() || undefined, limit: 200 }))
+        .filter((note) => !args.key || note.title === args.key).slice(0, limit);
+      return { content: { decisions: notes.map((note) => ({ id: note.id, topic: note.title, decision: note.body, kind: note.kind, scope: note.scope, author: note.authorId, createdAt: note.createdAt })) } };
     }
-    case "write_decision": {
-      const topic = need(args.key, "key");
-      const decision = validate(z.string().min(1).max(2000), args.value);
-      const id = newId("dec");
-      await env.DB.prepare("INSERT INTO sektor_memory_decisions (id, topic, decision, author, created_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(id, topic, decision, author, now()).run();
-      return { content: { id, saved: true }, target: `decision:${id}` };
+    case "write_decision":
+    case "remember": {
+      const title = need(args.key, "key").slice(0, 120);
+      const body = validate(z.string().min(1).max(600), args.value);
+      // An outside agent never writes shared memory directly: this lands as a proposal a curator approves.
+      const note = await writeMemory(env, principal, { scope: "org", kind: args.action === "write_decision" ? "decision" : "fact", title, body });
+      return { content: { id: note.id, saved: true, status: note.status, note: note.status === "proposed" ? "Saved as a proposal; a curator approves it in Settings → Memory." : undefined }, target: `memory:${note.id}` };
     }
     case "forget": {
       const id = need(args.id, "id");
-      const result = await env.DB.prepare("DELETE FROM sektor_memory_decisions WHERE id = ?1").bind(id).run();
-      if (!result.meta.changes) throw notFound("The decision");
-      return { content: { forgotten: true }, target: `decision:${id}` };
+      await forgetMemory(env, principal, id);
+      return { content: { forgotten: true }, target: `memory:${id}` };
+    }
+    case "backlog_submit": {
+      const value = isPlainObject(args.value) ? args.value : { body: typeof args.value === "string" ? args.value : "" };
+      const { item, similar } = await submitItem(env, principal, { ...value, title: need(args.key, "key") } as Parameters<typeof submitItem>[2], "external-agent");
+      return { content: { id: item.id, status: item.status, similar }, target: `np:${item.id}` };
+    }
+    case "backlog_list": {
+      const board = await loadBoard(env, principal, { status: args.query?.trim() || undefined });
+      return { content: { items: board.items.slice(0, limit).map(({ id, title, status, kind, severity, votes, targetVersion }) => ({ id, title, status, kind, severity, votes, targetVersion })) } };
     }
     case "update_fact": {
       const key = validate(keySchema, need(args.key, "key"));
@@ -211,7 +231,7 @@ async function callTool(c: AppContext, name: McpToolName, raw: unknown, principa
     case "cms_verify":
       return verify(env, validate(mcpInputs.cms_verify, raw));
     case "cms_memory":
-      return memory(env, validate(mcpInputs.cms_memory, raw), principal.label);
+      return memory(env, validate(mcpInputs.cms_memory, raw), principal);
   }
 }
 

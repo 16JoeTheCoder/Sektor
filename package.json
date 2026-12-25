@@ -1,6 +1,6 @@
 {
   "name": "sektor",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "description": "Sektor — a one-Worker-per-site modular CMS for Cloudflare: Hono, Astro 7, React 19, D1, KV, R2 and a 5-tool MCP server.",

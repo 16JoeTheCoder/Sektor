@@ -390,9 +390,10 @@ export const userCreateSchema = setupSchema.extend({ role: roleSchema });
 export const passwordResetSchema = z.strictObject({ password: passwordSchema });
 export interface AuthStatus { needsSetup: boolean; authenticated: boolean }
 
-export const TOKEN_SCOPES = ["mcp:tools:sektor", "admin:write", "repo:read", "repo:write"] as const;
+/** v2.4.0: `backlog:write` and `kb:read` are narrow scopes for personal tokens (any user may mint them for their own AI). */
+export const TOKEN_SCOPES = ["mcp:tools:sektor", "admin:write", "repo:read", "repo:write", "backlog:write", "kb:read"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
-export interface ApiTokenInfo { id: string; name: string; prefix: string; scopes: TokenScope[]; createdAt: string; lastUsedAt: string | null }
+export interface ApiTokenInfo { id: string; name: string; prefix: string; scopes: TokenScope[]; createdAt: string; lastUsedAt: string | null; /** v2.4.0: set on personal tokens, which act as that user. */ ownerUserId?: string | null }
 export const tokenCreateSchema = z.strictObject({ name: z.string().min(1).max(80), scopes: z.array(z.enum(TOKEN_SCOPES)).min(1) });
 /** `token` (sk_live_…) is returned once, on creation, and never again. */
 export interface ApiTokenCreated extends ApiTokenInfo { token: string }
@@ -507,7 +508,9 @@ export const BRIEF_TOKEN_BUDGET = 380;
 export const mcpInputs = {
   site_brief: z.strictObject({ refresh: z.boolean().optional() }),
   cms_read: z.strictObject({
-    target: z.enum(["pages", "page", "section", "facts", "theme", "schema", "media", "blog", "post", "modules", "records", "repo_tree", "repo_file", "stock"]),
+    target: z.enum(["pages", "page", "section", "facts", "theme", "schema", "media", "blog", "post", "modules", "records", "repo_tree", "repo_file", "stock", "search"]),
+    /** v2.4.0 search: hybrid keyword + meaning search over the knowledge index, limited to what the token may read. */
+    query: z.string().max(500).optional(),
     /** v2.2: repository path for repo_file, or a sub-tree prefix for repo_tree. */
     path: z.string().max(400).optional(),
     /** v2.2: 1-based inclusive line slice for repo_file. */
@@ -550,7 +553,7 @@ export const mcpInputs = {
   }),
   cms_verify: z.strictObject({ scope: z.enum(["site", "page", "theme"]), slug: z.string().max(64).optional() }),
   cms_memory: z.strictObject({
-    action: z.enum(["query", "write_decision", "forget", "update_fact", "branch_list", "branch_create", "branch_merge", "branch_discard", "flight_sessions", "flight_rollback", "sentinel_list", "module_config"]),
+    action: z.enum(["query", "write_decision", "forget", "update_fact", "branch_list", "branch_create", "branch_merge", "branch_discard", "flight_sessions", "flight_rollback", "sentinel_list", "module_config", "remember", "backlog_submit", "backlog_list"]),
     /** Search text for query. */
     query: z.string().max(200).optional(),
     /** Decision topic, fact key, branch slug or module slug. */
@@ -1124,7 +1127,8 @@ export const backupTriggerSchema = z.enum(BACKUP_TRIGGERS);
 export type BackupTrigger = z.infer<typeof backupTriggerSchema>;
 
 /** Tables explicitly excluded from backup/revert to preserve active auth & sessions. */
-export const BACKUP_EXCLUDED_TABLES = ["sektor_users", "sektor_sessions", "sektor_api_tokens"] as const;
+/** v2.4.0 adds capabilities (auth data), memory tombstones and the rebuildable knowledge index. */
+export const BACKUP_EXCLUDED_TABLES = ["sektor_users", "sektor_sessions", "sektor_api_tokens", "sektor_user_caps", "sektor_memory_tombstones", "sektor_kb_chunks", "sektor_kb_fts", "sektor_index_queue"] as const;
 
 export const backupBundleSchema = z.strictObject({
   schemaVersion: z.literal(1),
@@ -1236,6 +1240,10 @@ export interface HealthResponse {
   db: "ok" | "error";
   installedSectors: string[];
   pbkdf2Iters: number;
+  /** v2.4.0: schema version in the database and the one this code expects; `probe` marks the read-only upgrade check. */
+  schemaVersion?: number;
+  codeSchemaVersion?: number;
+  probe?: boolean;
 }
 
 /* ================================================================== */
@@ -1513,8 +1521,8 @@ export const llmFetchModelsSchema = z.union([
 export interface LlmModelInfo { id: string; name: string; contextWindow?: number; reasoning?: boolean }
 export const OPERATOR_MODES = ["plan", "manual", "auto", "bypass"] as const;
 export type OperatorMode = (typeof OPERATOR_MODES)[number];
-/** Twelve internal Operator tools (separate from the five public MCP tools). `plan` runs in the browser. */
-export const OPERATOR_TOOLS = ["pages", "sections", "sectors", "stock", "media", "blog", "site_config", "ops", "seo", "repo_code", "preview_inspect", "plan"] as const;
+/** Fifteen internal Operator tools (separate from the five public MCP tools). `plan` runs in the browser. v2.4.0 adds recall, memory and backlog. */
+export const OPERATOR_TOOLS = ["pages", "sections", "sectors", "stock", "media", "blog", "site_config", "ops", "seo", "repo_code", "preview_inspect", "plan", "recall", "memory", "backlog"] as const;
 export type OperatorToolName = (typeof OPERATOR_TOOLS)[number];
 export type OperatorRisk = "read" | "write" | "destructive" | "protected";
 export interface OperatorToolCall { id: string; name: OperatorToolName; args: Record<string, unknown> }
@@ -1828,4 +1836,200 @@ export interface ApiRoutes {
   "GET /api/seo/audit": { res: SeoAudit };
   "POST /api/seo/autoconfig": { body?: { publish?: boolean }; res: SeoAutoconfigResult };
   "POST /api/seo/fix": { body: { slug: string; issueIds?: string[]; publish?: boolean }; res: SeoPageAudit };
+}
+
+/* ------------------------------------------------------------------ */
+/* v2.4.0 — capabilities, memory, knowledge index, Next Pass, direct upgrade */
+/* ------------------------------------------------------------------ */
+
+/** Extra powers granted per user beside the role. Owners hold every capability implicitly. */
+export const USER_CAPS = ["backlog.review", "code.maintain", "memory.curate"] as const;
+export type UserCap = (typeof USER_CAPS)[number];
+export const userCapsSchema = z.strictObject({ caps: z.array(z.enum(USER_CAPS)).max(USER_CAPS.length) });
+export interface UserCapsInfo { userId: string; caps: UserCap[] }
+export const reauthSchema = z.strictObject({ password: z.string().min(1).max(200) });
+export const personalTokenCreateSchema = z.strictObject({ name: z.string().min(1).max(80), scopes: z.array(z.enum(["backlog:write", "kb:read"])).min(1).max(2) });
+
+/* ---------------- memory ---------------- */
+export const MEMORY_KINDS = ["fact", "preference", "decision", "procedure", "episode"] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+export const MEMORY_SOURCES = ["stated", "inferred", "imported"] as const;
+export type MemorySource = (typeof MEMORY_SOURCES)[number];
+export const MEMORY_STATUSES = ["active", "proposed", "superseded"] as const;
+export type MemoryStatus = (typeof MEMORY_STATUSES)[number];
+/** What a caller names: `user` means "only me" and is stored as `user:<their id>`. */
+export const MEMORY_SCOPE_INPUTS = ["org", "role:owner", "role:editor", "role:viewer", "user"] as const;
+export type MemoryScopeInput = (typeof MEMORY_SCOPE_INPUTS)[number];
+export const MEMORY_BODY_MAX = 600;
+export interface MemoryNote {
+  id: string; scope: string; kind: MemoryKind; title: string; body: string; source: MemorySource; evidence: string;
+  pinned: boolean; status: MemoryStatus; supersededBy: string | null; expiresAt: string | null;
+  authorId: string; authorKind: "user" | "agent" | "token"; rev: number; createdAt: string; updatedAt: string;
+}
+export const memoryInputSchema = z.strictObject({
+  scope: z.enum(MEMORY_SCOPE_INPUTS).default("user"),
+  kind: z.enum(MEMORY_KINDS).default("fact"),
+  title: z.string().trim().min(1).max(120),
+  body: z.string().trim().min(1).max(MEMORY_BODY_MAX),
+  evidence: z.string().max(400).optional(),
+  pinned: z.boolean().optional(),
+  expiresAt: z.string().max(40).nullable().optional(),
+  /** Only the agent sets this; humans always write `stated`. */
+  source: z.enum(["stated", "inferred"]).optional(),
+});
+export const memoryPatchSchema = z.strictObject({
+  title: z.string().trim().min(1).max(120).optional(),
+  body: z.string().trim().min(1).max(MEMORY_BODY_MAX).optional(),
+  pinned: z.boolean().optional(),
+  expiresAt: z.string().max(40).nullable().optional(),
+  _rev: z.number().int().min(1),
+});
+export interface MemoryIndex { notes: Pick<MemoryNote, "id" | "scope" | "kind" | "title" | "pinned">[]; more: number; tokens: number; text?: string }
+
+/* ---------------- knowledge index ---------------- */
+export const KB_SOURCES = ["memory", "np", "page", "blog", "sector", "docs", "chat", "code"] as const;
+export type KbSource = (typeof KB_SOURCES)[number];
+export const kbSearchSchema = z.strictObject({
+  query: z.string().trim().min(1).max(500),
+  sources: z.array(z.enum(KB_SOURCES)).min(1).max(KB_SOURCES.length).optional(),
+  k: z.number().int().min(1).max(20).optional(),
+});
+export const kbContextSchema = z.strictObject({
+  query: z.string().trim().min(1).max(4000),
+  /** Current page or agent target, e.g. `@page:home#hero`; matching chunks get a small boost. */
+  focus: z.string().max(200).optional(),
+  /** Tags the user pinned with the @ menu; they skip ranking but never permissions. */
+  pinned: z.array(z.string().max(200)).max(8).optional(),
+  budgetTokens: z.number().int().min(200).max(4000).optional(),
+});
+export interface KbHit {
+  tag: string; source: KbSource; sourceId: string; title: string; text: string; author: string | null;
+  untrusted: boolean; score: number; tokens: number;
+}
+export interface KbContext { hits: KbHit[]; tokens: number; mode: "keyword" | "hybrid"; tainted: boolean }
+export interface KbStatus {
+  enabled: boolean; mode: "keyword" | "hybrid"; vectorsBound: boolean; model: string; dims: number;
+  chunks: Partial<Record<KbSource, number>>; vectorized: number; queued: number; lastRunAt: string | null;
+  neuronsToday: number; queriedDimsMonth: number;
+}
+
+/* ---------------- Next Pass ---------------- */
+export const NP_KINDS = ["friction", "bug", "idea", "upgrade"] as const;
+export type NpKind = (typeof NP_KINDS)[number];
+export const NP_SEVERITIES = ["low", "medium", "high", "critical"] as const;
+export type NpSeverity = (typeof NP_SEVERITIES)[number];
+export const NP_STATUSES = ["new", "triaged", "accepted", "in_brief", "shipped", "declined", "duplicate"] as const;
+export type NpStatus = (typeof NP_STATUSES)[number];
+export const NP_ORIGINS = ["human", "in-app-agent", "external-agent", "external-paste", "sentinel"] as const;
+export type NpOrigin = (typeof NP_ORIGINS)[number];
+export const npEvidenceSchema = z.strictObject({
+  route: z.string().max(300).optional(),
+  viewport: z.string().max(40).optional(),
+  theme: z.string().max(60).optional(),
+  appVersion: z.string().max(40).optional(),
+  consoleErrors: z.array(z.string().max(500)).max(20).optional(),
+  screenshotMediaKey: z.string().max(200).optional(),
+  sessionId: z.string().max(64).optional(),
+  packetId: z.string().max(64).optional(),
+  note: z.string().max(1000).optional(),
+});
+export type NpEvidence = z.infer<typeof npEvidenceSchema>;
+export interface NpItem {
+  id: string; kind: NpKind; title: string; body: string; area: string; severity: NpSeverity; status: NpStatus;
+  rank: number; targetVersion: string; votes: number; voted: boolean; evidence: NpEvidence; proposedFix: string;
+  origin: NpOrigin; untrusted: boolean; duplicateOf: string | null; authorId: string; authorName: string;
+  commentCount: number; rev: number; createdAt: string; updatedAt: string;
+}
+export interface NpComment { id: string; itemId: string; authorId: string; authorName: string; body: string; private: boolean; createdAt: string }
+export const npSubmitSchema = z.strictObject({
+  kind: z.enum(NP_KINDS).default("friction"),
+  title: z.string().trim().min(3).max(140),
+  body: z.string().trim().max(4000).default(""),
+  area: z.string().trim().max(80).default(""),
+  severity: z.enum(NP_SEVERITIES).default("medium"),
+  proposedFix: z.string().trim().max(8000).default(""),
+  evidence: npEvidenceSchema.default({}),
+  origin: z.enum(["human", "in-app-agent", "external-paste"]).optional(),
+});
+export const npPatchSchema = z.strictObject({
+  status: z.enum(NP_STATUSES).optional(),
+  severity: z.enum(NP_SEVERITIES).optional(),
+  area: z.string().trim().max(80).optional(),
+  kind: z.enum(NP_KINDS).optional(),
+  targetVersion: z.string().regex(/^(\d+\.\d+\.\d+)?$/).optional(),
+  duplicateOf: z.string().regex(/^NP-\d{4,}$/).nullable().optional(),
+  title: z.string().trim().min(3).max(140).optional(),
+  body: z.string().trim().max(4000).optional(),
+  proposedFix: z.string().trim().max(8000).optional(),
+  _rev: z.number().int().min(1),
+});
+export const npRankSchema = z.strictObject({ beforeId: z.string().max(16).nullable().optional(), afterId: z.string().max(16).nullable().optional() });
+export const npCommentSchema = z.strictObject({ body: z.string().trim().min(1).max(4000), private: z.boolean().optional() });
+export const npPlanSchema = z.strictObject({ body: z.string().max(60_000), _rev: z.number().int().min(0) });
+export const npPlanProposalSchema = z.strictObject({ body: z.string().max(60_000), summary: z.string().max(400) });
+export interface NpPlan { targetVersion: string; body: string; rev: number; updatedBy: string; updatedAt: string; proposal: { body: string; summary: string; by: string; at: string } | null }
+export const npBriefCreateSchema = z.strictObject({ targetVersion: z.string().regex(/^\d+\.\d+\.\d+$/), commitToRepo: z.boolean().optional() });
+export interface NpBrief { id: string; targetVersion: string; itemIds: string[]; body: string; status: "draft" | "exported"; createdBy: string; createdAt: string; exportedAt: string | null; committedPath: string | null }
+export interface NpBoard { items: NpItem[]; canReview: boolean; canMaintain: boolean; targetVersions: string[] }
+
+/* ---------------- connection modes and direct upgrade ---------------- */
+export const CONNECTION_MODES = ["standalone", "cli", "github"] as const;
+export type ConnectionMode = (typeof CONNECTION_MODES)[number];
+export const DIRECT_UPGRADE_STEPS = [
+  "check", "fetch_manifest", "verify_sig", "fetch_file", "guard_custom", "backup", "assets_session", "assets_bucket",
+  "upload_version", "probe", "awaiting_promote", "promote", "verify_live", "done", "failed", "rolled_back",
+] as const;
+export type DirectUpgradeStep = (typeof DIRECT_UPGRADE_STEPS)[number];
+export interface DirectUpgradeJob {
+  id: string; fromVersion: string; targetVersion: string; step: DirectUpgradeStep; progress: { done: number; total: number };
+  message: string; versionId: string | null; previewUrl: string | null; failedStep: string | null; startedAt: string; updatedAt: string;
+}
+export const directUpgradeStartSchema = z.strictObject({ targetVersion: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/) });
+export const directUpgradeStepSchema = z.strictObject({ jobId: z.string().max(64), promote: z.boolean().optional() });
+
+export interface ApiRoutes {
+  "POST /api/auth/reauth": { body: z.infer<typeof reauthSchema>; res: { reauthAt: string } };
+  "GET /api/settings/users/:id/caps": { res: UserCapsInfo };
+  "PUT /api/settings/users/:id/caps": { body: z.infer<typeof userCapsSchema>; res: UserCapsInfo };
+  "GET /api/me/caps": { res: { role: Role; caps: UserCap[] } };
+  "GET /api/me/tokens": { res: ApiTokenInfo[] };
+  "POST /api/me/tokens": { body: z.infer<typeof personalTokenCreateSchema>; res: ApiTokenCreated };
+  "DELETE /api/me/tokens/:id": { res: { deleted: true } };
+
+  "GET /api/memory": { res: { notes: MemoryNote[]; proposals: MemoryNote[]; canCurate: boolean } };
+  "GET /api/memory/index": { res: MemoryIndex };
+  "POST /api/memory": { body: z.input<typeof memoryInputSchema>; res: MemoryNote };
+  "PATCH /api/memory/:id": { body: z.infer<typeof memoryPatchSchema>; res: MemoryNote };
+  "POST /api/memory/:id/approve": { res: MemoryNote };
+  "DELETE /api/memory/:id": { res: { deleted: true } };
+
+  "POST /api/kb/search": { body: z.input<typeof kbSearchSchema>; res: { hits: KbHit[]; mode: "keyword" | "hybrid" } };
+  "POST /api/kb/context": { body: z.input<typeof kbContextSchema>; res: KbContext };
+  "GET /api/kb/status": { res: KbStatus };
+  "POST /api/kb/rebuild": { res: { queued: number } };
+  "POST /api/kb/drain": { res: { processed: number; remaining: number } };
+  "PUT /api/kb/settings": { body: { vectors?: boolean; leadForms?: boolean }; res: KbStatus };
+
+  "GET /api/next-pass/board": { res: NpBoard };
+  "GET /api/next-pass/items/:id": { res: { item: NpItem; comments: NpComment[] } };
+  "POST /api/next-pass/items": { body: z.input<typeof npSubmitSchema>; res: { item: NpItem; similar: Pick<NpItem, "id" | "title" | "status">[] } };
+  "PATCH /api/next-pass/items/:id": { body: z.infer<typeof npPatchSchema>; res: NpItem };
+  "POST /api/next-pass/items/:id/rank": { body: z.infer<typeof npRankSchema>; res: NpItem };
+  "POST /api/next-pass/items/:id/vote": { res: NpItem };
+  "POST /api/next-pass/items/:id/comments": { body: z.infer<typeof npCommentSchema>; res: NpComment };
+  "POST /api/next-pass/evidence": { res: { key: string } };
+  "POST /api/next-pass/similar": { body: { title: string; body?: string }; res: Pick<NpItem, "id" | "title" | "status">[] };
+  "GET /api/next-pass/plans/:version": { res: NpPlan };
+  "PUT /api/next-pass/plans/:version": { body: z.infer<typeof npPlanSchema>; res: NpPlan };
+  "POST /api/next-pass/plans/:version/proposal": { body: z.infer<typeof npPlanProposalSchema>; res: NpPlan };
+  "POST /api/next-pass/plans/:version/proposal/:decision": { res: NpPlan };
+  "GET /api/next-pass/briefs": { res: NpBrief[] };
+  "POST /api/next-pass/briefs": { body: z.infer<typeof npBriefCreateSchema>; res: NpBrief };
+  "POST /api/next-pass/items/:id/ship": { res: NpItem };
+
+  "GET /api/versions/connection": { res: { mode: ConnectionMode; experimentalDirect: boolean; cfConfigured: boolean; siteOwnedHash: string; customCode: boolean | null } };
+  "PUT /api/versions/connection": { body: { mode: ConnectionMode; experimentalDirect?: boolean }; res: { mode: ConnectionMode } };
+  "POST /api/versions/upgrade/direct": { body: z.infer<typeof directUpgradeStartSchema>; res: DirectUpgradeJob };
+  "POST /api/versions/upgrade/step": { body: z.infer<typeof directUpgradeStepSchema>; res: DirectUpgradeJob };
+  "GET /api/versions/upgrade/direct/:id": { res: DirectUpgradeJob };
 }

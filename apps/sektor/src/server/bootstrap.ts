@@ -7,8 +7,9 @@ import { ApiException } from "./http";
 import { buildSeed } from "./seed";
 import { syncManifest } from "./schemas";
 import { playbookSeedHash, playbookSeedStatements } from "./operator/playbook-seeds";
+import { queueFullIndexStatements } from "./kb/queue";
 
-const SCHEMA_VERSION = "5";
+export const SCHEMA_VERSION = "6";
 
 /** One statement per ';' once comment lines are removed. */
 const allStatements = ddl.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n").split(";").map((sql) => sql.trim()).filter(Boolean);
@@ -82,6 +83,24 @@ async function seed(env: Env): Promise<void> {
 }
 
 /**
+ * v2.4.0 data moves, each guarded by its own sektor_meta marker so it runs exactly once: old decisions become org
+ * memory, sites that already use GitHub keep the GitHub connection mode, and the knowledge index is queued in full.
+ */
+async function migrateToV6(env: Env): Promise<void> {
+  const at = now();
+  const once = (key: string) => `NOT EXISTS (SELECT 1 FROM sektor_meta WHERE key = '${key}')`;
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO sektor_memory (id, scope_key, kind, title, body, source, evidence, pinned, status, author_id, author_kind, rev, created_at, updated_at)
+      SELECT 'mem_' || id, 'org', 'decision', substr(topic, 1, 120), substr(decision, 1, 600), 'imported', '', 0, 'active', author, 'user', 1, created_at, created_at
+      FROM sektor_memory_decisions WHERE ${once("migrated:memory_decisions")}`),
+    env.DB.prepare(`INSERT OR IGNORE INTO sektor_meta (key, value) VALUES ('migrated:memory_decisions', ?1)`).bind(at),
+    env.DB.prepare(`UPDATE sektor_updater_config SET connection_mode = 'github' WHERE github_repo <> '' AND ${once("migrated:connection_mode")}`),
+    env.DB.prepare(`INSERT OR IGNORE INTO sektor_meta (key, value) VALUES ('migrated:connection_mode', ?1)`).bind(at),
+    ...queueFullIndexStatements(env, at),
+  ]);
+}
+
+/**
  * Only the finished state is remembered. Sharing the pending promise between requests would tie one visitor's
  * request to another's I/O, which Workers does not allow.
  */
@@ -98,11 +117,18 @@ export async function ensureReady(env: Env): Promise<void> {
     meta = new Map();
   }
   const bundleHash = bundleHashOf();
-  if (meta.get("schema_version") !== SCHEMA_VERSION) {
+  // One-way: an older isolate still running during a rollout or a revert never re-runs DDL or lowers the version.
+  const stored = Number(meta.get("schema_version") ?? 0);
+  if (!meta.has("schema_version") || stored < Number(SCHEMA_VERSION)) {
     await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)));
     await runGuardedAlters(env);
-    if (meta.has("schema_version")) await env.DB.prepare("UPDATE sektor_meta SET value = ?1 WHERE key = 'schema_version'").bind(SCHEMA_VERSION).run();
-    else await seed(env);
+    if (meta.has("schema_version")) {
+      await migrateToV6(env);
+      await env.DB.prepare("UPDATE sektor_meta SET value = ?1 WHERE key = 'schema_version' AND CAST(value AS INTEGER) < CAST(?1 AS INTEGER)").bind(SCHEMA_VERSION).run();
+    } else {
+      await seed(env);
+      await migrateToV6(env);
+    }
   } else if (meta.get("bundle_hash") !== bundleHash) {
     // A new deploy brought a new schema file. Manifests pushed by the CLI since the last deploy stay otherwise.
     await syncManifest(env, bundledManifest(), "Deploy", [

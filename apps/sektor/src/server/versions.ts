@@ -9,6 +9,8 @@ import {
   type RevertResult, type UpdaterConfigStatus, type UpgradeJobStatus, type UpgradePreflight, type UpgradePreflightCheck, type UpgradeJobStep, type VersionsStatus,
 } from "@sektor/core";
 import { iterations } from "./auth";
+import { SCHEMA_VERSION } from "./bootstrap";
+import { queueFullIndexStatements } from "./kb/queue";
 import { bumpVersion, newId, now, parse, rows } from "./db";
 import { ApiException, notFound, readBody, reply, type AppEnv } from "./http";
 import { randomBytes, toBase64 } from "./random";
@@ -245,6 +247,10 @@ async function readAndVerifyBackupBundle(env: Env, id: string): Promise<{ row: B
 
 function buildRestoreStatements(env: Env, bundle: BackupBundle): { statements: D1PreparedStatement[]; restoredTables: Record<string, number> } {
   const { statements, restoredTables } = restoreStatements(env, bundle.tables, RESTORE_ORDER);
+  // v2.4.0: a forgotten memory note stays forgotten, and the knowledge index is rebuilt from what was restored.
+  statements.push(env.DB.prepare("DELETE FROM sektor_memory WHERE id IN (SELECT id FROM sektor_memory_tombstones)"));
+  statements.push(env.DB.prepare("DELETE FROM sektor_kb_fts"), env.DB.prepare("DELETE FROM sektor_kb_chunks"));
+  statements.push(...queueFullIndexStatements(env, now()));
   statements.push(bumpVersion(env));
   return { statements, restoredTables };
 }
@@ -358,18 +364,32 @@ async function githubPreflight(env: Env, row: UpdaterConfigRow | null, targetVer
 
 export function registerHealth(app: Hono<AppEnv>): void {
   app.get("/api/health", async (c) => {
-    const [ping, sectorRows] = await c.env.DB.batch([
-      c.env.DB.prepare("SELECT 1 AS ok"),
-      c.env.DB.prepare("SELECT slug FROM sektor_sector_installs WHERE enabled = 1 AND archived = 0 ORDER BY slug"),
-    ]);
-    const dbOk = rows<{ ok: number }>(ping)[0]?.ok === 1;
-    const installedSectors = rows<{ slug: string }>(sectorRows).map((r) => r.slug);
+    const probe = c.req.query("probe") === "1";
+    let dbOk = false;
+    let installedSectors: string[] = [];
+    let schemaVersion = 0;
+    try {
+      const [ping, sectorRows, schemaRow] = await c.env.DB.batch([
+        c.env.DB.prepare("SELECT 1 AS ok"),
+        c.env.DB.prepare("SELECT slug FROM sektor_sector_installs WHERE enabled = 1 AND archived = 0 ORDER BY slug"),
+        c.env.DB.prepare("SELECT CAST(value AS INTEGER) AS v FROM sektor_meta WHERE key = 'schema_version'"),
+      ]);
+      dbOk = rows<{ ok: number }>(ping)[0]?.ok === 1;
+      installedSectors = rows<{ slug: string }>(sectorRows).map((r) => r.slug);
+      schemaVersion = rows<{ v: number }>(schemaRow)[0]?.v ?? 0;
+    } catch (error) {
+      // A probe against a database this code has never booted can find tables missing; report instead of failing.
+      if (!probe) throw error;
+    }
     return reply(c, "GET /api/health", {
       ok: true,
       version: APP_VERSION,
       db: dbOk ? "ok" : "error",
       installedSectors,
       pbkdf2Iters: iterations(c.env),
+      schemaVersion,
+      codeSchemaVersion: Number(SCHEMA_VERSION),
+      ...(probe ? { probe: true } : {}),
     });
   });
 }

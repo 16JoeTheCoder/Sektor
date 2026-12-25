@@ -1,8 +1,23 @@
 {
   "schemaVersion": 1,
-  "latest": "2.3.0",
-  "latestBeta": "2.3.0",
+  "latest": "2.4.0",
+  "latestBeta": "2.4.0",
   "releases": [
+    {
+      "version": "2.4.0",
+      "channel": "stable",
+      "tag": "v2.4.0",
+      "releasedAt": "2026-12-25T00:00:00Z",
+      "minCompatVersion": "2.0.0",
+      "breaking": false,
+      "notes": [
+        "Connection modes: run Sektor with no GitHub at all (Standalone), with the CLI, or with GitHub. Code tools appear only in GitHub mode.",
+        "Next Pass: a shared backlog for your next version. Anyone files friction or a fix they worked out with their own AI; reviewers rank it; maintainers export a coding-agent brief.",
+        "Memory for the whole organisation, per role and per person, with proposals, curators, forgetting and a secret filter.",
+        "Knowledge index with hybrid keyword and optional vector search, permission-checked citations and automatic context for the in-app agent.",
+        "Capabilities (backlog review, code maintain, memory curate), personal API tokens, private agent chats, and an experimental signed direct upgrade through the Cloudflare API."
+      ]
+    },
     {
       "version": "2.3.0",
       "channel": "stable",

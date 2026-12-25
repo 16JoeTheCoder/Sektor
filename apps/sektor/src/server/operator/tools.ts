@@ -24,6 +24,15 @@ import { CORE_MANIFEST, assertRepoAccess, commitRepo, loadRepoTree, readRepoFile
 import { factRefs, themeState, toFactRecords } from "../settings";
 import type { ScopeTarget } from "../tables";
 import { ensureScopeSnapshotted } from "./sessions";
+import { hasCap, renderContextBlock, type KbHit, type KbSource } from "@sektor/core";
+import { connectionMode } from "../connection";
+import { searchKnowledge } from "../kb/search";
+import { forgetMemory, listMemory, supersedeMemory, writeMemory } from "../memory";
+import { addComment, getItem, listComments, loadBoard, proposePlan, submitItem } from "../../sectors/next-pass/service";
+import type { Principal } from "../http";
+
+/** The user's own words asked the agent to remember something (the only time it may write user memory directly). */
+export const userAskedToRemember = (text: string | undefined) => Boolean(text && /\b(remember|don'?t forget|note (that|this)|keep in mind|from now on)\b/i.test(text));
 
 const toolRequestSchema = z.strictObject({
   call: z.strictObject({ name: z.string().max(40), args: z.record(z.string(), z.unknown()) }),
@@ -34,6 +43,9 @@ const toolRequestSchema = z.strictObject({
   branch: z.string().regex(/^[a-z0-9-]{1,48}$/).nullable().optional(),
   /** The open turn checkpoint; the first mutating call per scope captures only the rows it touches. */
   turnId: z.string().max(64).optional(),
+  /** v2.4.0: the user's message for this turn (memory.remember needs the user's own ask) and whether the turn saw untrusted text. */
+  userText: z.string().max(8000).optional(),
+  tainted: z.boolean().optional(),
 });
 
 type Json = Record<string, unknown>;
@@ -93,6 +105,7 @@ export function registerTools(app: Hono<AppEnv>): void {
     const args = body.call.args;
     const action = s(args.action);
     // The GitHub token is decrypted only for repo calls; every other tool skips that D1 read and AES decrypt.
+    if (name === "repo_code" && (await connectionMode(c.env)) !== "github") throw new ApiException("FORBIDDEN", "Code tools need the GitHub connection mode. File the change in Next Pass instead.");
     const repo = name === "repo_code" ? await repoConfig(c.env) : null;
     const policy: PolicyContext = {
       allowDirectMainCommit: repo?.allowDirectMainCommit ?? false, allowCorePathEdits: repo?.allowCorePathEdits ?? false,
@@ -106,7 +119,11 @@ export function registerTools(app: Hono<AppEnv>): void {
       c.set("audit", { action: `operator.${name}.${action}`, target: s(args.slug) || s(args.sku) || s(args.id) || s(args.path) || name, keys: args });
     }
 
-    const { result, status } = await runTool(app, c, name, action, args, body.branch ?? null);
+    // Knowledge, memory and backlog calls run as the agent: it never inherits human-only powers, and a tainted turn proposes.
+    const agent = { ...principal, actor: "agent", tainted: body.tainted === true } as Principal;
+    const { result, status } = name === "recall" || name === "memory" || name === "backlog"
+      ? await runKnowledgeTool(c.env, agent, name, action, args, userAskedToRemember(body.userText))
+      : await runTool(app, c, name, action, args, body.branch ?? null);
     const focus = deriveAgentFocusTarget(name, args, status ?? (permission.risk === "read" ? "reading" : "applied"));
     return reply(c, "POST /api/operator/tool", { result: compactToolResult(result), focus, risk: permission.risk });
   });
@@ -366,5 +383,59 @@ async function runTool(app: Hono<AppEnv>, c: AppContext, name: string, action: s
     }
     default:
       throw new ApiException("BAD_REQUEST", `${name} has no action "${action}". preview_inspect and plan run in your browser.`);
+  }
+}
+
+/* ---------------- v2.4.0: recall, memory, backlog ---------------- */
+async function runKnowledgeTool(env: Env, agent: Principal, name: string, action: string, args: Json, userAsked: boolean): Promise<{ result: unknown; status?: AgentFocusTarget["status"] }> {
+  switch (`${name}.${action}`) {
+    case "recall.search":
+    case "recall.get": {
+      const sources = Array.isArray(args.sources) ? (args.sources.filter((x) => typeof x === "string") as KbSource[]) : undefined;
+      const k = Math.min(20, Math.max(1, n(args.k) ?? 8));
+      const tag = s(args.tag);
+      const found = await searchKnowledge(env, agent, { query: s(args.query) || tag, sources, k, budgetTokens: 2400, pinnedTags: tag ? [tag] : undefined });
+      let hits: KbHit[] = found.hits;
+      // Code is never indexed: GitHub-mode maintainers get a live repository search instead.
+      if (action === "search" && s(args.query) && (!sources || sources.includes("code")) && hasCap(agent, "code.maintain") && (await connectionMode(env)) === "github") {
+        const repo = await searchRepo(env, s(args.query), "", 8).catch(() => null);
+        if (repo) hits = hits.concat(repo.matches.map((m) => ({ tag: `[c:${m.path}:${m.line}]`, source: "code" as const, sourceId: `${m.path}:${m.line}`, title: m.path, text: m.text, author: null, untrusted: false, score: 0, tokens: Math.ceil(m.text.length / 4) })));
+      }
+      return { result: { mode: found.mode, context: renderContextBlock(hits), tags: hits.map((h) => h.tag) } };
+    }
+    case "memory.list": return { result: (await listMemory(env, agent, { limit: 40 })).map(({ id, scope, kind, title, body, pinned }) => ({ id, scope, kind, title, body, pinned })) };
+    case "memory.search": return { result: (await listMemory(env, agent, { query: s(args.query), limit: 20 })).map(({ id, scope, kind, title, body }) => ({ id, scope, kind, title, body })) };
+    case "memory.remember": {
+      const note = await writeMemory(env, agent, { scope: "user", kind: (s(args.kind) || "fact") as "fact", title: s(args.title), body: s(args.body) }, { userAsked });
+      return { result: { id: note.id, status: note.status, scope: note.scope } };
+    }
+    case "memory.propose": {
+      const scope = s(args.scope) || "org";
+      const note = await writeMemory(env, agent, { scope: scope as "org", kind: (s(args.kind) || "fact") as "fact", title: s(args.title), body: s(args.body) });
+      return { result: { id: note.id, status: note.status, scope: note.scope } };
+    }
+    case "memory.supersede": {
+      const note = await supersedeMemory(env, agent, s(args.id), { scope: "user", kind: (s(args.kind) || "fact") as "fact", title: s(args.title), body: s(args.body) }, { userAsked });
+      return { result: { id: note.id, status: note.status } };
+    }
+    case "memory.forget": await forgetMemory(env, agent, s(args.id)); return { result: { forgotten: s(args.id) } };
+    case "backlog.list": {
+      const board = await loadBoard(env, agent, { status: s(args.status) || undefined });
+      return { result: board.items.slice(0, 40).map(({ id, title, status, severity, area, votes, targetVersion, untrusted }) => ({ id, title, status, severity, area, votes, targetVersion, untrusted })) };
+    }
+    case "backlog.get": {
+      const item = await getItem(env, agent, s(args.id));
+      return { result: { item, comments: (await listComments(env, agent, item)).slice(-10) } };
+    }
+    case "backlog.submit": {
+      const made = await submitItem(env, agent, { title: s(args.title), body: s(args.body), kind: (s(args.kind) || "friction") as "friction", area: s(args.area), proposedFix: s(args.proposedFix) }, "in-app-agent");
+      return { result: { id: made.item.id, status: made.item.status, similar: made.similar } };
+    }
+    case "backlog.comment": return { result: await addComment(env, agent, s(args.id), s(args.comment)) };
+    case "backlog.propose_plan_edit": {
+      const plan = await proposePlan(env, agent, s(args.targetVersion), s(args.plan), s(args.summary) || "Agent plan edit");
+      return { result: { targetVersion: plan.targetVersion, proposalPending: Boolean(plan.proposal) } };
+    }
+    default: throw new ApiException("BAD_REQUEST", `${name} has no action "${action}".`);
   }
 }

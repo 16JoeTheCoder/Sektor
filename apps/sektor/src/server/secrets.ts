@@ -9,6 +9,16 @@ export interface SektorEnvVars {
   SEKTOR_MOCK_LLM?: string;
   SEKTOR_MOCK_SYNC?: string;
   SEKTOR_MOCK_GITHUB?: string;
+  /** v2.4.0: deterministic fake embeddings and an in-isolate vector store, for tests. */
+  SEKTOR_MOCK_AI?: string;
+  /** v2.4.0: fake Cloudflare API for the direct upgrade engine, for tests. */
+  SEKTOR_MOCK_CF?: string;
+  /** v2.4.0: test-only extra release public key (base64 raw Ed25519), accepted only with SEKTOR_MOCK_CF=1. */
+  SEKTOR_TEST_RELEASE_KEY?: string;
+  /** Mock mode only: where the fixture release is served (e.g. http://127.0.0.1:8799). */
+  SEKTOR_RELEASE_BASE?: string;
+  /** v2.4.0: override the embedding model id. */
+  SEKTOR_EMBED_MODEL?: string;
 }
 export const envString = (env: Env, key: keyof SektorEnvVars): string | undefined =>
   (env as Env & SektorEnvVars)[key]?.trim() || undefined;

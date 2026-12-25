@@ -1,5 +1,5 @@
 import {
-  OPERATOR_LOOP_LIMIT, buildOperatorSystemPrompt, classifyOperatorCall, deriveAgentFocusTarget, evaluateOperatorPermission, isOperatorTool, nextOperatorMode, readOperatorPlan,
+  OPERATOR_LOOP_LIMIT, buildOperatorSystemPrompt, renderContextBlock, classifyOperatorCall, deriveAgentFocusTarget, evaluateOperatorPermission, isOperatorTool, nextOperatorMode, readOperatorPlan,
   type AgentFocusTarget, type InspectResultMessage, type OperatorMessage, type OperatorMode, type OperatorPlan, type OperatorSession, type OperatorStreamEvent,
   type OperatorToolCall, type PolicyContext, type RepoConfigStatus,
 } from "@sektor/core";
@@ -110,7 +110,9 @@ export function useOperator({ stage, profileId, model, locale, defaultLocale, br
   const approvalResolver = useRef<((choice: ApprovalChoice) => void) | null>(null);
   const repo = useRef<RepoConfigStatus | null>(null);
   const brief = useRef("");
-  const turn = useRef<{ id: string; touched: Set<string>; steps: number } | null>(null);
+  const turn = useRef<{ id: string; touched: Set<string>; steps: number; userText: string; context: string; tainted: boolean } | null>(null);
+  const memIndex = useRef("");
+  const code = useRef<boolean>(false);
 
   const patch = useCallback((change: Partial<OperatorState> | ((prev: OperatorState) => Partial<OperatorState>)) => {
     const prev = live.current;
@@ -122,6 +124,8 @@ export function useOperator({ stage, profileId, model, locale, defaultLocale, br
   useEffect(() => {
     api("GET /api/repo/config").then((config) => { repo.current = config; }).catch(() => {});
     api("GET /api/agents/overview").then((overview) => { brief.current = overview.briefPreview; }).catch(() => {});
+    api("GET /api/versions/connection").then((conn) => { code.current = conn.mode === "github"; }).catch(() => {});
+    api("GET /api/memory/index").then((index) => { memIndex.current = index.text ?? ""; }).catch(() => {});
   }, []);
 
   const openSession = useCallback(async (id: string | null) => {
@@ -186,7 +190,9 @@ export function useOperator({ stage, profileId, model, locale, defaultLocale, br
     }
     try {
       // The server returns {before, after} for update_section, so there is no pre-fetch of the page.
-      const out = await api("POST /api/operator/tool", { body: { call: { name: call.name, args: call.args }, mode: live.current.mode, approved, branch, ...(turn.current ? { turnId: turn.current.id } : {}) } });
+      const out = await api("POST /api/operator/tool", { body: { call: { name: call.name, args: call.args }, mode: live.current.mode, approved, branch, ...(turn.current ? { turnId: turn.current.id, userText: turn.current.userText.slice(0, 8000), tainted: turn.current.tainted } : {}) } });
+      // A turn that has read untrusted text (viewer or outside-agent chunks) proposes instead of writing shared memory.
+      if (turn.current && call.name === "recall" && JSON.stringify(out.result).includes("UNTRUSTED")) turn.current.tainted = true;
       patch({ focus: out.focus });
       const key = touchedOf(call);
       if (key && out.risk !== "read") turn.current?.touched.add(key);
@@ -215,7 +221,7 @@ export function useOperator({ stage, profileId, model, locale, defaultLocale, br
       current.steps += 1;
       const history = live.current.messages.filter((m) => !m.pending && !m.rewound && (m.role !== "assistant" || m.text || m.toolCalls?.length)).slice(-60)
         .map((m) => ({ role: m.role, text: m.text.slice(0, 20_000), ...(m.toolCalls?.length ? { toolCalls: m.toolCalls } : {}), ...(m.toolCallId ? { toolCallId: m.toolCallId } : {}), ...(m.toolName ? { toolName: m.toolName } : {}) }));
-      const system = buildOperatorSystemPrompt({ brief: brief.current, mode: live.current.mode, locale, defaultLocale, branch, target, allowDirectMainCommit: repo.current?.allowDirectMainCommit ?? false });
+      const system = buildOperatorSystemPrompt({ brief: brief.current, mode: live.current.mode, locale, defaultLocale, branch, target, allowDirectMainCommit: repo.current?.allowDirectMainCommit ?? false, codeAccess: code.current, memoryIndex: memIndex.current, context: current.context });
       const assistantId = uid();
       setMessages((prev) => [...prev, { id: assistantId, role: "assistant", text: "", thinking: "", toolCalls: [], turnId: current.id, at: now(), pending: true, startedAt: Date.now() }]);
       const calls: OperatorToolCall[] = [];
@@ -306,7 +312,9 @@ export function useOperator({ stage, profileId, model, locale, defaultLocale, br
     try {
       const session = await ensureSession(trimmed);
       const begun = await api("POST /api/operator/checkpoints/begin", { body: { sessionId: session.id } });
-      turn.current = { id: begun.turnId, touched: new Set(), steps: 0 };
+      // Auto-context: the best few chunks this user may read, fetched once per turn (keyword search costs no AI quota).
+      const ctx = await api("POST /api/kb/context", { body: { query: trimmed.slice(0, 4000), ...(target ? { focus: target } : {}) } }).catch(() => null);
+      turn.current = { id: begun.turnId, touched: new Set(), steps: 0, userText: trimmed, context: ctx ? renderContextBlock(ctx.hits) : "", tainted: ctx?.tainted ?? false };
       setMessages((prev) => [...prev, { id: uid(), role: "user", text: target ? `${trimmed}\n\nTarget: ${target}` : trimmed, turnId: begun.turnId, at: now() }]);
       abort.current = new AbortController();
       await loop(abort.current.signal);

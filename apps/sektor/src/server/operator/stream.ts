@@ -3,10 +3,11 @@
  * tool loop on the server). Translates to Anthropic, OpenAI-compatible (OpenAI, OpenCode Go, OpenRouter, custom)
  * and Gemini, and normalizes their SSE into OperatorStreamEvent frames.
  */
+import { codeAccess } from "../connection";
 import type { Hono } from "hono";
 import { z } from "zod";
 import {
-  geminiToolList, OPERATOR_TOOL_SCHEMAS, openAiToolList, operatorStreamSchema, isOperatorTool,
+  geminiToolList, OPERATOR_TOOL_SCHEMAS, operatorToolsFor, type OperatorToolSchema, openAiToolList, operatorStreamSchema, isOperatorTool,
   type OperatorStreamEvent, type OperatorToolCall,
 } from "@sektor/core";
 import { ApiException, readBody, type AppEnv } from "../http";
@@ -20,7 +21,7 @@ type Msg = StreamBody["messages"][number];
 export interface ProviderRequest { url: string; headers: Record<string, string>; body: Record<string, unknown> }
 
 /** Pure translation of one turn into the provider's HTTP request. Exported for the request preview and tests. */
-export function buildProviderRequest(profile: Pick<ProfileRow, "provider" | "model" | "base_url" | "wire" | "max_tokens">, body: StreamBody, key: string): ProviderRequest {
+export function buildProviderRequest(profile: Pick<ProfileRow, "provider" | "model" | "base_url" | "wire" | "max_tokens">, body: StreamBody, key: string, toolList: readonly OperatorToolSchema[] = OPERATOR_TOOL_SCHEMAS): ProviderRequest {
   const base = profile.base_url.replace(/\/+$/, "");
   const { messages, system } = body;
   if (profile.wire === "anthropic") {
@@ -42,7 +43,7 @@ export function buildProviderRequest(profile: Pick<ProfileRow, "provider" | "mod
     return {
       url: `${base}/messages`,
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: { model: profile.model, max_tokens: profile.max_tokens, system, messages: out, stream: true, ...(body.tools ? { tools: OPERATOR_TOOL_SCHEMAS } : {}) },
+      body: { model: profile.model, max_tokens: profile.max_tokens, system, messages: out, stream: true, ...(body.tools ? { tools: toolList } : {}) },
     };
   }
   if (profile.wire === "gemini") {
@@ -62,7 +63,7 @@ export function buildProviderRequest(profile: Pick<ProfileRow, "provider" | "mod
     return {
       url: `${base}/models/${encodeURIComponent(profile.model)}:streamGenerateContent?alt=sse`,
       headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: profile.max_tokens }, ...(body.tools ? { tools: geminiToolList() } : {}) },
+      body: { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: profile.max_tokens }, ...(body.tools ? { tools: geminiToolList(toolList) } : {}) },
     };
   }
   // OpenAI-compatible chat completions.
@@ -82,7 +83,7 @@ export function buildProviderRequest(profile: Pick<ProfileRow, "provider" | "mod
   return {
     url: `${base}/chat/completions`,
     headers,
-    body: { model: profile.model, messages: out, stream: true, stream_options: { include_usage: true }, max_tokens: profile.max_tokens, ...(body.tools ? { tools: openAiToolList(), tool_choice: "auto" } : {}) },
+    body: { model: profile.model, messages: out, stream: true, stream_options: { include_usage: true }, max_tokens: profile.max_tokens, ...(body.tools ? { tools: openAiToolList(toolList), tool_choice: "auto" } : {}) },
   };
 }
 
@@ -292,11 +293,12 @@ export function registerStream(app: Hono<AppEnv>): void {
     const { enabledModels, defaultModel } = profileModels(stored);
     if (body.model && !enabledModels.includes(body.model)) throw new ApiException("BAD_REQUEST", `"${body.model}" is not enabled for ${stored.name}. Enable it in Settings → AI Providers.`);
     const row: ProfileRow = { ...stored, model: body.model ?? defaultModel };
-    const request = buildProviderRequest(row, body, key);
+    const toolList = operatorToolsFor(await codeAccess(c.env));
+    const request = buildProviderRequest(row, body, key, toolList);
     if (preview) {
       // Lets the admin (and Gate 3) inspect the outbound request with the key redacted.
       const redacted = Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name, /key|authorization/i.test(name) ? (value ? "[redacted]" : "") : value]));
-      return c.json({ ok: true, data: { url: request.url, headers: redacted, model: row.model, provider: row.provider, toolCount: body.tools ? OPERATOR_TOOL_SCHEMAS.length : 0 } });
+      return c.json({ ok: true, data: { url: request.url, headers: redacted, model: row.model, provider: row.provider, toolCount: body.tools ? toolList.length : 0 } });
     }
     if (!key) throw new ApiException("BAD_REQUEST", `The provider "${row.name}" has no API key yet.`);
     const upstream = await safeFetch(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(request.body) }, 120_000, "Provider URL").catch((error: unknown) => {

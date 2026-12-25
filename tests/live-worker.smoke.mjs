@@ -1,5 +1,5 @@
-// Gate 1 (build purity, core boundary) and Gate 2 (backend UX, 18 Sectors, stock, webhooks, templates, themes, i18n)
-// against the real built Worker (Sektor v2.3.0).
+// Gate 1 (build purity, core boundary) and Gate 2 (backend UX, 19 Sectors, stock, webhooks, templates, themes, i18n)
+// against the real built Worker (Sektor v2.4.0).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -87,7 +87,7 @@ await withWorker(async ({ base, log }) => {
 
   await check("core boundary: every sektor.core-files.json path exists, props.ts exports intact, PBKDF2 25000, MIT OR Apache-2.0", () => {
     const manifest = JSON.parse(readFileSync(join(root, "sektor.core-files.json"), "utf8"));
-    assert.equal(manifest.version, "2.3.0");
+    assert.equal(manifest.version, "2.4.0");
     for (const entry of [...manifest.corePaths, ...manifest.siteOwnedPaths]) {
       assert.ok(existsSync(join(root, entry.replace(/\/\*\*$/, ""))), `missing ${entry}`);
     }
@@ -99,16 +99,16 @@ await withWorker(async ({ base, log }) => {
     for (const pkg of ["package.json", "apps/sektor/package.json", "packages/core/package.json", "packages/cli/package.json"]) {
       const json = JSON.parse(readFileSync(join(root, pkg), "utf8"));
       assert.equal(json.license, "MIT OR Apache-2.0", pkg);
-      assert.equal(json.version, "2.3.0", pkg);
+      assert.equal(json.version, "2.4.0", pkg);
     }
     execFileSync("node", [join(root, "scripts/hash-registry.mjs"), "--check"], { cwd: root });
   });
 
   console.log("Gate 2 — Health, Auth & RBAC");
-  await check("GET /api/health returns 200 with v2.3.0 and PBKDF2 25000", async () => {
+  await check("GET /api/health returns 200 with v2.4.0 and PBKDF2 25000", async () => {
     const h = await good("GET", "/api/health", undefined, { auth: false });
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.3.0");
+    assert.equal(h.version, "2.4.0");
     assert.equal(h.db, "ok");
     assert.equal(h.pbkdf2Iters, 25000);
     assert.ok(Array.isArray(h.installedSectors));
@@ -299,7 +299,7 @@ await withWorker(async ({ base, log }) => {
   console.log("Sectors (Tier 1 Runtime & Tier 2 Code)");
   await check("Tier 1 product-catalogue: registry, detail, install, SKU CRUD, public API, soft uninstall & lossless reinstall", async () => {
     const reg = await good("GET", "/api/sectors/registry");
-    assert.equal(reg.sectors.length, 18);
+    assert.equal(reg.sectors.length, 19);
     const detail = await good("GET", "/api/sectors/registry/product-catalogue");
     assert.equal(detail.tier, "runtime");
     assert.equal(detail.installed, false);
@@ -383,8 +383,8 @@ await withWorker(async ({ base, log }) => {
   console.log("Themes, Auto-Updater, R2 Backups & Atomic Revert");
   await check("versions status reports mock update, encrypted config hides secrets, backup/download/SHA-256, upgrade & atomic revert preserve owner session", async () => {
     const status = await good("GET", "/api/versions/status");
-    assert.equal(status.currentVersion, "2.3.0");
-    assert.equal(status.latestVersion, "2.4.0");
+    assert.equal(status.currentVersion, "2.4.0");
+    assert.equal(status.latestVersion, "2.5.0");
     assert.equal(status.updateAvailable, true);
     assert.equal(status.pbkdf2Iters, 25000);
 
@@ -414,7 +414,7 @@ await withWorker(async ({ base, log }) => {
     assert.equal((await call("GET", "/api/versions/backups/bad..id/download")).status, 400);
 
     // Upgrade -> creates pre-upgrade backup + compat check + manual_required
-    const job = await good("POST", "/api/versions/upgrade", { targetVersion: "2.4.0" });
+    const job = await good("POST", "/api/versions/upgrade", { targetVersion: "2.5.0" });
     assert.equal(job.status, "manual_required");
     assert.ok(job.backupId);
     assert.match(job.manualCommand ?? "", /sektor upgrade/);
@@ -456,17 +456,18 @@ await withWorker(async ({ base, log }) => {
   });
 
   console.log("v2.2 — 18 Sectors, Templates, Stock, Webhooks, Redirects, Themes, Sidebar & i18n");
-  await check("registry returns 18 Sectors; all 4 Tier 2 code Sectors are 404 before install and work after install", async () => {
+  await check("registry returns 19 Sectors; all 5 Tier 2 code Sectors are 404 before install and work after install", async () => {
     const reg = await good("GET", "/api/sectors/registry");
-    assert.equal(reg.sectors.length, 18);
+    assert.equal(reg.sectors.length, 19);
     const code = reg.sectors.filter((s) => s.tier === "code").map((s) => s.slug).sort();
-    assert.deepEqual(code, ["lead-forms", "redirects-manager", "stock-manager", "webhooks-automation"]);
+    assert.deepEqual(code, ["lead-forms", "next-pass", "redirects-manager", "stock-manager", "webhooks-automation"]);
     assert.ok(reg.sectors.every((s) => s.codeAvailable && s.compatible), "every Sector installable");
     const probes = {
       "stock-manager": () => call("GET", "/api/sectors/stock-manager/items"),
       "lead-forms": () => call("POST", "/api/sectors/lead-forms/submit", { name: "Ada", email: "ada@example.test", message: "Hi" }, { auth: false }),
       "redirects-manager": () => call("GET", "/api/sectors/redirects-manager/rules"),
       "webhooks-automation": () => call("GET", "/api/sectors/webhooks-automation/hooks"),
+      "next-pass": () => call("GET", "/api/next-pass/board"),
     };
     for (const [slug, probe] of Object.entries(probes)) assert.equal((await probe()).status, 404, `${slug} before install`);
     for (const slug of Object.keys(probes)) assert.equal((await good("POST", `/api/sectors/install/${slug}`, { pinned: true })).tier, "code");
@@ -731,4 +732,4 @@ await withWorker(async ({ base, log }) => {
   });
 
   console.log(`\nGates 1+2 passed: ${passed} checks. Brief: ${briefTokens} tokens.`);
-}, { vars: { SEKTOR_MOCK_LATEST_VERSION: "2.4.0", SEKTOR_MOCK_SYNC: "1" } });
+}, { vars: { SEKTOR_MOCK_LATEST_VERSION: "2.5.0", SEKTOR_MOCK_SYNC: "1" } });

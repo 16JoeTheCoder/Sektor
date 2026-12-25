@@ -1,4 +1,4 @@
-// Gate 4: 5-turn live agent stress test against POST /mcp: exact five tools, L0 <= 380 with all 18 Sectors
+// Gate 4: 5-turn live agent stress test against POST /mcp: exact five tools, L0 <= 380 with all 19 Sectors
 // and stock installed, one scoped bearer reading and dry-run committing the repo, editing, restocking, publishing, rolling back.
 import assert from "node:assert/strict";
 import { withWorker } from "./harness.mjs";
@@ -24,7 +24,7 @@ await withWorker(async ({ base }) => {
   const cookie = login.res.headers.get("set-cookie").split(";")[0];
 
   const registry = (await api("GET", "/api/sectors/registry", undefined, cookie)).json.data.sectors;
-  assert.equal(registry.length, 18);
+  assert.equal(registry.length, 19);
   for (const s of registry) assert.equal((await api("POST", `/api/sectors/install/${s.slug}`, {}, cookie)).json.ok, true, s.slug);
   assert.equal((await api("POST", "/api/sectors/stock-manager/items", { sku: "KAI-MCP-001", name: "Fleet Pro 215/60 R16", qty: 3, lowStockThreshold: 5 }, cookie)).status, 201);
 
@@ -53,8 +53,8 @@ await withWorker(async ({ base }) => {
   console.log("Gate 4 — 5-Turn Live AI Agent MCP Stress Test");
 
   let l0Tokens = 0;
-  await step("Turn 1: initialize, tools/list === exact 5 tools, site_brief L0 <= 380 tok with 18 Sectors and stock installed", async () => {
-    const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "gate4-agent", version: "2.3.0" } });
+  await step("Turn 1: initialize, tools/list === exact 5 tools, site_brief L0 <= 380 tok with 19 Sectors and stock installed", async () => {
+    const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "gate4-agent", version: "2.4.0" } });
     assert.ok(init.json.result?.serverInfo);
     const list = await rpc("tools/list", {});
     assert.deepEqual(list.json.result.tools.map((t) => t.name), ["site_brief", "cms_read", "cms_patch", "cms_verify", "cms_memory"]);
@@ -67,7 +67,7 @@ await withWorker(async ({ base }) => {
     assert.ok(l0Tokens > 0 && l0Tokens <= 380, `L0 brief exceeded budget: ${l0Tokens} tokens`);
     assert.match(briefText, /product-catalogue|sectors/i, "site_brief should reflect installed sectors");
     assert.match(briefText, /Stock/);
-    console.log(`       (L0 brief with 18 Sectors installed: ${l0Tokens} / 380 tokens)`);
+    console.log(`       (L0 brief with 19 Sectors installed: ${l0Tokens} / 380 tokens)`);
   });
 
   let homeRev = 0;
@@ -199,7 +199,7 @@ await withWorker(async ({ base }) => {
     assert.ok(!factCascade.result.isError, JSON.stringify(factCascade.result));
     const afterFact = await fetch(`${base}/`).then((r) => r.text());
     assert.match(afterFact, /2\.3\.0-agent/);
-    await callTool("cms_memory", { action: "update_fact", key: "version", value: "2.3.0" });
+    await callTool("cms_memory", { action: "update_fact", key: "version", value: "2.4.0" });
 
     // Roll back the published headline edit (roll back both Turn 4 & Turn 3 snapshots if distinct)
     const sessions = await callTool("cms_memory", { action: "flight_sessions", limit: 10 });

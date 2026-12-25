@@ -1,8 +1,9 @@
 /** Users, sessions, API tokens and request authentication. */
 import type { Hono, MiddlewareHandler } from "hono";
 import {
-  loginSchema, passwordResetSchema, setupSchema, sha256Hex, tokenCreateSchema, userCreateSchema,
-  type ApiTokenInfo, type AuthUser, type Role, type TokenScope,
+  canDo, loginSchema, passwordResetSchema, personalTokenCreateSchema, reauthSchema, setupSchema, sha256Hex, tokenCreateSchema, USER_CAPS,
+  userCapsSchema, userCreateSchema,
+  type ApiTokenInfo, type AuthUser, type Role, type TokenScope, type UserCap,
 } from "@sektor/core";
 import { ensureReady } from "./bootstrap";
 import { newId, now, parse, readCookie } from "./db";
@@ -20,6 +21,11 @@ interface UserRow {
 }
 const toUser = (row: Omit<UserRow, "pw_hash" | "pw_salt" | "pw_iters">): AuthUser =>
   ({ id: row.id, email: row.email, name: row.name, role: row.role, createdAt: row.created_at, lastLoginAt: row.last_login_at });
+
+interface TokenRow { id: string; name: string; prefix: string; scopes: string; created_at: string; last_used_at: string | null; owner_user_id: string | null }
+const toTokenInfo = (row: TokenRow): ApiTokenInfo => ({
+  id: row.id, name: row.name, prefix: row.prefix, scopes: parse(row.scopes), createdAt: row.created_at, lastUsedAt: row.last_used_at, ownerUserId: row.owner_user_id,
+});
 
 /* ---------------------------- passwords ---------------------------- */
 
@@ -66,12 +72,23 @@ function setCookie(c: AppContext, value: string, maxAge: number): void {
 }
 
 export async function sessionUser(env: Env, request: Request): Promise<AuthUser | null> {
+  return (await sessionWithCaps(env, request))?.user ?? null;
+}
+
+const parseCaps = (raw: string | null | undefined): UserCap[] =>
+  (raw ?? "").split(",").filter((cap): cap is UserCap => (USER_CAPS as readonly string[]).includes(cap));
+
+/** One query: the session's user, their capabilities and when they last re-entered their password. */
+export async function sessionWithCaps(env: Env, request: Request): Promise<{ user: AuthUser; caps: UserCap[]; reauthAt: string | null; tokenHash: string } | null> {
   const token = readCookie(request, COOKIE);
   if (!token || !/^[\w-]{40,64}$/.test(token)) return null;
+  const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    "SELECT u.id, u.email, u.name, u.role, u.created_at, u.last_login_at FROM sektor_sessions s JOIN sektor_users u ON u.id = s.user_id WHERE s.token_hash = ?1 AND s.expires_at > ?2",
-  ).bind(await sha256Hex(token), now()).first<UserRow>();
-  return row ? toUser(row) : null;
+    `SELECT u.id, u.email, u.name, u.role, u.created_at, u.last_login_at, s.reauth_at,
+       (SELECT group_concat(cap) FROM sektor_user_caps WHERE user_id = u.id) AS caps
+     FROM sektor_sessions s JOIN sektor_users u ON u.id = s.user_id WHERE s.token_hash = ?1 AND s.expires_at > ?2`,
+  ).bind(tokenHash, now()).first<UserRow & { caps: string | null; reauth_at: string | null }>();
+  return row ? { user: toUser(row), caps: parseCaps(row.caps), reauthAt: row.reauth_at, tokenHash } : null;
 }
 
 function bearer(request: Request): string | null {
@@ -80,14 +97,26 @@ function bearer(request: Request): string | null {
 
 async function tokenPrincipal(c: AppContext, token: string): Promise<Principal | null> {
   if (!/^sk_live_[\w-]{43}$/.test(token)) return null;
-  const row = await c.env.DB.prepare("SELECT id, name, scopes, last_used_at FROM sektor_api_tokens WHERE token_hash = ?1")
-    .bind(await sha256Hex(token)).first<{ id: string; name: string; scopes: string; last_used_at: string | null }>();
+  const row = await c.env.DB.prepare(`SELECT t.id, t.name, t.scopes, t.last_used_at, t.owner_user_id, u.role AS owner_role,
+      (SELECT group_concat(cap) FROM sektor_user_caps WHERE user_id = t.owner_user_id) AS caps
+    FROM sektor_api_tokens t LEFT JOIN sektor_users u ON u.id = t.owner_user_id WHERE t.token_hash = ?1`)
+    .bind(await sha256Hex(token)).first<{ id: string; name: string; scopes: string; last_used_at: string | null; owner_user_id: string | null; owner_role: Role | null; caps: string | null }>();
   if (!row) return null;
+  // A personal token whose user was deleted is dead.
+  if (row.owner_user_id && !row.owner_role) return null;
   // At most one write an hour per token keeps busy agents from spending the daily D1 write allowance.
   if (!row.last_used_at || Date.now() - Date.parse(row.last_used_at) > 3_600_000) {
     defer(c, c.env.DB.prepare("UPDATE sektor_api_tokens SET last_used_at = ?1 WHERE id = ?2").bind(now(), row.id).run());
   }
-  return { kind: "token", id: row.id, role: "editor", label: row.name, scopes: parse<TokenScope[]>(row.scopes) };
+  return {
+    kind: "token", id: row.id, role: row.owner_role ?? "editor", label: row.name, scopes: parse<TokenScope[]>(row.scopes),
+    caps: row.owner_user_id ? parseCaps(row.caps) : [], ownerUserId: row.owner_user_id,
+  };
+}
+
+/** admin:write is a superset of the two narrow v2.4.0 scopes; every other scope must be granted by name. */
+export function tokenHasScope(scopes: readonly TokenScope[], scope: TokenScope): boolean {
+  return scopes.includes(scope) || ((scope === "backlog:write" || scope === "kb:read") && scopes.includes("admin:write"));
 }
 
 const isMutation = (method: string) => !["GET", "HEAD", "OPTIONS"].includes(method);
@@ -116,24 +145,41 @@ export function internalRequest(url: string, init: RequestInit, principal: Princ
 export async function authenticate(c: AppContext, scope: TokenScope): Promise<Principal> {
   const internal = internalPrincipals.get(c.req.raw);
   if (internal) {
-    if (internal.kind === "token" && !internal.scopes.includes(scope)) throw new ApiException("FORBIDDEN", `This token needs the ${scope} scope.`);
+    if (internal.kind === "token" && !tokenHasScope(internal.scopes, scope)) throw new ApiException("FORBIDDEN", `This token needs the ${scope} scope.`);
     return internal;
   }
   const token = bearer(c.req.raw);
   if (token) {
     const principal = await tokenPrincipal(c, token);
     if (!principal) throw new ApiException("UNAUTHORIZED", "This token is not valid.");
-    if (principal.kind === "token" && !principal.scopes.includes(scope)) throw new ApiException("FORBIDDEN", `This token needs the ${scope} scope.`);
+    if (principal.kind === "token" && !tokenHasScope(principal.scopes, scope)) throw new ApiException("FORBIDDEN", `This token needs the ${scope} scope.`);
     return principal;
   }
-  const user = await sessionUser(c.env, c.req.raw);
-  if (!user) throw new ApiException("UNAUTHORIZED", "Sign in to continue.");
+  const session = await sessionWithCaps(c.env, c.req.raw);
+  if (!session) throw new ApiException("UNAUTHORIZED", "Sign in to continue.");
+  const { user, caps } = session;
   if (isMutation(c.req.method)) requireSameOrigin(c.req.raw, true);
-  return { kind: "user", id: user.id, role: user.role, label: user.name, user };
+  return { kind: "user", id: user.id, role: user.role, label: user.name, user, caps, actor: "human" };
 }
 
 /** Addresses outside this list are 404 for everyone, signed in or not. */
-const KNOWN_API = /^\/api\/(?:auth|tokens|dashboard|modules|pages|schemas|media|blog|settings|agents|public|sectors|versions|health|operator|alerts|repo|seo)(?:\/|$)/;
+const KNOWN_API = /^\/api\/(?:auth|tokens|dashboard|modules|pages|schemas|media|blog|settings|agents|public|sectors|versions|health|operator|alerts|repo|seo|memory|kb|next-pass|me)(?:\/|$)/;
+
+/** v2.4.0: routes that accept a narrow token scope instead of admin:write. Everything else needs admin:write. */
+const ROUTE_SCOPES: [RegExp, TokenScope][] = [
+  [/^\/api\/next-pass(?:\/|$)/, "backlog:write"],
+  [/^\/api\/kb\/(?:search|context)$/, "kb:read"],
+];
+const scopeFor = (path: string): TokenScope => ROUTE_SCOPES.find(([re]) => re.test(path))?.[1] ?? "admin:write";
+
+/** Only a signed-in session (never a token) may mint personal tokens or re-enter a password. */
+const SESSION_ONLY = /^\/api\/(?:me\/tokens|auth\/reauth)(?:\/|$)/;
+
+/**
+ * The only writes a viewer may make, each re-checked by `canDo` in its route: filing and discussing Next Pass items,
+ * their own memory, searches sent as POST, and their own personal tokens.
+ */
+const VIEWER_WRITES = /^(?:POST \/api\/next-pass\/(?:items|items\/NP-\d+\/(?:comments|vote)|evidence|similar)|(?:POST|PATCH|DELETE) \/api\/memory(?:\/[\w-]+)?|POST \/api\/kb\/(?:search|context)|(?:POST|DELETE) \/api\/me\/tokens(?:\/[\w-]+)?|POST \/api\/auth\/reauth)$/;
 
 /** Endpoints restricted exclusively to signed-in owner sessions (never tokens, editors, or viewers). */
 const SESSION_OWNER_ONLY = /^\/api\/(?:tokens|settings\/users)(?:\/|$)/;
@@ -144,8 +190,9 @@ const ROLE_OWNER_ONLY = /^\/api\/versions\/(?:config|backups|upgrade|revert|gith
 /** Guards every /api route registered after it. */
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!KNOWN_API.test(c.req.path)) throw new ApiException("NOT_FOUND", "There is no such endpoint.");
-  const principal = await authenticate(c, "admin:write");
+  const principal = await authenticate(c, scopeFor(c.req.path));
   const { path, method } = c.req;
+  if (SESSION_ONLY.test(path) && principal.kind === "token") throw new ApiException("FORBIDDEN", "Sign in to do this; tokens cannot.");
   if (SESSION_OWNER_ONLY.test(path) && (principal.kind === "token" || principal.role !== "owner")) {
     throw new ApiException("FORBIDDEN", "Only a signed-in owner can manage users and tokens.");
   }
@@ -154,7 +201,9 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   if ((ROLE_OWNER_ONLY.test(path) || isSectorPurge) && principal.kind === "user" && principal.role !== "owner") {
     throw new ApiException("FORBIDDEN", "Only an owner can perform this operation.");
   }
-  if (isMutation(method) && principal.role === "viewer") throw new ApiException("FORBIDDEN", "Viewers can look but not change anything.");
+  if (isMutation(method) && principal.role === "viewer" && !VIEWER_WRITES.test(`${method} ${path}`)) {
+    throw new ApiException("FORBIDDEN", "Viewers can look but not change anything.");
+  }
   c.set("principal", principal);
   await next();
 };
@@ -238,10 +287,81 @@ export function registerAuth(app: Hono<AppEnv>): void {
   });
 
   app.get("/api/tokens", async (c) => {
-    const { results } = await c.env.DB.prepare("SELECT id, name, prefix, scopes, created_at, last_used_at FROM sektor_api_tokens ORDER BY created_at DESC")
-      .all<{ id: string; name: string; prefix: string; scopes: string; created_at: string; last_used_at: string | null }>();
-    return reply(c, "GET /api/tokens", results.map((row): ApiTokenInfo => (
-      { id: row.id, name: row.name, prefix: row.prefix, scopes: parse(row.scopes), createdAt: row.created_at, lastUsedAt: row.last_used_at })));
+    const { results } = await c.env.DB.prepare("SELECT id, name, prefix, scopes, created_at, last_used_at, owner_user_id FROM sektor_api_tokens ORDER BY created_at DESC")
+      .all<TokenRow>();
+    return reply(c, "GET /api/tokens", results.map(toTokenInfo));
+  });
+
+  /* ---------------- v2.4.0: re-auth, capabilities, personal tokens ---------------- */
+
+  app.post("/api/auth/reauth", async (c) => {
+    const principal = c.get("principal");
+    if (principal.kind !== "user") throw new ApiException("FORBIDDEN", "Sign in to do this.");
+    const body = await readBody(c, reauthSchema, 4096);
+    const row = await c.env.DB.prepare("SELECT pw_hash, pw_salt, pw_iters FROM sektor_users WHERE id = ?1").bind(principal.id).first<Pick<UserRow, "pw_hash" | "pw_salt" | "pw_iters">>();
+    if (!row) throw new ApiException("UNAUTHORIZED", "Sign in to continue.");
+    const derived = await deriveTimed(body.password, fromBase64(row.pw_salt), row.pw_iters);
+    if (!constantTimeEqual(derived.bytes, fromBase64(row.pw_hash))) throw new ApiException("UNAUTHORIZED", "That password is not right.");
+    const session = await sessionWithCaps(c.env, c.req.raw);
+    const at = now();
+    if (session) await c.env.DB.prepare("UPDATE sektor_sessions SET reauth_at = ?1 WHERE token_hash = ?2").bind(at, session.tokenHash).run();
+    return reply(c, "POST /api/auth/reauth", { reauthAt: at });
+  });
+
+  app.get("/api/me/caps", (c) => {
+    const principal = c.get("principal");
+    return reply(c, "GET /api/me/caps", { role: principal.role, caps: principal.role === "owner" ? [...USER_CAPS] : principal.caps });
+  });
+
+  app.get("/api/settings/users/:id/caps", async (c) => {
+    const id = c.req.param("id");
+    const { results } = await c.env.DB.prepare("SELECT cap FROM sektor_user_caps WHERE user_id = ?1 ORDER BY cap").bind(id).all<{ cap: UserCap }>();
+    return reply(c, "GET /api/settings/users/:id/caps", { userId: id, caps: results.map((row) => row.cap) });
+  });
+
+  app.put("/api/settings/users/:id/caps", async (c) => {
+    const principal = c.get("principal");
+    const decision = canDo(principal, "caps.grant");
+    if (!decision.ok) throw new ApiException("FORBIDDEN", decision.reason ?? "Not allowed.");
+    const id = c.req.param("id");
+    const body = await readBody(c, userCapsSchema, 4096);
+    if (!(await c.env.DB.prepare("SELECT 1 AS found FROM sektor_users WHERE id = ?1").bind(id).first())) throw notFound("The user");
+    const caps = [...new Set(body.caps)];
+    const at = now();
+    await c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM sektor_user_caps WHERE user_id = ?1").bind(id),
+      ...caps.map((cap) => c.env.DB.prepare("INSERT INTO sektor_user_caps (user_id, cap, granted_by, created_at) VALUES (?1, ?2, ?3, ?4)").bind(id, cap, principal.id, at)),
+    ]);
+    c.set("audit", { action: "user.caps", target: `user:${id}`, keys: body });
+    return reply(c, "PUT /api/settings/users/:id/caps", { userId: id, caps });
+  });
+
+  app.get("/api/me/tokens", async (c) => {
+    const principal = c.get("principal");
+    const { results } = await c.env.DB.prepare("SELECT id, name, prefix, scopes, created_at, last_used_at, owner_user_id FROM sektor_api_tokens WHERE owner_user_id = ?1 ORDER BY created_at DESC")
+      .bind(principal.id).all<TokenRow>();
+    return reply(c, "GET /api/me/tokens", results.map(toTokenInfo));
+  });
+
+  app.post("/api/me/tokens", async (c) => {
+    const principal = c.get("principal");
+    const body = await readBody(c, personalTokenCreateSchema, 4096);
+    const mine = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM sektor_api_tokens WHERE owner_user_id = ?1").bind(principal.id).first<{ n: number }>();
+    if ((mine?.n ?? 0) >= 5) throw new ApiException("RATE_LIMITED", "You can hold up to 5 personal tokens. Revoke one first.");
+    const token = `sk_live_${base64Url(randomBytes(32))}`;
+    const info: ApiTokenInfo = { id: newId("tok"), name: body.name, prefix: token.slice(0, 12), scopes: [...new Set(body.scopes)], createdAt: now(), lastUsedAt: null, ownerUserId: principal.id };
+    await c.env.DB.prepare("INSERT INTO sektor_api_tokens (id, name, prefix, token_hash, scopes, created_by, created_at, owner_user_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6)")
+      .bind(info.id, info.name, info.prefix, await sha256Hex(token), JSON.stringify(info.scopes), principal.id, info.createdAt).run();
+    c.set("audit", { action: "token.create_personal", target: `token:${info.id}`, keys: body });
+    return reply(c, "POST /api/me/tokens", { ...info, token }, 201);
+  });
+
+  app.delete("/api/me/tokens/:id", async (c) => {
+    const id = c.req.param("id");
+    const result = await c.env.DB.prepare("DELETE FROM sektor_api_tokens WHERE id = ?1 AND owner_user_id = ?2").bind(id, c.get("principal").id).run();
+    if (!result.meta.changes) throw notFound("The token");
+    c.set("audit", { action: "token.revoke_personal", target: `token:${id}` });
+    return reply(c, "DELETE /api/me/tokens/:id", { deleted: true });
   });
 
   app.post("/api/tokens", async (c) => {
@@ -299,7 +419,12 @@ export function registerAuth(app: Hono<AppEnv>): void {
     const [removed] = await c.env.DB.batch([
       c.env.DB.prepare("DELETE FROM sektor_users WHERE id = ?1 AND (role <> 'owner' OR (SELECT COUNT(*) FROM sektor_users WHERE role = 'owner') > 1)").bind(id),
       c.env.DB.prepare(`DELETE FROM sektor_sessions WHERE user_id = ?1 ${gone}`).bind(id),
-      c.env.DB.prepare(`DELETE FROM sektor_api_tokens WHERE created_by = ?1 ${gone}`).bind(id),
+      c.env.DB.prepare(`DELETE FROM sektor_api_tokens WHERE (created_by = ?1 OR owner_user_id = ?1) ${gone}`).bind(id),
+      c.env.DB.prepare(`DELETE FROM sektor_user_caps WHERE user_id = ?1 ${gone}`).bind(id),
+      c.env.DB.prepare(`DELETE FROM sektor_memory WHERE scope_key = 'user:' || ?1 ${gone}`).bind(id),
+      c.env.DB.prepare(`DELETE FROM sektor_kb_fts WHERE chunk_id IN (SELECT id FROM sektor_kb_chunks WHERE scope_key = 'user:' || ?1) ${gone}`).bind(id),
+      c.env.DB.prepare(`DELETE FROM sektor_kb_chunks WHERE scope_key = 'user:' || ?1 ${gone}`).bind(id),
+      c.env.DB.prepare(`DELETE FROM sektor_operator_sessions WHERE created_by = ?1 ${gone}`).bind(id),
     ]);
     if (!removed?.meta.changes) throw new ApiException("CONFLICT", "The last owner cannot be deleted.");
     c.set("audit", { action: "user.delete", target: `user:${id}` });
@@ -319,6 +444,9 @@ export function registerLogout(app: Hono<AppEnv>): void {
 }
 
 export const bootstrapped: MiddlewareHandler<AppEnv> = async (c, next) => {
+  // v2.4.0: the direct-upgrade probe runs a new version against the production database before it is promoted, so
+  // it must never migrate. `GET /api/health?probe=1` skips bootstrap entirely and only reads.
+  if (c.req.method === "GET" && c.req.path === "/api/health" && c.req.query("probe") === "1") return next();
   await ensureReady(c.env);
   await next();
 };

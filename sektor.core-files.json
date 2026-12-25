@@ -1,7 +1,7 @@
 {
   "$comment": "Core-vs-site upgrade boundary for Sektor. Auto-upgrades replace corePaths from the upstream tag, never overwrite siteOwnedPaths, and copy seedIfMissingPaths only into sites that do not have them yet. props.ts, markdown.ts and SectionList.astro stay outside both lists.",
   "schemaVersion": 1,
-  "version": "2.3.0",
+  "version": "2.4.0",
   "corePaths": [
     "packages/core/**",
     "packages/cli/**",
@@ -21,6 +21,7 @@
     "apps/sektor/src/sectors/stock-manager/**",
     "apps/sektor/src/sectors/redirects-manager/**",
     "apps/sektor/src/sectors/webhooks-automation/**",
+    "apps/sektor/src/sectors/next-pass/**",
     "registry/sectors.json"
   ],
   "siteOwnedPaths": [
