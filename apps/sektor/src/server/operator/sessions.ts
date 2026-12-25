@@ -1,14 +1,17 @@
 /** Operator sessions, slash playbooks and compound turn checkpoints (atomic multi-table rewind). */
 import type { Hono } from "hono";
 import {
-  checkpointBeginSchema, operatorSessionInputSchema, playbookInputSchema, SLASH_PLAYBOOK_SEEDS,
+  checkpointBeginSchema, operatorSessionInputSchema, playbookInputSchema,
   type OperatorMode, type OperatorSession, type OperatorSessionSummary, type OperatorTurnCheckpoint, type SlashPlaybook,
 } from "@sektor/core";
 import { z } from "zod";
-import { bumpVersion, newId, now, parse, rows } from "../db";
-import { ApiException, notFound, readBody, reply, type AppEnv } from "../http";
+import { bumpVersion, clearContextCache, newId, now, parse, rows } from "../db";
+import { ApiException, notFound, readBody, reply, type AppEnv, type Principal } from "../http";
 import { invalidateBriefCache } from "../sectors";
-import { CHECKPOINT_TABLES, restoreStatements, snapshotTables, type ContentTable } from "../tables";
+import {
+  CHECKPOINT_TABLES, asScopedSnapshot, readScopes, restoreScopedStatements, restoreStatements, scopeKey,
+  type ContentTable, type ScopeTarget, type ScopedSnapshot,
+} from "../tables";
 
 interface SessionRow { id: string; title: string; profile_id: string | null; mode: OperatorMode; locale: string; branch: string | null; messages: string; created_by: string; created_at: string; updated_at: string }
 const toSession = (row: SessionRow): OperatorSession => ({
@@ -19,27 +22,24 @@ const toPlaybook = (row: PlaybookRow): SlashPlaybook => ({ id: row.id, command: 
 interface CheckpointRow { turn_id: string; session_id: string; status: OperatorTurnCheckpoint["status"]; scopes: string; snapshot: string; touched: string; created_at: string; updated_at: string }
 const toCheckpoint = (row: CheckpointRow): OperatorTurnCheckpoint => ({ turnId: row.turn_id, sessionId: row.session_id, status: row.status, snapshot: {}, touched: parse(row.touched), createdAt: row.created_at, updatedAt: row.updated_at });
 
-/** The nine built-in slash playbooks. */
-const SEED_PLAYBOOKS: Record<(typeof SLASH_PLAYBOOK_SEEDS)[number], { title: string; description: string; prompt: string; mode: OperatorMode }> = {
-  "translate-id": { title: "Translate to Indonesian", description: "Fill every missing Indonesian translation on the target page.", mode: "plan", prompt: "Make sure Indonesian (id) is enabled in languages. Then read @target (or the home page) and write natural Indonesian for every visible text field that lacks it, as {\"$i18n\":{\"id\":\"…\"}} values. Keep brand names. Verify the page at the end." },
-  "seo-audit": { title: "SEO audit and fix", description: "Audit every page, then fix titles, descriptions and site settings.", mode: "plan", prompt: "Run seo audit. If the title template, organization or sitemap is unset, include seo autoconfig. For every page issue, propose the exact new title (30-60 characters) and description (70-158 characters) with seo fix or pages set_seo. Do not publish." },
-  "new-promo": { title: "New promo", description: "Create a dated promo banner and a matching CTA section.", mode: "auto", prompt: "Install promo-banners if missing. Create a promo record with a message, link, start and end date from my request, then add a cta-banner section to @target (or home) that matches it." },
-  "build-sector": { title: "Build a Sector", description: "Design and create a custom Sector with fields and seed records.", mode: "plan", prompt: "Design a custom Sector for what I describe: a slug, a name, 4-10 typed fields and 3 realistic seed records. Propose it as a plan, then create it with sectors create_custom." },
-  "restock-check": { title: "Restock check", description: "List low stock and propose restock quantities.", mode: "plan", prompt: "List low and zero stock with stock low. For each SKU propose a restock quantity that brings it to three times its threshold, and explain the total." },
-  "write-post": { title: "Write a blog post", description: "Draft a full post with title, excerpt, tags and SEO.", mode: "auto", prompt: "Read site_config facts for tone and product names, then write the post I describe in Markdown (500-900 words, H2 sections, one concrete example). Create it with blog create as a draft with title, slug, excerpt, tags and seo {title, description}. Do not publish." },
-  "new-page": { title: "New page", description: "Create a page from the section library and set its SEO.", mode: "plan", prompt: "Read sections types, then create the page I describe with pages create: 4-7 sections that fit, real copy from site facts, and seo title and description. Verify it. Do not publish." },
-  "new-product": { title: "New product", description: "Add products to the catalogue, with stock if tracked.", mode: "auto", prompt: "Install product-catalogue if missing. For each product I describe, create a record with sectors create_record (name, price, description, sku). If stock-manager is installed, set its starting stock." },
-  "launch-check": { title: "Launch check", description: "Verify the site, SEO, redirects and alerts before going live.", mode: "plan", prompt: "Run ops verify for the site, seo audit, ops alerts and ops redirects. Report blockers first, then a short fix plan with the exact tool call for each fix." },
-};
+const MAX_SNAPSHOT_BYTES = 900_000;
 
-async function seedPlaybooks(env: Env): Promise<void> {
-  const at = now();
-  await env.DB.batch(Object.entries(SEED_PLAYBOOKS).map(([command, entry]) =>
-    env.DB.prepare("INSERT INTO sektor_playbooks (id, command, title, description, prompt, mode, built_in, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7) ON CONFLICT(id) DO UPDATE SET title = excluded.title, description = excluded.description, prompt = excluded.prompt, mode = excluded.mode")
-      .bind(`pb_${command}`, command, entry.title, entry.description, entry.prompt, entry.mode, at)));
+/**
+ * v2.4.0: a chat is private to its author. Owners may read anyone's (read-only, for the Flight Recorder) only when
+ * they ask for it with ?audit=1; nobody else ever sees another person's chats, summaries or the context they held.
+ */
+async function loadOwnSession(env: Env, id: string, principal: Principal, audit = false): Promise<SessionRow> {
+  const row = await env.DB.prepare("SELECT * FROM sektor_operator_sessions WHERE id = ?1").bind(id).first<SessionRow>();
+  if (!row) throw notFound("The session");
+  const mine = row.created_by === principal.id;
+  if (!mine && !(audit && principal.kind === "user" && principal.role === "owner")) throw notFound("The session");
+  return row;
 }
 
-const MAX_SNAPSHOT_BYTES = 900_000;
+async function assertTurnOwner(env: Env, sessionId: string, principal: Principal): Promise<void> {
+  const row = await env.DB.prepare("SELECT created_by FROM sektor_operator_sessions WHERE id = ?1").bind(sessionId).first<{ created_by: string }>();
+  if (row && row.created_by !== principal.id && principal.role !== "owner") throw notFound("The session");
+}
 
 export function registerSessions(app: Hono<AppEnv>): void {
   const noViewer = (role: string) => {
@@ -47,8 +47,9 @@ export function registerSessions(app: Hono<AppEnv>): void {
   };
 
   app.get("/api/operator/sessions", async (c) => {
-    const result = await c.env.DB.prepare("SELECT id, title, profile_id, mode, locale, branch, json_array_length(messages) AS n, created_at, updated_at FROM sektor_operator_sessions ORDER BY updated_at DESC LIMIT 100")
-      .all<Omit<SessionRow, "messages" | "created_by"> & { n: number }>();
+    const principal = c.get("principal");
+    const result = await c.env.DB.prepare("SELECT id, title, profile_id, mode, locale, branch, json_array_length(messages) AS n, created_at, updated_at FROM sektor_operator_sessions WHERE created_by = ?1 ORDER BY updated_at DESC LIMIT 100")
+      .bind(principal.id).all<Omit<SessionRow, "messages" | "created_by"> & { n: number }>();
     const list: OperatorSessionSummary[] = rows<Omit<SessionRow, "messages" | "created_by"> & { n: number }>(result).map((row) => ({
       id: row.id, title: row.title, profileId: row.profile_id, mode: row.mode, locale: row.locale, branch: row.branch, messageCount: row.n, createdAt: row.created_at, updatedAt: row.updated_at,
     }));
@@ -67,16 +68,14 @@ export function registerSessions(app: Hono<AppEnv>): void {
   });
 
   app.get("/api/operator/sessions/:id", async (c) => {
-    const row = await c.env.DB.prepare("SELECT * FROM sektor_operator_sessions WHERE id = ?1").bind(c.req.param("id")).first<SessionRow>();
-    if (!row) throw notFound("The session");
+    const row = await loadOwnSession(c.env, c.req.param("id"), c.get("principal"), c.req.query("audit") === "1");
     return reply(c, "GET /api/operator/sessions/:id", toSession(row));
   });
 
   app.put("/api/operator/sessions/:id", async (c) => {
     noViewer(c.get("principal").role);
     const body = await readBody(c, operatorSessionInputSchema, 1024 * 1024);
-    const row = await c.env.DB.prepare("SELECT * FROM sektor_operator_sessions WHERE id = ?1").bind(c.req.param("id")).first<SessionRow>();
-    if (!row) throw notFound("The session");
+    const row = await loadOwnSession(c.env, c.req.param("id"), c.get("principal"));
     await c.env.DB.prepare("UPDATE sektor_operator_sessions SET title = ?2, profile_id = ?3, mode = ?4, locale = ?5, branch = ?6, messages = ?7, updated_at = ?8 WHERE id = ?1")
       .bind(row.id, body.title ?? row.title, body.profileId === undefined ? row.profile_id : body.profileId, body.mode ?? row.mode, body.locale ?? row.locale,
         body.branch === undefined ? row.branch : body.branch, body.messages ? JSON.stringify(body.messages) : row.messages, now()).run();
@@ -86,6 +85,7 @@ export function registerSessions(app: Hono<AppEnv>): void {
 
   app.delete("/api/operator/sessions/:id", async (c) => {
     noViewer(c.get("principal").role);
+    await loadOwnSession(c.env, c.req.param("id"), c.get("principal"));
     const result = await c.env.DB.batch([
       c.env.DB.prepare("DELETE FROM sektor_operator_checkpoints WHERE session_id = ?1").bind(c.req.param("id")),
       c.env.DB.prepare("DELETE FROM sektor_operator_sessions WHERE id = ?1").bind(c.req.param("id")),
@@ -97,7 +97,7 @@ export function registerSessions(app: Hono<AppEnv>): void {
   /* ---------------- slash playbooks ---------------- */
 
   app.get("/api/operator/playbooks", async (c) => {
-    await seedPlaybooks(c.env);
+    // Read-only: the built-in playbooks are seeded by bootstrap (schema boot or a deploy that changes them).
     const result = await c.env.DB.prepare("SELECT * FROM sektor_playbooks ORDER BY built_in DESC, command").all<PlaybookRow>();
     return reply(c, "GET /api/operator/playbooks", rows<PlaybookRow>(result).map(toPlaybook));
   });
@@ -129,19 +129,26 @@ export function registerSessions(app: Hono<AppEnv>): void {
   app.post("/api/operator/checkpoints/begin", async (c) => {
     noViewer(c.get("principal").role);
     const body = await readBody(c, checkpointBeginSchema, 4096);
-    const tables = [...new Set(body.scopes.flatMap((scope) => CHECKPOINT_TABLES[scope] ?? []))] as ContentTable[];
-    const snapshot = await snapshotTables(c.env, tables);
-    const json = JSON.stringify(snapshot);
-    if (json.length > MAX_SNAPSHOT_BYTES) throw new ApiException("TOO_LARGE", "This site is too large for a single-turn checkpoint; narrow the scopes.");
+    await assertTurnOwner(c.env, body.sessionId, c.get("principal"));
     const turnId = newId("turn");
     const at = now();
+    // Lazy copy-on-write: nothing is read here. The first mutating tool call of the turn captures only the rows it
+    // is about to touch (ensureScopeSnapshotted), so Plan and read-only turns cost one small insert.
     await c.env.DB.batch([
-      c.env.DB.prepare("INSERT INTO sektor_operator_checkpoints (turn_id, session_id, status, scopes, snapshot, touched, created_at, updated_at) VALUES (?1, ?2, 'open', ?3, ?4, '[]', ?5, ?5)")
-        .bind(turnId, body.sessionId, JSON.stringify(body.scopes), json, at),
-      // Keep the last 30 checkpoints per session.
+      c.env.DB.prepare("INSERT INTO sektor_operator_checkpoints (turn_id, session_id, status, scopes, snapshot, touched, created_at, updated_at) VALUES (?1, ?2, 'open', '[]', '{}', '[]', ?3, ?3)")
+        .bind(turnId, body.sessionId, at),
+      // Keep the last 30 checkpoints per session (served by idx_sektor_checkpoints_session).
       c.env.DB.prepare(`DELETE FROM sektor_operator_checkpoints WHERE session_id = ?1 AND turn_id NOT IN (SELECT turn_id FROM sektor_operator_checkpoints WHERE session_id = ?1 ORDER BY created_at DESC LIMIT 30)`).bind(body.sessionId),
     ]);
     return reply(c, "POST /api/operator/checkpoints/begin", { turnId, scopes: body.scopes }, 201);
+  });
+
+  /** What a turn captured: scopes and snapshot size (the Flight Recorder and the tests read this; no row data). */
+  app.get("/api/operator/checkpoints/:turnId", async (c) => {
+    const row = await c.env.DB.prepare("SELECT turn_id, session_id, status, scopes, length(snapshot) AS bytes, created_at FROM sektor_operator_checkpoints WHERE turn_id = ?1")
+      .bind(c.req.param("turnId")).first<{ turn_id: string; session_id: string; status: OperatorTurnCheckpoint["status"]; scopes: string; bytes: number; created_at: string }>();
+    if (!row) throw notFound("The checkpoint");
+    return reply(c, "GET /api/operator/checkpoints/:turnId", { turnId: row.turn_id, sessionId: row.session_id, status: row.status, scopes: parse<string[]>(row.scopes), snapshotBytes: row.bytes, createdAt: row.created_at });
   });
 
   app.post("/api/operator/checkpoints/:turnId/commit", async (c) => {
@@ -158,18 +165,56 @@ export function registerSessions(app: Hono<AppEnv>): void {
     noViewer(c.get("principal").role);
     const row = await c.env.DB.prepare("SELECT * FROM sektor_operator_checkpoints WHERE turn_id = ?1").bind(c.req.param("turnId")).first<CheckpointRow>();
     if (!row) throw notFound("The checkpoint");
+    await assertTurnOwner(c.env, row.session_id, c.get("principal"));
     if (row.status === "rewound") throw new ApiException("CONFLICT", "This turn was already rewound.");
-    const snapshot = parse<Record<string, Record<string, unknown>[]>>(row.snapshot);
-    const order = Object.values(CHECKPOINT_TABLES).flat().filter((table, index, all) => all.indexOf(table) === index && Object.hasOwn(snapshot, table)) as ContentTable[];
-    const { statements, restoredTables } = restoreStatements(c.env, snapshot, order);
+    const raw = parse<unknown>(row.snapshot);
+    const scoped = asScopedSnapshot(raw);
+    let statements: ReturnType<typeof restoreStatements>["statements"];
+    let restoredTables: Record<string, number>;
+    let touchesPages: boolean;
+    if (scoped) {
+      ({ statements, restoredTables } = restoreScopedStatements(c.env, scoped));
+      touchesPages = scoped.entries.some((entry) => entry.table === "sektor_pages");
+    } else {
+      // Pre-2.3 checkpoints hold whole tables.
+      const snapshot = raw as Record<string, Record<string, unknown>[]>;
+      const order = Object.values(CHECKPOINT_TABLES).flat().filter((table, index, all) => all.indexOf(table) === index && Object.hasOwn(snapshot, table)) as ContentTable[];
+      ({ statements, restoredTables } = restoreStatements(c.env, snapshot, order));
+      touchesPages = order.includes("sektor_pages");
+    }
     // Revisions newer than the restored page revision would collide with the next save.
-    if (order.includes("sektor_pages")) statements.push(c.env.DB.prepare("DELETE FROM sektor_page_revisions WHERE rev > COALESCE((SELECT p.rev FROM sektor_pages p WHERE p.slug = sektor_page_revisions.slug), 0)"));
+    if (touchesPages) statements.push(c.env.DB.prepare("DELETE FROM sektor_page_revisions WHERE rev > COALESCE((SELECT p.rev FROM sektor_pages p WHERE p.slug = sektor_page_revisions.slug), 0)"));
     statements.push(c.env.DB.prepare("UPDATE sektor_operator_checkpoints SET status = 'rewound', updated_at = ?2 WHERE turn_id = ?1").bind(row.turn_id, now()));
     statements.push(bumpVersion(c.env));
     // One atomic batch: users and sessions are never in the snapshot, so the owner stays signed in.
     await c.env.DB.batch(statements);
+    clearContextCache();
+    // Redirect rules are cached in KV; a rewind that restored them must not leave the old cache serving.
+    if (Object.hasOwn(restoredTables, "sektor_redirects")) await c.env.KV.delete("sektor:redirects:v1").catch(() => {});
     await invalidateBriefCache(c.env);
     c.set("audit", { action: "operator.rewind", target: `turn:${row.turn_id}`, keys: { tables: Object.keys(restoredTables) } });
     return reply(c, "POST /api/operator/checkpoints/:turnId/rewind", { rewound: true, restored: restoredTables });
   });
+}
+
+/**
+ * Copy-on-write capture for one open turn: reads only the target rows not captured yet and appends them to the
+ * checkpoint. Called by the tool runner right before a mutating call. No open checkpoint means nothing to protect.
+ */
+export async function ensureScopeSnapshotted(env: Env, turnId: string, targets: ScopeTarget[]): Promise<number> {
+  if (targets.length === 0) return 0;
+  const row = await env.DB.prepare("SELECT status, scopes, snapshot, created_at FROM sektor_operator_checkpoints WHERE turn_id = ?1")
+    .bind(turnId).first<{ status: string; scopes: string; snapshot: string; created_at: string }>();
+  if (!row || row.status !== "open") return 0;
+  const have = new Set(parse<string[]>(row.scopes));
+  const missing = targets.filter((target) => !have.has(scopeKey(target)));
+  if (missing.length === 0) return 0;
+  const snapshot: ScopedSnapshot = asScopedSnapshot(parse<unknown>(row.snapshot)) ?? { mode: "scoped", since: row.created_at, entries: [] };
+  snapshot.entries.push(...(await readScopes(env, missing)));
+  for (const target of missing) have.add(scopeKey(target));
+  const json = JSON.stringify(snapshot);
+  if (json.length > MAX_SNAPSHOT_BYTES) throw new ApiException("TOO_LARGE", "This change touches too much data to checkpoint in one turn; split it into smaller turns.");
+  await env.DB.prepare("UPDATE sektor_operator_checkpoints SET snapshot = ?2, scopes = ?3, updated_at = ?4 WHERE turn_id = ?1 AND status = 'open'")
+    .bind(turnId, json, JSON.stringify([...have]), now()).run();
+  return missing.length;
 }

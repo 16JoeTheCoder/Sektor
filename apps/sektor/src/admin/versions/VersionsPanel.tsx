@@ -23,6 +23,7 @@ import { formatBytes, formatDate, formatNumber, plural, timeAgo } from "../lib/f
 import { Badge, Button, cx, Empty, ErrorState, Field, Panel, Segmented, Skeleton } from "../ui/kit";
 import { RevertModal } from "./RevertModal";
 import { UpgradeDrawer } from "./UpgradeDrawer";
+import { ConnectionPanel } from "./ConnectionPanel";
 
 export default function VersionsPanel() {
   const { isOwner, reloadModules, reloadSectors, reloadStatus } = useAdmin();
@@ -137,6 +138,7 @@ export default function VersionsPanel() {
 
   return (
     <div className="grid gap-5" data-testid="versions-panel">
+      <ConnectionPanel latest={status.updateAvailable ? status.latestVersion : null} />
       <GithubFlags />
       {/* Version + Workers Free PBKDF2 + Encryption Hardening Overview */}
       <div className="grid gap-4 lg:grid-cols-3">

@@ -1,16 +1,14 @@
-# Sektor v2.2.0 — Architecture Plan & Frozen Contracts
+# Sektor v2.3.0 — Upgrade Plan
 
-Execution: solo, sequential passes. `corepack pnpm -r typecheck` after every coding pass; git checkpoints after Pass 0, 2, 4 and 6.
+Execution: solo, sequential passes (Pass 0 → 5). `corepack pnpm -r typecheck` after every pass; one checkpoint commit per pass on `claude/sektor-v2.3.0`, PR to `main` (never merged by the agent).
 
 ## 0. Pass tracker
-- [x] Pass 0 — baseline audit, contract freeze (`packages/core/src/contracts.ts` §13 + §16–23), D1 DDL, 18-Sector registry, landing schema
-- [x] Pass 1 — pure core packages (`blocks`, `operator`, `repo`, `i18n`, `templates`) + CLI `repo map`, `stock export`
-- [x] Pass 2 — backend: Operator SSE proxy, sessions, playbooks, checkpoints; stock/redirects/webhooks code Sectors; templates, custom Sectors, i18n, custom themes, sidebar, urgent alerts; repo API; MCP extensions
-- [x] Pass 3 — admin UX: SplitPane, full-fit ImageField + lightbox, 4 themes + custom builder, drag sidebar + urgent badges, locale pill, Zen blog studio, stock/redirects/webhooks panels, template drawer, 18-Sector store, settings tabs
-- [x] Pass 4 — Sektor Operator workspace + drawer with Live Follow-Along stage
-- [x] Pass 5 — landing page (3-mockup synthesis), Tier A/B zero-JS renderer, public i18n, preview bridge
-- [x] Pass 6 — 5 gates (build/purity, backend smoke, operator+repo smoke, MCP agent, Playwright visual)
-- [x] Pass 7 — critic loop, security audit, README, `V2_2_HANDOFF.md`
+- [x] Pass 0 — `redirect: "manual"` + 3xx refusal in `safeFetch` (server + CLI), upgrade workflow reads the upstream tag's manifest, D1 schema 5 (multi-model columns, 4 composite indexes), playbooks seeded by bootstrap
+- [x] Pass 1 — lazy scoped checkpoints, in-process tool dispatch, CryptoKey / SiteContext / redirects isolate caches, edge HTML cache, cold-start laziness, single alerts poll
+- [x] Pass 2 — new Operator actions (theme, deletes, webhooks, repo search), worktree branch routing, parallel reads, JSON-safe compaction, multi-model profiles + fetch-models
+- [x] Pass 3 — one Agent hub (Chat / MCP & API Keys / Flight Recorder), AI Providers overhaul, grouped model selector, Inspect Viewport, memoised composer + rAF streaming
+- [x] Pass 4 — 5-page official site (`/`, `/operator`, `/sectors`, `/architecture`, `/docs`), blueprint unclipped, dead assets/CSS pruned
+- [x] Pass 5 — gates, smoke tests, Playwright 1440×900 + 390×844 audit, `V2_3_HANDOFF.md`
 
 ## 1. Non-negotiable invariants
 - One Cloudflare Worker (`Hono 5` + `Astro 7` + `@astrojs/cloudflare@14.x` + `React 19` + D1/KV/R2), `wrangler.jsonc` only.

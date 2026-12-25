@@ -16,3 +16,7 @@ coverage/
 sektor-landing-design/
 sektor-v05-admin-handoff/
 .tmp-v22-audit/
+.tmp-v23-audit/
+.tmp-v24-mobile/
+release/
+*.pem

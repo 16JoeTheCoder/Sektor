@@ -15,7 +15,10 @@ function inputSchema(name: McpToolName): Record<string, unknown> {
   return schema;
 }
 
-export const TOOL_DEFINITIONS = MCP_TOOLS.map((name) => ({
+type ToolDefinition = { name: McpToolName; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, boolean> };
+let definitions: ToolDefinition[] | undefined;
+/** Built on first use (tools/list or the dashboard), so z.toJSONSchema never runs on a public cold start. */
+export const getToolDefinitions = (): ToolDefinition[] => (definitions ??= MCP_TOOLS.map((name) => ({
   name,
   description: DESCRIPTIONS[name],
   inputSchema: inputSchema(name),
@@ -24,8 +27,8 @@ export const TOOL_DEFINITIONS = MCP_TOOLS.map((name) => ({
     destructiveHint: ["cms_patch", "cms_memory"].includes(name),
     openWorldHint: false,
   },
-}));
+})));
 
 let cost: number | undefined;
 /** Tokens the tool list takes up in an agent's context. */
-export const toolListTokens = (): number => (cost ??= estimateTokens(JSON.stringify(TOOL_DEFINITIONS)));
+export const toolListTokens = (): number => (cost ??= estimateTokens(JSON.stringify(getToolDefinitions())));

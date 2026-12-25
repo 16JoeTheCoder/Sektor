@@ -1,5 +1,5 @@
-// Gate 1 (build purity, core boundary) and Gate 2 (backend UX, 18 Sectors, stock, webhooks, templates, themes, i18n)
-// against the real built Worker (Sektor v2.2.0).
+// Gate 1 (build purity, core boundary) and Gate 2 (backend UX, 19 Sectors, stock, webhooks, templates, themes, i18n)
+// against the real built Worker (Sektor v2.4.0).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -65,7 +65,7 @@ await withWorker(async ({ base, log }) => {
       assert.doesNotMatch(code, /recharts|react-dom|react\/jsx-runtime|LeadFormsAdminPanel|AdminApp|data-testid|\/api\/modules|gsap|ScrollTrigger|OperatorWorkspace|LiveFollowStage|OperatorDrawer/i, `${url} contains admin code`);
       for (const m of code.matchAll(/["'](?:\.\/|\/_astro\/)([\w.-]+\.js)["']/g)) visit(`/_astro/${m[1]}`);
     };
-    for (const path of ["/", "/pricing", "/about", "/blog"]) {
+    for (const path of ["/", "/operator", "/sectors", "/architecture", "/docs", "/blog"]) {
       const { text } = await html(path);
       assert.doesNotMatch(text, /astro-island/, `${path} hydrates an island`);
       assert.doesNotMatch(text, /\{\{facts\./, `${path} leaked unresolved fact token`);
@@ -87,7 +87,7 @@ await withWorker(async ({ base, log }) => {
 
   await check("core boundary: every sektor.core-files.json path exists, props.ts exports intact, PBKDF2 25000, MIT OR Apache-2.0", () => {
     const manifest = JSON.parse(readFileSync(join(root, "sektor.core-files.json"), "utf8"));
-    assert.equal(manifest.version, "2.2.0");
+    assert.equal(manifest.version, "2.4.0");
     for (const entry of [...manifest.corePaths, ...manifest.siteOwnedPaths]) {
       assert.ok(existsSync(join(root, entry.replace(/\/\*\*$/, ""))), `missing ${entry}`);
     }
@@ -99,16 +99,16 @@ await withWorker(async ({ base, log }) => {
     for (const pkg of ["package.json", "apps/sektor/package.json", "packages/core/package.json", "packages/cli/package.json"]) {
       const json = JSON.parse(readFileSync(join(root, pkg), "utf8"));
       assert.equal(json.license, "MIT OR Apache-2.0", pkg);
-      assert.equal(json.version, "2.2.0", pkg);
+      assert.equal(json.version, "2.4.0", pkg);
     }
     execFileSync("node", [join(root, "scripts/hash-registry.mjs"), "--check"], { cwd: root });
   });
 
   console.log("Gate 2 — Health, Auth & RBAC");
-  await check("GET /api/health returns 200 with v2.2.0 and PBKDF2 25000", async () => {
+  await check("GET /api/health returns 200 with v2.4.0 and PBKDF2 25000", async () => {
     const h = await good("GET", "/api/health", undefined, { auth: false });
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.2.0");
+    assert.equal(h.version, "2.4.0");
     assert.equal(h.db, "ok");
     assert.equal(h.pbkdf2Iters, 25000);
     assert.ok(Array.isArray(h.installedSectors));
@@ -216,22 +216,23 @@ await withWorker(async ({ base, log }) => {
   });
 
   await check("publish refused when policy fails, and markup in content is escaped", async () => {
-    const page = await good("GET", "/api/pages/about");
+    const page = await good("GET", "/api/pages/architecture");
     const bad = structuredClone(page.draftSections);
     bad[1].id = bad[0].id;
-    const r = await call("PUT", "/api/pages/about", { _rev: page._rev, draftSections: bad });
-    if (r.json.ok) assert.equal((await call("POST", "/api/pages/about/publish", { _rev: r.data._rev })).error.code, "POLICY_BLOCKED");
-    const current = await good("GET", "/api/pages/about");
+    const r = await call("PUT", "/api/pages/architecture", { _rev: page._rev, draftSections: bad });
+    if (r.json.ok) assert.equal((await call("POST", "/api/pages/architecture/publish", { _rev: r.data._rev })).error.code, "POLICY_BLOCKED");
+    const current = await good("GET", "/api/pages/architecture");
     const xss = structuredClone(page.draftSections);
-    xss[0].props.title = `<img src=x onerror=alert(1)>`;
-    xss[0].props.body = `<script>alert(1)</script> [x](javascript:alert(1))`;
-    await good("PUT", "/api/pages/about", { _rev: current._rev, draftSections: xss });
-    const { text } = await html("/about?sektor_preview=1", { Cookie: cookie });
+    const md = xss.findIndex((section) => section.type === "rich-markdown");
+    xss[md].props.title = `<img src=x onerror=alert(1)>`;
+    xss[md].props.body = `<script>alert(1)</script> [x](javascript:alert(1))`;
+    await good("PUT", "/api/pages/architecture", { _rev: current._rev, draftSections: xss });
+    const { text } = await html("/architecture?sektor_preview=1", { Cookie: cookie });
     assert.ok(!text.includes("<img src=x onerror"));
     assert.ok(!text.includes("<script>alert(1)"));
     assert.ok(!/href="javascript:/i.test(text));
-    const after = await good("GET", "/api/pages/about");
-    await good("PUT", "/api/pages/about", { _rev: after._rev, draftSections: page.draftSections });
+    const after = await good("GET", "/api/pages/architecture");
+    await good("PUT", "/api/pages/architecture", { _rev: after._rev, draftSections: page.draftSections });
   });
 
   await check("unknown pages 404; markdown and llms.txt are served", async () => {
@@ -298,7 +299,7 @@ await withWorker(async ({ base, log }) => {
   console.log("Sectors (Tier 1 Runtime & Tier 2 Code)");
   await check("Tier 1 product-catalogue: registry, detail, install, SKU CRUD, public API, soft uninstall & lossless reinstall", async () => {
     const reg = await good("GET", "/api/sectors/registry");
-    assert.equal(reg.sectors.length, 18);
+    assert.equal(reg.sectors.length, 19);
     const detail = await good("GET", "/api/sectors/registry/product-catalogue");
     assert.equal(detail.tier, "runtime");
     assert.equal(detail.installed, false);
@@ -382,8 +383,8 @@ await withWorker(async ({ base, log }) => {
   console.log("Themes, Auto-Updater, R2 Backups & Atomic Revert");
   await check("versions status reports mock update, encrypted config hides secrets, backup/download/SHA-256, upgrade & atomic revert preserve owner session", async () => {
     const status = await good("GET", "/api/versions/status");
-    assert.equal(status.currentVersion, "2.2.0");
-    assert.equal(status.latestVersion, "2.3.0");
+    assert.equal(status.currentVersion, "2.4.0");
+    assert.equal(status.latestVersion, "2.5.0");
     assert.equal(status.updateAvailable, true);
     assert.equal(status.pbkdf2Iters, 25000);
 
@@ -413,7 +414,7 @@ await withWorker(async ({ base, log }) => {
     assert.equal((await call("GET", "/api/versions/backups/bad..id/download")).status, 400);
 
     // Upgrade -> creates pre-upgrade backup + compat check + manual_required
-    const job = await good("POST", "/api/versions/upgrade", { targetVersion: "2.3.0" });
+    const job = await good("POST", "/api/versions/upgrade", { targetVersion: "2.5.0" });
     assert.equal(job.status, "manual_required");
     assert.ok(job.backupId);
     assert.match(job.manualCommand ?? "", /sektor upgrade/);
@@ -448,24 +449,25 @@ await withWorker(async ({ base, log }) => {
     assert.equal(r.status, 422);
     assert.equal(r.error.code, "CONTRAST_BLOCKED");
     const set = (value) => good("PUT", "/api/settings/facts", { facts: [{ key: "version", label: "Version", type: "text", value }] });
-    const out = await set("2.2.0-smoke");
+    const out = await set("2.3.0-smoke");
     assert.ok(out.affectedPages.includes("home"));
-    assert.match((await html("/")).text, /2\.2\.0-smoke/);
-    await set("2.2.0");
+    assert.match((await html("/")).text, /2\.3\.0-smoke/);
+    await set("2.3.0");
   });
 
   console.log("v2.2 — 18 Sectors, Templates, Stock, Webhooks, Redirects, Themes, Sidebar & i18n");
-  await check("registry returns 18 Sectors; all 4 Tier 2 code Sectors are 404 before install and work after install", async () => {
+  await check("registry returns 19 Sectors; all 5 Tier 2 code Sectors are 404 before install and work after install", async () => {
     const reg = await good("GET", "/api/sectors/registry");
-    assert.equal(reg.sectors.length, 18);
+    assert.equal(reg.sectors.length, 19);
     const code = reg.sectors.filter((s) => s.tier === "code").map((s) => s.slug).sort();
-    assert.deepEqual(code, ["lead-forms", "redirects-manager", "stock-manager", "webhooks-automation"]);
+    assert.deepEqual(code, ["lead-forms", "next-pass", "redirects-manager", "stock-manager", "webhooks-automation"]);
     assert.ok(reg.sectors.every((s) => s.codeAvailable && s.compatible), "every Sector installable");
     const probes = {
       "stock-manager": () => call("GET", "/api/sectors/stock-manager/items"),
       "lead-forms": () => call("POST", "/api/sectors/lead-forms/submit", { name: "Ada", email: "ada@example.test", message: "Hi" }, { auth: false }),
       "redirects-manager": () => call("GET", "/api/sectors/redirects-manager/rules"),
       "webhooks-automation": () => call("GET", "/api/sectors/webhooks-automation/hooks"),
+      "next-pass": () => call("GET", "/api/next-pass/board"),
     };
     for (const [slug, probe] of Object.entries(probes)) assert.equal((await probe()).status, 404, `${slug} before install`);
     for (const slug of Object.keys(probes)) assert.equal((await good("POST", `/api/sectors/install/${slug}`, { pinned: true })).tier, "code");
@@ -543,17 +545,55 @@ await withWorker(async ({ base, log }) => {
     assert.ok(list.length >= 2);
   });
 
+  await check("official site: 5 routes return 200 with title + description, 0 broken internal links or anchors, legacy pages 301, edge cache hits", async () => {
+    const routes = ["/", "/operator", "/sectors", "/architecture", "/docs"];
+    const pages = new Map();
+    for (const route of routes) {
+      const r = await html(route);
+      assert.equal(r.status, 200, route);
+      assert.match(r.text, /<title>[^<]{10,}<\/title>/, `${route} title`);
+      assert.match(r.text, /<meta name="description" content="[^"]{40,}"/, `${route} description`);
+      pages.set(route, r.text);
+    }
+    assert.doesNotMatch(pages.get("/docs"), /http-equiv="refresh"|location\.href\s*=\s*["']\/llms/, "docs must not send people to llms.txt");
+    assert.match(pages.get("/docs"), /id="quick-start"/);
+    const links = new Set();
+    for (const text of pages.values()) for (const m of text.matchAll(/href="(\/[^"]*)"/g)) links.add(m[1].replace(/&amp;/g, "&"));
+    let checked = 0;
+    for (const link of links) {
+      if (/^\/(?:_astro|admin|favicon)/.test(link) || link.startsWith("//")) continue;
+      const [path, hash] = link.split("#");
+      const res = await fetch(base + (path || "/"), { redirect: "follow" });
+      assert.equal(res.status, 200, `${link} -> ${res.status}`);
+      if (hash) assert.match(await res.text(), new RegExp(`id="${hash}"`), `${link} anchor missing`);
+      checked++;
+    }
+    for (const [from, to] of [["/how-it-works", "/architecture"], ["/plugins", "/sectors"], ["/pricing", "/"]]) {
+      const r = await fetch(base + from, { redirect: "manual" });
+      assert.equal(r.status, 301, from);
+      assert.equal(new URL(r.headers.get("location"), base).pathname, to);
+    }
+    const first = await fetch(`${base}/architecture?cache=probe`);
+    await first.text();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const second = await fetch(`${base}/architecture?cache=probe`);
+    await second.text();
+    assert.match(second.headers.get("cache-control") ?? "", /s-maxage=60/);
+    assert.equal(second.headers.get("x-sektor-cache"), "HIT", `edge cache: first ${first.headers.get("x-sektor-cache")}, second ${second.headers.get("x-sektor-cache")}`);
+    console.log(`       (${checked} internal links checked)`);
+  });
+
   await check("redirects: edge 301 on a public route with hit counter; Sektor paths are protected", async () => {
-    const rule = await good("POST", "/api/sectors/redirects-manager/rules", { from: "/old-catalogue", to: "/pricing", status: 301 });
+    const rule = await good("POST", "/api/sectors/redirects-manager/rules", { from: "/old-catalogue", to: "/docs", status: 301 });
     const r = await fetch(`${base}/old-catalogue`, { redirect: "manual" });
     assert.equal(r.status, 301);
-    assert.equal(new URL(r.headers.get("location"), base).pathname, "/pricing");
+    assert.equal(new URL(r.headers.get("location"), base).pathname, "/docs");
     await new Promise((resolve) => setTimeout(resolve, 300));
     const rules = await good("GET", "/api/sectors/redirects-manager/rules");
     assert.ok(rules.find((x) => x.id === rule.id).hits >= 1);
     assert.equal((await call("POST", "/api/sectors/redirects-manager/rules", { from: "/admin/x", to: "/" })).status, 400);
     assert.equal((await call("POST", "/api/sectors/redirects-manager/rules", { from: "/loop", to: "/loop" })).status, 400);
-    assert.equal((await fetch(`${base}/pricing`, { redirect: "manual" })).status, 200);
+    assert.equal((await fetch(`${base}/docs`, { redirect: "manual" })).status, 200);
   });
 
   await check("4 built-in themes + legacy aliases + custom theme APCA gate; sidebar order persists; i18n 1 -> 2 -> 3 locales", async () => {
@@ -628,9 +668,9 @@ await withWorker(async ({ base, log }) => {
   });
 
   await check("branches: edit, preview link, conflict & merge", async () => {
-    await tool("cms_memory", { action: "branch_create", key: "spring", value: "Spring copy", pages: ["pricing"] });
-    const p = await good("GET", "/api/pages/pricing");
-    await tool("cms_patch", { mode: "page", slug: "pricing", _rev: p._rev, branch: "spring", ops: [{ op: "replace", path: "/sections/0/props/title", value: "Branch headline" }] });
+    await tool("cms_memory", { action: "branch_create", key: "spring", value: "Spring copy", pages: ["operator"] });
+    const p = await good("GET", "/api/pages/operator");
+    await tool("cms_patch", { mode: "page", slug: "operator", _rev: p._rev, branch: "spring", ops: [{ op: "replace", path: "/sections/0/props/title", value: "Branch headline" }] });
     const b = (await good("GET", "/api/agents/branches")).find((x) => x.slug === "spring");
     const url = new URL(b.previewUrls[0], base);
     const shown = await html(url.pathname + url.search);
@@ -639,7 +679,7 @@ await withWorker(async ({ base, log }) => {
     url.searchParams.set("sig", "0".repeat(64));
     assert.doesNotMatch((await html(url.pathname + url.search)).text, /Branch headline/);
     await good("POST", "/api/agents/branches/spring/merge", {});
-    assert.equal((await good("GET", "/api/pages/pricing")).draftSections[0].props.title, "Branch headline");
+    assert.equal((await good("GET", "/api/pages/operator")).draftSections[0].props.title, "Branch headline");
   });
 
   await check("bot noise raises nothing; a real 500 raises one alert", async () => {
@@ -648,7 +688,7 @@ await withWorker(async ({ base, log }) => {
       for (const kind of ["http_404", "http_500"]) assert.equal((await beacon({ kind, path })).status, 202);
     }
     assert.deepEqual((await good("GET", "/api/dashboard/overview")).alerts, []);
-    await beacon({ kind: "http_500", path: "/pricing" });
+    await beacon({ kind: "http_500", path: "/operator" });
     const { alerts } = await good("GET", "/api/dashboard/overview");
     assert.equal(alerts.length, 1);
     assert.equal(alerts[0].kind, "http_500");
@@ -692,4 +732,4 @@ await withWorker(async ({ base, log }) => {
   });
 
   console.log(`\nGates 1+2 passed: ${passed} checks. Brief: ${briefTokens} tokens.`);
-}, { vars: { SEKTOR_MOCK_LATEST_VERSION: "2.3.0", SEKTOR_MOCK_SYNC: "1" } });
+}, { vars: { SEKTOR_MOCK_LATEST_VERSION: "2.5.0", SEKTOR_MOCK_SYNC: "1" } });

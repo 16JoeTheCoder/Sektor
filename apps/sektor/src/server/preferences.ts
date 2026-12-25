@@ -55,7 +55,7 @@ export async function urgentAlerts(env: Env, codeSectorSlugs: ReadonlySet<string
   }
   const packets = rows<{ id: string; kind: string; path: string; title: string; count: number }>(await env.DB.prepare(OPEN_PACKETS_SQL).all());
   for (const packet of packets.filter((entry) => entry.kind === "http_500").slice(0, 5)) {
-    alerts.push({ id: `packet:${packet.id}`, kind: "http_500", navId: "dashboard", severity: "critical", title: `Server error on ${packet.path}`, detail: `${packet.count} failures: ${packet.title}`, href: "/admin/agents/sentinel" });
+    alerts.push({ id: `packet:${packet.id}`, kind: "http_500", navId: "dashboard", severity: "critical", title: `Server error on ${packet.path}`, detail: `${packet.count} failures: ${packet.title}`, href: "/admin/agent/history/sentinel" });
   }
   if (enabled.has("lead-forms")) {
     const stale = await env.DB.prepare(`SELECT COUNT(*) AS n FROM sektor_module_records WHERE module_slug = 'lead-forms' AND json_extract(data, '$.leadStatus') = 'new' AND updated_at < ?1`)
@@ -142,9 +142,14 @@ export function registerPreferences(app: Hono<AppEnv>, codeSectorSlugs: Readonly
   });
 
   app.get("/api/alerts/urgent", async (c) => {
-    const alerts = await urgentAlerts(c.env, codeSectorSlugs);
+    // One light call for the Shell's 60 s poll: urgent badges plus the open-alert count and site name.
+    const [alerts, meta] = await Promise.all([
+      urgentAlerts(c.env, codeSectorSlugs),
+      c.env.DB.prepare(`SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM sektor_repair_packets WHERE status = 'open' AND count >= (SELECT COALESCE(json_extract(value, '$.alertThreshold'), 1) FROM sektor_meta WHERE key = 'sentinel_config') LIMIT 50)) AS alertCount,
+        (SELECT json_extract(manifest, '$.site.name') FROM sektor_schemas WHERE id = 'site') AS siteName`).first<{ alertCount: number; siteName: string | null }>(),
+    ]);
     const byNav: Record<string, number> = {};
     for (const alert of alerts) byNav[alert.navId] = (byNav[alert.navId] ?? 0) + 1;
-    return reply(c, "GET /api/alerts/urgent", { total: alerts.length, byNav, alerts });
+    return reply(c, "GET /api/alerts/urgent", { total: alerts.length, byNav, alerts, alertCount: meta?.alertCount ?? 0, siteName: meta?.siteName ?? "" });
   });
 }

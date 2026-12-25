@@ -60,3 +60,37 @@ Working log that keeps the agent on track across passes.
 - SEO area: config, audit with per-issue fixes, auto-configure, robots.txt, sitemap.xml, JSON-LD; `/api/seo` was missing from the API allow-list (404) until fixed.
 - Agent page: Claude-style chat, Plan/Auto/Bypass, plan.propose with approval, visibility levels, live tool cards with timers and diffs, Markdown replies, export, 9 playbooks, seo tool. AGENT_CAPABILITIES.md at repo root.
 - Gates: 1+2 32/32 (L0 376), 3 10/10 (new plan + SEO checks), 4 5/5, 5 74 screenshots 0 defects.
+
+# Build log (v2.3.0)
+
+## Pass 0 — 2026-12-24
+- Baseline typecheck 0 errors. Versions 2.2.0 → 2.3.0 (workspace, APP_VERSION, release manifest, core-files, schema facts).
+- `redirect: "error"` gate: 0 matches in apps/ and packages/.
+- Upgrade dry run against Sektor-Core v2.1.0: 19/19 core paths pulled, site edit kept, upgraded copy typechecks (it failed with 8 errors before the core-path fix).
+- Schema 5: `enabled_models_json`, `default_model`, 4 indexes. smoke.svg removed.
+
+## Pass 1–2 — 2026-12-24
+- Gate 1+2 32/32 (L0 376), Gate 3 12/12 (read turn snapshot 2 B; write turn 20.6 KB across 3 scopes vs whole-table dumps before), Gate 4 5/5, unit 2/2.
+- Tests updated for 2.3.0 and the new OpenCode Go URL; the old rewind test wrote through REST and now goes through the tool runner, which is the only path that checkpoints.
+
+## Pass 3 — 2026-12-24
+- Agent hub + legacy redirects, AI Providers rewrite (fetch models, checkboxes, default radio, custom ids, edit in place, key guides), grouped model selector sending {profileId, model}, diagnostic card. Typecheck 0 errors.
+
+## Pass 4 — 2026-12-24
+- Five-page site from `sektor.schema.json`, `doc-hub` block, CSS tier filter, legacy 301s, blueprint animation without clipping. Typecheck 0 errors; Gate 1 adds a 5-route check (titles, descriptions, 27 internal links and anchors, 301s, edge cache HIT).
+
+## Pass 5 — 2026-12-24
+- Visual audit (Chromium from @sparticuz/chromium) at 1440x900 and 390x844: 92 screenshots, automated checks clean; reading the screenshots found 4 real defects (see decision.md), fixed and re-shot.
+- Gates: 1+2 33/33 (L0 377), 3 12/12, 4 5/5 (L0 375), unit 2/2, upgrade dry run on Sektor-Core v2.1.0 PASS incl. frozen install + typecheck. `redirect: "error"` 0 matches, `smoke.svg` 0 refs. Worker 550.04 KiB gzip.
+
+## v2.4.0 — 2026-12-25
+- Plan: Claude Doc + `sektor-v24/master-prompt.md` (Pass 0–6), critic subagent findings folded in before build.
+- Branch `claude/sektor-v2.4.0` from `claude/sektor-v2.3.0`. Baseline all gates green.
+- Pass 0: `canDo` policy + capabilities, private Operator sessions, personal tokens, re-auth, delete cascades.
+- Pass 3: memory (scopes, proposals, curators, secret filter, tombstones), memory index in the agent prompt.
+- Pass 4: knowledge index (chunker, FTS5, optional Vectorize, RRF, source re-check, dirty-scan queue, cron + kick drains).
+- Pass 2: Next Pass code Sector (service, routes, admin panel, brief builder, registry entry, core path).
+- Operator: recall/memory/backlog tools as the agent actor, auto-context per turn, codeAccess gating of repo_code.
+- Pass 1: connection modes, signed release verify, direct upgrade step machine with mocked Cloudflare.
+- UI: Settings → Memory and Your AI, capability chips on Users, Connection panel, friction button, mobile bottom tabs, run_flow.
+- Gates: 1+2 33/33 (L0 377), 3 12/12, 4 5/5 (L0 375), unit 2/2, Gate 6 14/14, Gate 7 mobile 6/6, Sektor-Core upgrade dry run PASS (20 core paths, frozen install, typecheck).

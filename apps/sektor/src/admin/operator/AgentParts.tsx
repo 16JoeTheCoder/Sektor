@@ -9,13 +9,19 @@ import { Markdown } from "./Markdown";
 const seconds = (from?: number, to?: number) => (from ? Math.max(0.1, ((to ?? Date.now()) - from) / 1000) : 0);
 const fmt = (s: number) => (s < 10 ? `${s.toFixed(1)}s` : `${Math.round(s)}s`);
 
-/** Re-renders once a tenth of a second while something is live, so timers tick. */
+/** Re-renders twice a second while something is live (once a second after 10 s), so timers tick without a 10 Hz loop. */
 function useTick(active: boolean) {
   const [, set] = useState(0);
   useEffect(() => {
     if (!active) return;
-    const timer = window.setInterval(() => set((n) => n + 1), 100);
-    return () => window.clearInterval(timer);
+    let timer = 0;
+    const started = Date.now();
+    const tick = () => {
+      set((n) => n + 1);
+      timer = window.setTimeout(tick, Date.now() - started > 10_000 ? 1000 : 500);
+    };
+    timer = window.setTimeout(tick, 500);
+    return () => window.clearTimeout(timer);
   }, [active]);
 }
 

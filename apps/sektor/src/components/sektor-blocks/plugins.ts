@@ -6,7 +6,7 @@ export interface Plugin {
   features: string[]; fields: PluginField[]; tags: string[]; publicApi: boolean; d1Footprint: string; permissions: string[];
   changelog: { version: string; notes?: string[]; date?: string }[];
 }
-/** The 18 official plugins (Sectors), straight from the bundled registry. */
+/** The official plugins (Sectors), straight from the bundled registry. */
 export const PLUGINS = bundled.sectors as unknown as Plugin[];
 export const CATEGORY_LABEL: Record<string, string> = { commerce: "Commerce", operations: "Operations", "lead-gen": "Lead gen", seo: "SEO", location: "Location", content: "Content" };
 export const pluginHref = (slug: string) => `/plugins/${slug}`;

@@ -32,6 +32,12 @@ The token needs the admin:write scope. SEKTOR_URL and SEKTOR_TOKEN work in place
 
 export class CliError extends Error {}
 
+/** fetch() with `redirect: "manual"`: a 3xx is refused so a token never follows a redirect to another host. */
+export function noRedirect(response: Response): Response {
+  if (response.status >= 300 && response.status < 400) throw new CliError(`The site answered ${response.status} (redirect to ${response.headers.get("location") ?? "?"}). Use the final https URL.`);
+  return response;
+}
+
 export interface Args { positional: string[]; flags: Map<string, string> }
 
 const SWITCHES = new Set(["push", "pull", "help", "version", "force", "purge", "skip-backup", "json"]);
@@ -125,7 +131,7 @@ export function createClient(args: Args): Client {
   return {
     origin,
     async request<T>(method: string, path: string, body?: RequestInit["body"], headers: Record<string, string> = {}): Promise<T> {
-      const response = await fetch(origin + path, { method, body, headers: { Authorization: `Bearer ${token}`, ...headers }, redirect: "error" }).catch((error: unknown) => {
+      const response = await fetch(origin + path, { method, body, headers: { Authorization: `Bearer ${token}`, ...headers }, redirect: "manual" }).then(noRedirect).catch((error: unknown) => {
         throw new CliError(`Could not reach ${origin}: ${error instanceof Error ? (error.cause instanceof Error ? error.cause.message : error.message) : String(error)}`);
       });
       const reply = (await response.json().catch(() => null)) as ApiResponse<T> | null;
@@ -134,7 +140,7 @@ export function createClient(args: Args): Client {
       return reply.data;
     },
     async text(path: string): Promise<string> {
-      const response = await fetch(origin + path, { headers: { Authorization: `Bearer ${token}` }, redirect: "error" }).catch((error: unknown) => {
+      const response = await fetch(origin + path, { headers: { Authorization: `Bearer ${token}` }, redirect: "manual" }).then(noRedirect).catch((error: unknown) => {
         throw new CliError(`Could not reach ${origin}: ${error instanceof Error ? error.message : String(error)}`);
       });
       const body = await response.text();

@@ -4,6 +4,7 @@ import { LeadFormsAdminPanel } from "./lead-forms/AdminPanel";
 import { RedirectsAdminPanel } from "./redirects-manager/AdminPanel";
 import { StockManagerAdminPanel } from "./stock-manager/AdminPanel";
 import { WebhooksAdminPanel } from "./webhooks-automation/AdminPanel";
+import { NextPassAdminPanel } from "./next-pass/AdminPanel";
 
 export interface CodeSectorAdminPanelProps {
   slug: string;
@@ -20,5 +21,6 @@ export const CODE_SECTORS_ADMIN: Record<string, ComponentType<CodeSectorAdminPan
   "stock-manager": StockManagerAdminPanel,
   "redirects-manager": RedirectsAdminPanel,
   "webhooks-automation": WebhooksAdminPanel,
+  "next-pass": NextPassAdminPanel,
   ...CUSTOM_CODE_SECTORS_ADMIN,
 };

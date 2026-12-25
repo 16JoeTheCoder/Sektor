@@ -14,6 +14,7 @@ import { writeAudit } from "./audit";
 import { authenticate } from "./auth";
 import { now } from "./db";
 import { ApiException, readBody, reply, type AppContext, type AppEnv, type Principal } from "./http";
+import { safeFetch } from "./net";
 import { decryptSecret, envFlag } from "./secrets";
 
 export const CORE_MANIFEST: CoreFilesManifest = { corePaths: coreFiles.corePaths, siteOwnedPaths: coreFiles.siteOwnedPaths };
@@ -59,12 +60,10 @@ function fixtureContent(path: string): string {
 
 async function github<T>(cfg: { githubRepo: string; token: string }, path: string, init: RequestInit = {}): Promise<T> {
   if (!GITHUB_REPO_RE.test(cfg.githubRepo) || !cfg.token) throw new ApiException("BAD_REQUEST", "Connect GitHub in Settings → Versions & GitHub (repository and token) first.");
-  const response = await fetch(`https://api.github.com/repos/${cfg.githubRepo}${path}`, {
+  const response = await safeFetch(`https://api.github.com/repos/${cfg.githubRepo}${path}`, {
     ...init,
     headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${cfg.token}`, "User-Agent": `Sektor/${APP_VERSION}`, "X-GitHub-Api-Version": "2022-11-28", ...(init.body ? { "Content-Type": "application/json" } : {}) },
-    redirect: "error",
-    signal: AbortSignal.timeout(10_000),
-  });
+  }, 10_000, "GitHub URL");
   if (!response.ok) {
     const detail = ((await response.json().catch(() => ({}))) as { message?: string }).message ?? "";
     throw new ApiException(response.status === 404 ? "NOT_FOUND" : response.status === 409 || response.status === 422 ? "CONFLICT" : "BAD_REQUEST", `GitHub answered ${response.status}${detail ? `: ${detail}` : ""}.`);
@@ -126,6 +125,49 @@ export async function readRepoFile(env: Env, rawPath: string, start?: number, en
   }
   const slice = sliceLines(content, start, end);
   return { path: checked.path, ref: cfg.defaultBranch, class: classify(checked.path), content: slice.text, startLine: slice.startLine, endLine: slice.endLine, totalLines: slice.totalLines, sha };
+}
+
+export interface RepoSearchMatch { path: string; line: number; text: string }
+
+/**
+ * Text search for the agent. GitHub code search finds the files (1 subrequest, default branch), then up to six of
+ * them are read to return exact line numbers; mock mode greps the fixture. Secrets and non-text paths are refused.
+ */
+export async function searchRepo(env: Env, query: string, prefix = "", maxMatches = 40): Promise<{ query: string; matches: RepoSearchMatch[]; filesSearched: number; truncated: boolean }> {
+  const needle = query.trim();
+  if (needle.length < 2 || needle.length > 120) throw new ApiException("BAD_REQUEST", "Search for 2 to 120 characters.");
+  const scope = prefix ? guardRepoPath(prefix) : null;
+  if (scope && !scope.ok) throw new ApiException("FORBIDDEN", scope.reason);
+  const under = (path: string) => !scope || path === scope.path || path.startsWith(`${scope.path}/`);
+  const cap = Math.max(1, Math.min(200, maxMatches));
+  const cfg = await repoConfig(env);
+  let files: { path: string; content: string }[];
+  if (cfg.mock) {
+    files = FIXTURE_PATHS.filter(([path]) => under(path) && guardRepoPath(path).ok && !/\.(?:png|jpe?g|webp|ico|woff2?)$/.test(path)).map(([path]) => ({ path, content: fixtureContent(path) }));
+  } else {
+    if (!GITHUB_REPO_RE.test(cfg.githubRepo) || !cfg.token) throw new ApiException("BAD_REQUEST", "Connect GitHub in Settings → Versions & GitHub (repository and token) first.");
+    const q = `${JSON.stringify(needle)} repo:${cfg.githubRepo}${scope ? ` path:${scope.path}` : ""}`;
+    const res = await safeFetch(`https://api.github.com/search/code?per_page=20&q=${encodeURIComponent(q)}`, {
+      headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${cfg.token}`, "User-Agent": `Sektor/${APP_VERSION}`, "X-GitHub-Api-Version": "2022-11-28" },
+    }, 10_000, "GitHub URL");
+    if (!res.ok) throw new ApiException("BAD_REQUEST", `GitHub search answered ${res.status}.`);
+    const found = ((await res.json()) as { items?: { path: string }[] }).items ?? [];
+    const paths = found.map((item) => item.path).filter((path) => guardRepoPath(path).ok && under(path)).slice(0, 6);
+    files = await Promise.all(paths.map(async (path) => ({ path, content: (await readRepoFile(env, path, 1, 100_000).catch(() => null))?.content ?? "" })));
+  }
+  const lower = needle.toLowerCase();
+  const matches: RepoSearchMatch[] = [];
+  let truncated = false;
+  for (const file of files) {
+    const lines = file.content.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i]!.toLowerCase().includes(lower)) continue;
+      if (matches.length >= cap) { truncated = true; break; }
+      matches.push({ path: file.path, line: i + 1, text: lines[i]!.trim().slice(0, 200) });
+    }
+    if (truncated) break;
+  }
+  return { query: needle, matches, filesSearched: files.length, truncated };
 }
 
 export async function commitRepo(env: Env, input: ReturnType<typeof repoCommitRequestSchema.parse>, author: string): Promise<RepoCommitResult> {

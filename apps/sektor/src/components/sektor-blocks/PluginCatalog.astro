@@ -21,12 +21,18 @@ const Title = index === 0 ? "h1" : "h2";
         {p.intro && <p class="sb-lede" {...f("/intro")}>{t(p.intro)}</p>}
       </header>
     )}
+    <fieldset class="sb-store-filter" aria-label="Filter by tier">
+      <legend class="sb-label">Show</legend>
+      <label><input type="radio" name="sb-tier" value="all" checked /> All <span>{PLUGINS.length}</span></label>
+      <label><input type="radio" name="sb-tier" value="runtime" /> Tier 1 runtime <span>{PLUGINS.filter((plugin) => plugin.tier !== "code").length}</span></label>
+      <label><input type="radio" name="sb-tier" value="code" /> Tier 2 code <span>{PLUGINS.filter((plugin) => plugin.tier === "code").length}</span></label>
+    </fieldset>
     {categories.map((category) => (
-      <div class="sb-store-group">
+      <div class="sb-store-group" data-tiers={[...new Set(PLUGINS.filter((plugin) => plugin.category === category).map((plugin) => (plugin.tier === "code" ? "code" : "runtime")))].join(" ")}>
         <h3 class="sb-label sb-store-cat">{CATEGORY_LABEL[category] ?? category} <span>{PLUGINS.filter((plugin) => plugin.category === category).length}</span></h3>
         <ul class="sb-store-grid" role="list">
           {PLUGINS.filter((plugin) => plugin.category === category).map((plugin) => (
-            <li class="sb-store-card">
+            <li class="sb-store-card" data-tier={plugin.tier === "code" ? "code" : "runtime"}>
               <a href={pluginHref(plugin.slug)}>
                 <PluginGlyph slug={plugin.slug} category={plugin.category} class="sb-store-glyph" />
                 <span class="sb-store-body">

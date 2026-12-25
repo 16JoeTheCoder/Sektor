@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { root, withWorker } from "./harness.mjs";
 
-const out = join(root, ".tmp-v22-audit");
+const out = join(root, ".tmp-v23-audit");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const THEMES = ["obsidian-ember", "nordic-vellum", "forest-terminal", "warm-sand"];
@@ -26,7 +26,7 @@ await withWorker(async ({ base }) => {
   for (const s of ["stock-manager", "redirects-manager", "webhooks-automation"]) await api("POST", `/api/sectors/install/${s}`, { pinned: true }, cookie);
   await api("POST", "/api/sectors/stock-manager/items", { sku: "KALA-01", name: "Kala Beans", qty: 2, lowStockThreshold: 5 }, cookie);
   await api("PUT", "/api/settings/i18n", { enabled: true, defaultLocale: "en", locales: [{ code: "en", label: "English", nativeLabel: "English" }, { code: "id", label: "Indonesian", nativeLabel: "Bahasa Indonesia" }] }, cookie);
-  await api("POST", "/api/sectors/redirects-manager/rules", { from: "/old-pricing", to: "/pricing", status: 301 }, cookie);
+  await api("POST", "/api/sectors/redirects-manager/rules", { from: "/old-pricing", to: "/docs", status: 301 }, cookie);
   const qty = async () => { const res = await api("GET", "/api/sectors/stock-manager/items", null, cookie); return res.j.data.items.find((i) => i.sku === "KALA-01").qty; };
 
   const audit = async (page, name, { full = false } = {}) => {
@@ -77,23 +77,76 @@ await withWorker(async ({ base }) => {
       assert.match(await page.locator("h1").first().innerText(), /satu Worker/i, "Indonesian hero copy");
       await audit(page, `${tag}-landing-id`);
       // The other public pages, top and bottom.
-      for (const [n, p] of [["how", "/how-it-works"], ["plugins", "/plugins"], ["plugin", "/plugins/stock-manager"], ["docs", "/docs"], ["pricing", "/pricing"]]) {
+      for (const [n, p] of [["operator", "/operator"], ["sectors", "/sectors"], ["architecture", "/architecture"], ["docs", "/docs"], ["plugin", "/plugins/stock-manager"]]) {
         await go(p);
         await audit(page, `${tag}-site-${n}-top`);
+        const h = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+        await page.evaluate((y) => scrollTo(0, y), Math.round(h / 2));
+        await page.waitForTimeout(400);
+        await audit(page, `${tag}-site-${n}-mid`);
         await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
         await audit(page, `${tag}-site-${n}-end`);
       }
+      // Architecture blueprint: fully visible once scrolled into view (no clip, opacity ~1, image decoded).
+      await go("/architecture");
+      const schematic = page.locator(".sb-brutal-schematic img").first();
+      await schematic.scrollIntoViewIfNeeded();
+      await page.evaluate(() => scrollBy(0, -Math.round(innerHeight * 0.15)));
+      await page.waitForTimeout(700);
+      const bp = await schematic.evaluate((img) => ({ clip: getComputedStyle(img).clipPath, opacity: Number(getComputedStyle(img).opacity), w: img.naturalWidth, box: img.getBoundingClientRect().width, parent: img.parentElement.getBoundingClientRect().width }));
+      if (bp.clip !== "none" || bp.opacity < 0.9 || bp.w === 0 || bp.box < bp.parent - 4) defects.push(`[${tag}] blueprint not fully visible ${JSON.stringify(bp)}`);
+      await audit(page, `${tag}-site-blueprint`);
+      // Docs: human docs with chapter index and copy buttons, never a redirect to llms.txt.
+      await go("/docs");
+      assert.equal(new URL(page.url()).pathname, "/docs");
+      assert.ok(await page.locator(".sb-docs-nav a").count() >= 7, "docs chapter index");
+      assert.ok(await page.locator(".sb-docs pre .sb-copy").count() >= 3, "copy buttons on code blocks");
       assert.equal(await page.locator("script[src], script[type='module']").count(), 0, "public pages ship no JS bundle");
 
       // Admin
       const [name, value] = cookie.split("=");
       await ctx.addCookies([{ name, value, url: base }]);
-      for (const [n, p, t] of [["dashboard", "/admin", "sidebar"], ["studio", "/admin/pages/home", "studio"], ["stock", "/admin/sector/stock-manager", "stock-manager-panel"], ["redirects", "/admin/sector/redirects-manager", "redirect-rules"], ["webhooks", "/admin/sector/webhooks-automation", "webhooks-panel"], ["blog", "/admin/blog", null], ["ai", "/admin/settings/ai", null], ["languages", "/admin/settings/languages", null], ["versions", "/admin/settings/versions", null], ["appearance", "/admin/settings/appearance", "appearance-theme-grid"]]) {
+      // One Agent entry in the sidebar, no duplicate "Agents".
+      await go("/admin");
+      if (tag === "d") {
+        const navText = await page.getByTestId("sidebar").first().innerText();
+        assert.equal((navText.match(/^Agent$/gm) ?? []).length, 1, "exactly one Agent nav item");
+        assert.doesNotMatch(navText, /^Agents$/m, "no duplicate Agents item");
+      }
+      for (const [n, p, t] of [["agent-mcp", "/admin/agent/mcp", null], ["agent-history", "/admin/agent/history", null], ["dashboard", "/admin", "sidebar"], ["studio", "/admin/pages/home", "studio"], ["stock", "/admin/sector/stock-manager", "stock-manager-panel"], ["redirects", "/admin/sector/redirects-manager", "redirect-rules"], ["webhooks", "/admin/sector/webhooks-automation", "webhooks-panel"], ["blog", "/admin/blog", null], ["ai", "/admin/settings/ai", null], ["languages", "/admin/settings/languages", null], ["versions", "/admin/settings/versions", null], ["appearance", "/admin/settings/appearance", "appearance-theme-grid"]]) {
         await go(p);
         if (t && tag === "d") await id(t).first().waitFor({ timeout: 15000 });
         await audit(page, `${tag}-admin-${n}`);
       }
       if (tag === "d") {
+        // Legacy routes land on the Agent hub.
+        await go("/admin/agents/branches");
+        await page.waitForURL(/\/admin\/agent\/history\/branches$/);
+        await go("/admin/operator");
+        await page.waitForURL(/\/admin\/agent$/);
+
+        // AI Providers: nothing autofilled, live model fetch (mock), multi-select, default, edit in place.
+        await go("/admin/settings/ai");
+        await id("ai-provider-form").waitFor({ timeout: 15000 });
+        const filled = await page.evaluate(() => [...document.querySelectorAll('[data-testid="ai-provider-form"] input:not([type=checkbox]):not([type=radio])')].map((i) => [i.id || i.name, i.value]));
+        for (const [field, value] of filled) if (!["sektor-provider-label", "sektor-endpoint-uri"].includes(field) && value) defects.push(`AI Providers: ${field} prefilled with "${value.slice(0, 20)}"`);
+        assert.match(await page.locator("#sektor-endpoint-uri").inputValue(), /^https:\/\/opencode\.ai\//, "OpenCode Go base URL filled");
+        assert.equal(await page.locator("#sektor-provider-secret").getAttribute("autocomplete"), "new-password");
+        await page.locator("#ai-provider").selectOption("openrouter");
+        assert.equal(await page.locator("#sektor-endpoint-uri").inputValue(), "https://openrouter.ai/api/v1");
+        await id("ai-key-guide").locator("summary").click();
+        await page.locator("#sektor-provider-secret").fill("sk-or-visual-audit");
+        await id("ai-fetch-models").click();
+        await id("ai-model-list").waitFor({ timeout: 10000 });
+        const boxes = id("ai-model-list").locator('input[type="checkbox"]');
+        assert.ok(await boxes.count() >= 2, "fetched models listed");
+        await boxes.nth(0).check();
+        await boxes.nth(1).check();
+        await id("ai-model-list").locator('input[type="radio"]').nth(1).check();
+        await audit(page, "d-ai-providers", { full: true });
+        await page.getByRole("button", { name: "Add provider" }).click();
+        await page.waitForFunction(() => document.body.innerText.includes("2 models"), null, { timeout: 10000 });
+
         // Urgent badge (KALA-01 is below its threshold), Cmd/Ctrl+J drawer.
         await go("/admin");
         await page.locator('[data-testid^="urgent-"]').first().waitFor({ timeout: 10000 });
@@ -118,10 +171,13 @@ await withWorker(async ({ base }) => {
         await id("theme-option-obsidian-ember").click();
 
         // Agent chat page.
-        await go("/admin/operator");
+        await go("/admin/agent");
         await id("operator-workspace").waitFor();
         await id("agent-empty").waitFor();
         await audit(page, "d-agent-empty");
+        // Grouped model selector: one optgroup per provider, every enabled model listed.
+        assert.ok(await page.locator('[data-testid="model-switcher"] optgroup').count() >= 1, "model optgroups");
+        assert.ok(await page.locator('[data-testid="model-switcher"] option').count() >= 2, "enabled models listed");
         await id("stage-toggle").click();
         const composer = id("composer-input");
         const send = async (text) => { await composer.fill(text); await composer.press("Enter"); };
@@ -186,7 +242,7 @@ await withWorker(async ({ base }) => {
         assert.equal(await draftHeadline(), headlineBefore, "rewind restored the headline");
 
         // Permission card: Auto asks before a destructive step; reject leaves the site alone.
-        await send('[[tool:{"name":"pages","args":{"action":"publish","slug":"pricing"}}]]');
+        await send('[[tool:{"name":"pages","args":{"action":"publish","slug":"operator"}}]]');
         await id("permission-card").waitFor({ timeout: 20000 });
         await audit(page, "d-permission-card");
         await id("reject").click();
@@ -207,7 +263,7 @@ await withWorker(async ({ base }) => {
         await id("seo-autoconfig").click();
         await page.waitForFunction(() => document.body.innerText.includes("Last auto-configured"), null, { timeout: 15000 });
         await audit(page, "d-seo", { full: true });
-        await go("/admin/operator");
+        await go("/admin/agent");
         await id("operator-workspace").waitFor();
         if (!(await id("stage-toggle").getAttribute("aria-pressed") === "true")) await id("stage-toggle").click();
 
@@ -219,8 +275,30 @@ await withWorker(async ({ base }) => {
         await id("composer-target").waitFor();
         assert.match(await id("composer-target").innerText(), /^@page:home/);
         await id("inspect-viewport").click();
-        await page.waitForFunction(() => /Viewport \d+×\d+/.test(document.querySelector('[data-testid="composer-input"]').value), null, { timeout: 10000 });
+        await id("diagnostic-send").waitFor({ timeout: 12000 });
+        assert.match(await id("viewport-diagnostic").innerText(), /\d+×\d+/);
         await audit(page, "d-target-inspect");
+        // Inspect with the stage closed: it must open the stage itself and still answer.
+        await page.getByRole("button", { name: "Hide stage" }).click();
+        await id("inspect-viewport").click();
+        await id("diagnostic-send").waitFor({ timeout: 12000 });
+        assert.equal(await id("stage-toggle").getAttribute("aria-pressed"), "true", "inspect reopened the stage");
+        await audit(page, "d-inspect-closed-stage");
+
+        // Typing never blocks: no long task (>50 ms) while typing 120 characters into a busy chat.
+        const longTasks = await page.evaluate(async () => {
+          const seen = [];
+          const obs = new PerformanceObserver((list) => { for (const e of list.getEntries()) seen.push(Math.round(e.duration)); });
+          obs.observe({ type: "longtask", buffered: false });
+          window.__seen = seen;
+          return true;
+        });
+        assert.ok(longTasks);
+        await composer.click();
+        await page.keyboard.type("Make the architecture page hero shorter and check the mobile layout afterwards, please. Thanks a lot!", { delay: 8 });
+        const seenTasks = await page.evaluate(() => window.__seen);
+        if (seenTasks.length) defects.push(`typing produced long tasks: ${seenTasks.join(", ")} ms`);
+        await composer.fill("");
 
         // Worktree on, then discard.
         await id("worktree-toggle").click();
@@ -229,7 +307,7 @@ await withWorker(async ({ base }) => {
         await id("worktree-discard").click();
         await id("worktree-toggle").waitFor({ timeout: 10000 });
       } else {
-        await go("/admin/operator");
+        await go("/admin/agent");
         await id("agent-empty").waitFor();
         await audit(page, "m-agent-empty");
         await id("mode-plan").click();
@@ -253,4 +331,4 @@ await withWorker(async ({ base }) => {
 
 for (const line of defects) console.error("  -", line);
 assert.equal(defects.length, 0, `${defects.length} visual defects`);
-console.log(`Gate 5 passed: ${shots} screenshots in .tmp-v22-audit/`);
+console.log(`Gate 5 passed: ${shots} screenshots in .tmp-v23-audit/`);

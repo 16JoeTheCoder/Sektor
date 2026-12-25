@@ -34,7 +34,12 @@ function checkRule(input: { from: string; to: string }): void {
   if (sitePath && normalize(to.split(/[?#]/)[0] ?? to) === normalize(input.from)) throw new ApiException("BAD_REQUEST", "A rule cannot redirect a path to itself.");
 }
 
+/** 30 s isolate copy in front of KV, so warm public pageviews skip the KV round trip. */
+let memo: { fetchedAt: number; value: Cached } | null = null;
+const MEMO_MS = 30_000;
+
 export async function refreshRedirectCache(env: Env): Promise<Cached> {
+  memo = null;
   const install = await env.DB.prepare("SELECT enabled, archived FROM sektor_sector_installs WHERE slug = 'redirects-manager'").first<{ enabled: number; archived: number }>();
   let value: Cached = { active: false };
   if (install?.enabled === 1 && install.archived === 0) {
@@ -42,6 +47,7 @@ export async function refreshRedirectCache(env: Env): Promise<Cached> {
     value = { active: true, rules: Object.fromEntries(rows<RuleRow>(result).map((row) => [normalize(row.from_path), { id: row.id, to: row.to_url, status: row.status === 302 ? 302 : 301 }])) };
   }
   await env.KV.put(CACHE_KEY, JSON.stringify(value), { expirationTtl: 3600 }).catch(() => {});
+  memo = { fetchedAt: Date.now(), value };
   return value;
 }
 
@@ -49,11 +55,14 @@ export async function refreshRedirectCache(env: Env): Promise<Cached> {
 const redirectMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   const { pathname } = new URL(c.req.url);
   if ((c.req.method !== "GET" && c.req.method !== "HEAD") || RESERVED.test(pathname)) return next();
-  let cached: Cached | null = null;
-  try {
-    const raw = await c.env.KV.get(CACHE_KEY);
-    cached = raw ? (JSON.parse(raw) as Cached) : null;
-  } catch { cached = null; }
+  let cached: Cached | null = memo && Date.now() - memo.fetchedAt < MEMO_MS ? memo.value : null;
+  if (!cached) {
+    try {
+      const raw = await c.env.KV.get(CACHE_KEY);
+      cached = raw ? (JSON.parse(raw) as Cached) : null;
+    } catch { cached = null; }
+    if (cached) memo = { fetchedAt: Date.now(), value: cached };
+  }
   if (!cached) {
     await ensureReady(c.env);
     cached = await refreshRedirectCache(c.env);

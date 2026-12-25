@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Sektor landing art: a tiny, dependency-free, seeded 2D pipeline that writes SVG assets.
-// Run: node scripts/gen-landing-assets.mjs   (outputs apps/sektor/src/components/landing/art/*.svg)
+// Run: node scripts/gen-landing-assets.mjs   (outputs apps/sektor/src/components/sektor-blocks/art/*.svg)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const out = join(dirname(fileURLToPath(import.meta.url)), "../apps/sektor/src/components/landing/art");
+const out = join(dirname(fileURLToPath(import.meta.url)), "../apps/sektor/src/components/sektor-blocks/art");
 mkdirSync(out, { recursive: true });
 
 /** Mulberry32: small seeded PRNG so every build draws the same art. */
@@ -94,27 +94,7 @@ ${call(1110, 115, 1160, 250)}${call(80, 360, 40, 200)}${call(720, 490, 1000, 470
 </svg>`;
 }
 
-/* ---------- smoke.svg: ember plumes for the launch footer ---------- */
-function smoke() {
-  const W = 1600, H = 600;
-  const r = rng(77);
-  const plumes = [];
-  for (let p = 0; p < 9; p++) {
-    const n = noise1d(200 + p, 4);
-    const x0 = (p / 8) * W;
-    let d = `M${f1(x0)},${H}`;
-    for (let y = H; y >= 0; y -= 20) d += ` L${f1(x0 + (n(y * 0.006) - 0.5) * 420)},${y}`;
-    plumes.push(`<path d="${d}" fill="none" stroke="${p % 3 === 0 ? "#FF6A3D" : "#B7200F"}" stroke-width="${f1(40 + r() * 90)}" stroke-linecap="round" opacity="${f1(0.18 + r() * 0.3)}"/>`);
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="">
-<defs><filter id="blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="28"/></filter>
-<linearGradient id="bg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#E83B1F"/><stop offset="0.55" stop-color="#7A1408"/><stop offset="1" stop-color="#140707"/></linearGradient></defs>
-<rect width="${W}" height="${H}" fill="url(#bg)"/>
-<g filter="url(#blur)">${plumes.join("")}</g>
-</svg>`;
-}
-
-for (const [name, svg] of Object.entries({ "ridge.svg": ridge(), "blueprint.svg": blueprint(), "smoke.svg": smoke() })) {
+for (const [name, svg] of Object.entries({ "ridge.svg": ridge(), "blueprint.svg": blueprint() })) {
   writeFileSync(join(out, name), `${svg}\n`);
   console.log(`${name}: ${(svg.length / 1024).toFixed(1)} KB`);
 }
