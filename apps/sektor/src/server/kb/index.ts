@@ -2,18 +2,29 @@
  * v2.4.0 knowledge indexer. Turns one queued ref into chunks, writes chunks + FTS rows in one D1 batch, and embeds
  * changed chunks into Vectorize when vectors are on. Unchanged text (same hash) is never re-embedded.
  */
+import { kbBindings, type SektorAiBinding, type SektorVectorsBinding } from "./bindings";
 import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import {
   chunkHash, chunkMarkdown, estimateChunkTokens, flattenForIndex, kbTag, markdownToText, redactSecrets, windowText,
   type KbSource, type SectionInstance,
 } from "@sektor/core";
-import docsPack from "../../../../../AGENT_CAPABILITIES.md?raw";
+// A copy of the root AGENT_CAPABILITIES.md inside a core path, so template sites that lack the root file still build.
+import docsPack from "./docs-pack.md?raw";
 import { now, rows } from "../db";
 import { envFlag, envString } from "../secrets";
-import { parseKbRef, queueFullIndexStatements, scanDirty } from "./queue";
+import { parseKbRef, queueFullIndexStatements, scanDirty, sweepOrphans } from "./queue";
 
 /** Sources whose chunks also get a vector. Records and code stay keyword-only to save the Vectorize budget. */
 export const VECTOR_SOURCES: ReadonlySet<KbSource> = new Set(["memory", "np", "page", "blog", "docs", "chat"]);
+export const NOT_INDEXED_MODULES: ReadonlySet<string> = new Set(["lead-forms"]);
+/** Vectorize ids are at most 64 bytes, so vectors use a hash of the chunk id. */
+export const vectorId = async (chunkId: string) => (await chunkHash(`vec|${chunkId}`)).slice(0, 32);
+/** Removes vectors for chunks that are gone (forgotten notes, deleted users). Never throws. */
+export async function deleteVectors(env: Env, chunkIds: string[]): Promise<void> {
+  if (!chunkIds.length) return;
+  const backend = await vectorBackend(env).catch(() => null);
+  if (backend) await backend.vectors.deleteByIds(await Promise.all(chunkIds.map(vectorId))).catch(() => {});
+}
 export const DEFAULT_EMBED_MODEL = "@cf/google/embeddinggemma-2";
 const MAX_VECTORS = 5000;
 const NEURON_CAP = 8000;
@@ -57,16 +68,20 @@ async function loadChunks(env: Env, source: KbSource, id: string): Promise<Chunk
       const row = await env.DB.prepare("SELECT i.id, i.title, i.body, i.proposed_fix, i.status, i.untrusted, i.area, u.name AS author FROM sektor_np_items i LEFT JOIN sektor_users u ON u.id = i.author_id WHERE i.id = ?1")
         .bind(id).first<{ id: string; title: string; body: string; proposed_fix: string; status: string; untrusted: number; area: string; author: string | null }>();
       if (!row) return null;
-      const comments = await env.DB.prepare("SELECT body FROM sektor_np_comments WHERE item_id = ?1 AND private = 0 ORDER BY created_at LIMIT 20").bind(id).all<{ body: string }>();
-      const text = [`Status: ${row.status}${row.area ? ` · Area: ${row.area}` : ""}`, row.body, row.proposed_fix ? `Proposed fix: ${row.proposed_fix}` : "", ...rows<{ body: string }>(comments).map((c) => `Comment: ${c.body}`)]
+      const comments = rows<{ body: string; untrusted: number }>(await env.DB.prepare("SELECT body, untrusted FROM sektor_np_comments WHERE item_id = ?1 AND private = 0 ORDER BY created_at LIMIT 20").bind(id).all());
+      const text = [`Status: ${row.status}${row.area ? ` · Area: ${row.area}` : ""}`, row.body, row.proposed_fix ? `Proposed fix: ${row.proposed_fix}` : "", ...comments.map((c) => `Comment: ${c.body}`)]
         .filter(Boolean).join("\n");
+      // One untrusted comment makes the whole chunk untrusted: it is all read as one passage.
+      const untrusted = row.untrusted === 1 || comments.some((c) => c.untrusted === 1);
       return windowText(redactSecrets(text)).map((window, index) => ({
-        key: String(index), title: `${row.id} ${row.title}`, text: window, scope: "org", author: row.author, untrusted: row.untrusted === 1, tag: kbTag("np", row.id),
+        key: String(index), title: `${row.id} ${row.title}`, text: window, scope: "org", author: row.author, untrusted, tag: kbTag("np", row.id),
       }));
     }
     case "sector": {
       const [moduleSlug, recordId] = id.split("/");
       if (!moduleSlug || !recordId) return null;
+      // Lead-form rows are visitors' personal data and public input: never indexed.
+      if (NOT_INDEXED_MODULES.has(moduleSlug)) return null;
       const row = await env.DB.prepare("SELECT r.id, r.data, m.label FROM sektor_module_records r JOIN sektor_modules m ON m.slug = r.module_slug WHERE r.id = ?1 AND r.module_slug = ?2")
         .bind(recordId, moduleSlug).first<{ id: string; data: string; label: string }>();
       if (!row) return null;
@@ -139,8 +154,9 @@ export async function vectorBackend(env: Env): Promise<VectorBackend | null> {
   const on = await env.DB.prepare("SELECT value FROM sektor_meta WHERE key = 'kb:vectors'").first<{ value: string }>();
   if (on?.value !== "1") return null;
   if (mock) return { ai: null, vectors: mockVectors, model: "mock-64", mock: true };
-  if (!env.AI || !env.VECTORS) return null;
-  return { ai: env.AI, vectors: env.VECTORS, model: envString(env, "SEKTOR_EMBED_MODEL") ?? DEFAULT_EMBED_MODEL, mock: false };
+  const { AI, VECTORS } = kbBindings(env);
+  if (!AI || !VECTORS) return null;
+  return { ai: AI, vectors: VECTORS, model: envString(env, "SEKTOR_EMBED_MODEL") ?? DEFAULT_EMBED_MODEL, mock: false };
 }
 
 export async function embed(backend: VectorBackend, texts: string[]): Promise<number[][]> {
@@ -195,21 +211,18 @@ export async function indexRef(env: Env, ref: string, op: "upsert" | "delete" = 
   for (const [chunkId, chunk] of wanted) {
     if (known.get(chunkId) === chunk.hash) continue;
     statements.push(
-      env.DB.prepare(`INSERT INTO sektor_kb_chunks (id, source, source_id, scope_key, title, text, tag, hash, tokens, author, untrusted, vectorized, updated_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12)
+      env.DB.prepare(`INSERT INTO sektor_kb_chunks (id, source, source_id, scope_key, title, text, tag, hash, tokens, author, untrusted, vectorized, updated_at, vec_id)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12, ?13)
         ON CONFLICT (id) DO UPDATE SET scope_key = excluded.scope_key, title = excluded.title, text = excluded.text, tag = excluded.tag, hash = excluded.hash,
           tokens = excluded.tokens, author = excluded.author, untrusted = excluded.untrusted, vectorized = 0, updated_at = excluded.updated_at`)
-        .bind(chunkId, source, id, chunk.scope, chunk.title.slice(0, 300), chunk.text, chunk.tag, chunk.hash, estimateChunkTokens(chunk.text), chunk.author, chunk.untrusted ? 1 : 0, at),
+        .bind(chunkId, source, id, chunk.scope, chunk.title.slice(0, 300), chunk.text, chunk.tag, chunk.hash, estimateChunkTokens(chunk.text), chunk.author, chunk.untrusted ? 1 : 0, at, await vectorId(chunkId)),
       env.DB.prepare("DELETE FROM sektor_kb_fts WHERE chunk_id = ?1").bind(chunkId),
       env.DB.prepare("INSERT INTO sektor_kb_fts (chunk_id, title, text) VALUES (?1, ?2, ?3)").bind(chunkId, chunk.title, chunk.text),
     );
   }
   statements.push(env.DB.prepare("DELETE FROM sektor_index_queue WHERE chunk_ref = ?1").bind(ref));
   for (let i = 0; i < statements.length; i += 90) await env.DB.batch(statements.slice(i, i + 90));
-  if (removed.length) {
-    const backend = await vectorBackend(env);
-    if (backend) await backend.vectors.deleteByIds(removed).catch(() => {});
-  }
+  await deleteVectors(env, removed);
   return wanted.size;
 }
 
@@ -222,12 +235,12 @@ export async function embedPending(env: Env, limit = 32): Promise<number> {
   const room = MAX_VECTORS - (vectorized?.n ?? 0);
   if (room <= 0) return 0;
   const sources = [...VECTOR_SOURCES].map((s) => `'${s}'`).join(",");
-  const pending = rows<{ id: string; title: string; text: string; scope_key: string; source: string; tokens: number }>(
-    await env.DB.prepare(`SELECT id, title, text, scope_key, source, tokens FROM sektor_kb_chunks WHERE vectorized = 0 AND source IN (${sources}) LIMIT ?1`).bind(Math.min(limit, room)).all(),
+  const pending = rows<{ id: string; vec_id: string; title: string; text: string; scope_key: string; source: string; tokens: number }>(
+    await env.DB.prepare(`SELECT id, vec_id, title, text, scope_key, source, tokens FROM sektor_kb_chunks WHERE vectorized = 0 AND source IN (${sources}) ORDER BY updated_at LIMIT ?1`).bind(Math.min(limit, room)).all(),
   );
   if (pending.length === 0) return 0;
   const values = await embed(backend, pending.map((chunk) => `${chunk.title}\n${chunk.text}`));
-  await backend.vectors.upsert(pending.map((chunk, i) => ({ id: chunk.id, values: values[i]!, metadata: { scope_key: chunk.scope_key, source: chunk.source } })));
+  await backend.vectors.upsert(pending.map((chunk, i) => ({ id: chunk.vec_id, values: values[i]!, metadata: { scope_key: chunk.scope_key, source: chunk.source } })));
   await env.DB.batch(pending.map((chunk) => env.DB.prepare("UPDATE sektor_kb_chunks SET vectorized = 1 WHERE id = ?1").bind(chunk.id)));
   if (!backend.mock) await recordNeurons(env, neuronsFor(backend.model, pending.reduce((sum, chunk) => sum + chunk.tokens, 0)));
   return pending.length;
@@ -248,9 +261,10 @@ async function ensureFts(env: Env): Promise<void> {
   ]);
 }
 
-export async function drainQueue(env: Env, maxRefs = 24): Promise<{ processed: number; remaining: number }> {
+export async function drainQueue(env: Env, maxRefs = 24, opts: { sweep?: boolean } = {}): Promise<{ processed: number; remaining: number }> {
   await ensureFts(env);
   await scanDirty(env);
+  if (opts.sweep) await sweepOrphans(env);
   const queued = rows<{ chunk_ref: string; op: "upsert" | "delete"; attempts: number }>(
     await env.DB.prepare("SELECT chunk_ref, op, attempts FROM sektor_index_queue WHERE attempts < 5 ORDER BY queued_at LIMIT ?1").bind(maxRefs).all(),
   );

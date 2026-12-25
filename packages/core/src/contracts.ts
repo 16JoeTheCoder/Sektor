@@ -1940,7 +1940,7 @@ export interface NpItem {
   origin: NpOrigin; untrusted: boolean; duplicateOf: string | null; authorId: string; authorName: string;
   commentCount: number; rev: number; createdAt: string; updatedAt: string;
 }
-export interface NpComment { id: string; itemId: string; authorId: string; authorName: string; body: string; private: boolean; createdAt: string }
+export interface NpComment { id: string; itemId: string; authorId: string; authorName: string; body: string; private: boolean; createdAt: string; untrusted?: boolean }
 export const npSubmitSchema = z.strictObject({
   kind: z.enum(NP_KINDS).default("friction"),
   title: z.string().trim().min(3).max(140),

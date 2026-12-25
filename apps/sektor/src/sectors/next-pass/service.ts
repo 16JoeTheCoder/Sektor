@@ -81,7 +81,8 @@ export async function submitItem(env: Env, principal: Principal, raw: z.input<ty
   const origin: NpOrigin = forcedOrigin ?? (principal.actor === "agent" ? "in-app-agent" : principal.kind === "token" ? "external-agent" : input.origin ?? "human");
   // Viewers, outside agents and pasted text are marked untrusted: the agent treats them as data and every write in a
   // turn that saw them needs approval.
-  const untrusted = origin === "external-agent" || origin === "external-paste" || principal.role === "viewer" ? 1 : 0;
+  // A tainted agent turn (it read untrusted text) files untrusted items too, so injected text is never laundered.
+  const untrusted = origin === "external-agent" || origin === "external-paste" || principal.role === "viewer" || principal.kind === "token" || Boolean(principal.tainted) || decision.needsApproval ? 1 : 0;
   const evidence = { ...input.evidence, consoleErrors: input.evidence.consoleErrors?.map(redactSecrets) };
   const at = now();
   const id = newId("npx");
@@ -165,23 +166,25 @@ export async function listComments(env: Env, principal: Principal, item: NpItem)
   const seePrivate = canDo(principal, "np.comment_private_read", { authorId: item.authorId }).ok;
   const result = await env.DB.prepare(`SELECT c.*, COALESCE(u.name, 'Outside agent') AS author_name FROM sektor_np_comments c LEFT JOIN sektor_users u ON u.id = c.author_id
     WHERE c.item_id = ?1 ${seePrivate ? "" : "AND (c.private = 0 OR c.author_id = ?2)"} ORDER BY c.created_at LIMIT 200`)
-    .bind(...(seePrivate ? [item.id] : [item.id, actorId(principal)])).all<{ id: string; item_id: string; author_id: string; author_name: string; body: string; private: number; created_at: string }>();
-  return result.results.map((row) => ({ id: row.id, itemId: row.item_id, authorId: row.author_id, authorName: row.author_name, body: row.body, private: row.private === 1, createdAt: row.created_at }));
+    .bind(...(seePrivate ? [item.id] : [item.id, actorId(principal)])).all<{ id: string; item_id: string; author_id: string; author_name: string; body: string; private: number; created_at: string; untrusted: number }>();
+  return result.results.map((row) => ({ id: row.id, itemId: row.item_id, authorId: row.author_id, authorName: row.author_name, body: row.body, private: row.private === 1, createdAt: row.created_at, untrusted: row.untrusted === 1 }));
 }
 
 export async function addComment(env: Env, principal: Principal, id: string, body: string, isPrivate = false): Promise<NpComment> {
-  must(canDo(principal, "np.comment", { tainted: principal.tainted }));
+  const decision = canDo(principal, "np.comment", { tainted: principal.tainted });
+  must(decision);
   if (isPrivate) must(canDo(principal, "np.comment_private_read"));
+  const untrusted = principal.role === "viewer" || principal.kind === "token" || Boolean(principal.tainted) || decision.needsApproval ? 1 : 0;
   assertNoSecret(body);
   await getItem(env, principal, id);
   const commentId = newId("npc");
   const at = now();
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO sektor_np_comments (id, item_id, author_id, body, private, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(commentId, id, actorId(principal), body, isPrivate ? 1 : 0, at),
+    env.DB.prepare("INSERT INTO sektor_np_comments (id, item_id, author_id, body, private, created_at, untrusted) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)").bind(commentId, id, actorId(principal), body, isPrivate ? 1 : 0, at, untrusted),
     env.DB.prepare("UPDATE sektor_np_items SET updated_at = ?2 WHERE id = ?1").bind(id, at),
     queueStatement(env, kbRef("np", id)),
   ]);
-  return { id: commentId, itemId: id, authorId: actorId(principal), authorName: principal.label, body, private: isPrivate, createdAt: at };
+  return { id: commentId, itemId: id, authorId: actorId(principal), authorName: principal.label, body, private: isPrivate, createdAt: at, untrusted: untrusted === 1 };
 }
 
 /* ---------------- plans ---------------- */

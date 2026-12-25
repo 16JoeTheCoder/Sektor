@@ -1,4 +1,5 @@
 /** POST /mcp: stateless Streamable HTTP with JSON responses and exactly five tools. */
+import type { TokenScope } from "@sektor/core";
 import type { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -243,10 +244,11 @@ const failure = (c: AppContext, id: Id, code: number, message: string, status: 2
 const toolCallSchema = z.object({ name: z.string(), arguments: z.record(z.string(), z.unknown()).optional() });
 
 /** Personal "Connect your own AI" tokens (backlog:write without mcp:tools:sektor) reach only these calls. */
-function narrowAllowed(name: string, args: Record<string, unknown>): boolean {
+function narrowAllowed(name: string, args: Record<string, unknown>, principal: Principal): boolean {
+  const has = (scope: TokenScope) => principal.kind !== "token" || principal.scopes.includes(scope);
   if (name === "site_brief") return true;
-  if (name === "cms_read") return args.target === "search";
-  if (name === "cms_memory") return args.action === "backlog_submit" || args.action === "backlog_list";
+  if (name === "cms_read") return args.target === "search" && has("kb:read");
+  if (name === "cms_memory") return (args.action === "backlog_submit" || args.action === "backlog_list") && has("backlog:write");
   return false;
 }
 
@@ -256,7 +258,7 @@ async function handleToolCall(c: AppContext, id: Id, params: unknown, principal:
   const name = MCP_TOOLS.find((tool) => tool === call.data.name);
   if (!name) return failure(c, id, -32602, `Unknown tool. Available: ${MCP_TOOLS.join(", ")}.`);
   const args = call.data.arguments ?? {};
-  if (narrow && !narrowAllowed(name, args)) return result(c, id, { content: [{ type: "text", text: JSON.stringify({ error: { code: "FORBIDDEN", message: "Personal tokens can read the brief, search, and file or list Next Pass items." } }) }], isError: true });
+  if (narrow && !narrowAllowed(name, args, principal)) return result(c, id, { content: [{ type: "text", text: JSON.stringify({ error: { code: "FORBIDDEN", message: "Personal tokens can read the brief, search, and file or list Next Pass items." } }) }], isError: true });
   const started = Date.now();
   let answer: ToolReply = { content: {} };
   let status = 200;
@@ -281,8 +283,11 @@ async function handle(c: AppContext): Promise<Response> {
   try {
     principal = await authenticate(c, "mcp:tools:sektor").catch(async (error: unknown) => {
       if (toApiException(error).code !== "FORBIDDEN") throw error;
+      // Only personal tokens get the narrow path; site tokens (e.g. admin:write) still need mcp:tools:sektor.
+      const personal = await authenticate(c, "backlog:write").catch(() => authenticate(c, "kb:read")).catch(() => null);
+      if (!personal || personal.kind !== "token" || !personal.ownerUserId) throw error;
       narrow = true;
-      return authenticate(c, "backlog:write");
+      return personal;
     });
     if (principal.role === "viewer" && !narrow) throw new ApiException("FORBIDDEN", "Viewers cannot use the agent tools.");
   } catch (error) {

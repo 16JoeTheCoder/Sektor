@@ -41,7 +41,8 @@ export interface SektorAppOptions {
  * v2.4.0: after a successful content write, index what changed in the background (a few refs only, so it stays
  * inside the 10 ms CPU budget). The hourly cron catches anything this misses.
  */
-const KB_WRITE_PATHS = /^\/api\/(?:pages|blog|modules|sectors|operator\/(?:tool|sessions)|memory|next-pass|schemas)(?:\/|$)/;
+// Operator calls are left to the cron and the next content write: most are reads, and kicking on each would rescan.
+const KB_WRITE_PATHS = /^\/api\/(?:pages|blog|modules|sectors|memory|next-pass|schemas)(?:\/|$)/;
 const kbKick: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
   if (c.req.method === "GET" || c.res.status >= 400 || !KB_WRITE_PATHS.test(c.req.path)) return;
@@ -134,5 +135,5 @@ export async function maintenance(env: Env): Promise<void> {
     env.DB.prepare("DELETE FROM sektor_memory WHERE status = 'proposed' AND created_at < ?1").bind(before(14)),
     env.DB.prepare("DELETE FROM sektor_memory_tombstones WHERE forgotten_at < ?1").bind(before(400)),
   ]);
-  await drainQueue(env, 40).catch((error: unknown) => console.error("kb cron", error));
+  await drainQueue(env, 40, { sweep: true }).catch((error: unknown) => console.error("kb cron", error));
 }

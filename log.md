@@ -93,4 +93,4 @@ Working log that keeps the agent on track across passes.
 - Operator: recall/memory/backlog tools as the agent actor, auto-context per turn, codeAccess gating of repo_code.
 - Pass 1: connection modes, signed release verify, direct upgrade step machine with mocked Cloudflare.
 - UI: Settings → Memory and Your AI, capability chips on Users, Connection panel, friction button, mobile bottom tabs, run_flow.
-- Gates: 1+2 33/33 (L0 377), 3 12/12, 4 5/5 (L0 375), unit 2/2, new Gate 6 13/13.
+- Gates: 1+2 33/33 (L0 377), 3 12/12, 4 5/5 (L0 375), unit 2/2, Gate 6 14/14, Gate 7 mobile 6/6, Sektor-Core upgrade dry run PASS (20 core paths, frozen install, typecheck).

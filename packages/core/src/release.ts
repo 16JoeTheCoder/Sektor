@@ -56,6 +56,21 @@ export function canonicalJson(value: unknown): string {
 
 const fromB64 = (b64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
 
+/** Signature and key checks only (no version direction): used to read the pristine hash of the running release. */
+export async function verifyReleaseSignature(raw: unknown, extraKeys: Record<string, string> = {}): Promise<ReleaseCheck> {
+  const parsed = signedReleaseSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, reason: "The release manifest is malformed." };
+  const { manifest, signature } = parsed.data;
+  if (REVOKED_KEY_IDS.includes(manifest.keyId)) return { ok: false, reason: `Release key ${manifest.keyId} has been revoked.` };
+  const key = RELEASE_PUBLIC_KEYS[manifest.keyId] ?? extraKeys[manifest.keyId];
+  if (!key) return { ok: false, reason: `This build does not trust release key "${manifest.keyId}".` };
+  try {
+    const pub = await crypto.subtle.importKey("raw", fromB64(key), { name: "Ed25519" }, false, ["verify"]);
+    const valid = await crypto.subtle.verify({ name: "Ed25519" }, pub, fromB64(signature), new TextEncoder().encode(canonicalJson(manifest)));
+    return valid ? { ok: true, manifest } : { ok: false, reason: "The release signature does not match." };
+  } catch { return { ok: false, reason: "The release signature does not match." }; }
+}
+
 export type ReleaseCheck = { ok: true; manifest: SignedReleaseManifest } | { ok: false; reason: string };
 
 /**

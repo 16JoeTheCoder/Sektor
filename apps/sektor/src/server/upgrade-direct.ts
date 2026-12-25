@@ -6,7 +6,7 @@
  * owner presses Promote, deploy it at 100 % and verify the live site, rolling back on failure.
  */
 import {
-  APP_VERSION, canDo, compareSemver, directUpgradeStartSchema, directUpgradeStepSchema, releaseHostAllowed, sha256Hex, verifyRelease,
+  APP_VERSION, canDo, compareSemver, directUpgradeStartSchema, directUpgradeStepSchema, releaseHostAllowed, sha256Hex, verifyRelease, verifyReleaseSignature,
   type ConnectionMode, type DirectUpgradeJob, type DirectUpgradeStep, type SignedReleaseManifest,
 } from "@sektor/core";
 import type { Hono } from "hono";
@@ -15,6 +15,7 @@ import { SCHEMA_VERSION } from "./bootstrap";
 import { newId, now, parse } from "./db";
 import { ApiException, readBody, reply, type AppEnv, type Principal } from "./http";
 import { CUSTOM_CODE_SECTORS_SERVER } from "../sectors/custom/server";
+import { sessionWithCaps } from "./auth";
 import { decryptSecret, envFlag, envString } from "./secrets";
 import { createBackup } from "./versions";
 
@@ -22,7 +23,9 @@ declare const __SEKTOR_SITE_OWNED_HASH__: string | undefined;
 /** Hash of this build's site-owned files, injected by astro.config; "" when the define is missing (tests). */
 export const SITE_OWNED_HASH = typeof __SEKTOR_SITE_OWNED_HASH__ === "string" ? __SEKTOR_SITE_OWNED_HASH__ : "";
 const FLAG = "flag:direct_upgrade";
-const ASSET_BATCH = 18;
+// Each asset is downloaded, hashed and base64-encoded in one request, so few per step keeps inside 10 ms CPU.
+const ASSET_BATCH = 4;
+const REAUTH_MS = 5 * 60_000;
 
 interface JobRow { id: string; from_version: string; target_version: string; status: string; message: string; started_at: string; updated_at: string; step: DirectUpgradeStep; step_state: string; backup_id: string | null }
 interface StepState {
@@ -128,12 +131,22 @@ const stageKey = (jobId: string, name: string) => `upgrade/${jobId}/${name}`;
 const b64 = (data: ArrayBuffer) => { let s = ""; const bytes = new Uint8Array(data); for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 
 /* ---------------- the step machine ---------------- */
-async function save(env: Env, id: string, step: DirectUpgradeStep, state: StepState, message: string, status = "running") {
-  await env.DB.prepare("UPDATE sektor_upgrade_jobs SET step = ?2, step_state = ?3, message = ?4, status = ?5, updated_at = ?6 WHERE id = ?1")
-    .bind(id, step, JSON.stringify(state), message, status, now()).run();
+/** Compare-and-set: a step only lands if the job is still where this request found it, so two overlapping requests
+ * (a poll and a Promote click) can never both apply. */
+async function saveFrom(env: Env, row: JobRow, step: DirectUpgradeStep, state: StepState, message: string, status = "running") {
+  const result = await env.DB.prepare("UPDATE sektor_upgrade_jobs SET step = ?2, step_state = ?3, message = ?4, status = ?5, updated_at = ?6 WHERE id = ?1 AND step = ?7 AND updated_at = ?8")
+    .bind(row.id, step, JSON.stringify(state), message, status, now(), row.step, row.updated_at).run();
+  if (!result.meta.changes) throw new StaleStep();
 }
+class StaleStep extends Error { constructor() { super("Another request already moved this upgrade on."); } }
+
+const testKeys = (env: Env): Record<string, string> => {
+  const testKey = mock(env) ? envString(env, "SEKTOR_TEST_RELEASE_KEY") : undefined;
+  return testKey && testKey.includes(":") ? { [testKey.split(":")[0]!]: testKey.slice(testKey.indexOf(":") + 1) } : {};
+};
 
 async function runStep(env: Env, origin: string, row: JobRow, principal: Principal, promote: boolean): Promise<void> {
+  const save = (_env: Env, _id: string, step: DirectUpgradeStep, state: StepState, message: string, status = "running") => saveFrom(env, row, step, state, message, status);
   const state = parse<StepState>(row.step_state);
   const cfg = await cfConfig(env);
   const cf = cfClient(env, cfg);
@@ -149,12 +162,10 @@ async function runStep(env: Env, origin: string, row: JobRow, principal: Princip
     case "fetch_manifest":
     case "verify_sig": {
       const raw = JSON.parse(new TextDecoder().decode(await fetchRelease(env, releaseUrl(env, row.target_version, "sektor-release.json"), 2 * 1024 * 1024)));
-      const testKey = mock(env) ? envString(env, "SEKTOR_TEST_RELEASE_KEY") : undefined;
-      const extra = testKey && testKey.includes(":") ? { [testKey.split(":")[0]!]: testKey.slice(testKey.indexOf(":") + 1) } : {};
-      const checked = await verifyRelease(raw, APP_VERSION, extra);
+      const checked = await verifyRelease(raw, APP_VERSION, testKeys(env));
       if (!checked.ok) throw new Error(checked.reason);
       if (checked.manifest.version !== row.target_version) throw new Error("The release manifest names a different version.");
-      if (compareSemver(SCHEMA_VERSION, "0") < 0) throw new Error("Unknown schema.");
+      if (Number(checked.manifest.schemaVersion) < Number(SCHEMA_VERSION)) throw new Error("The release would move the database schema backwards.");
       return save(env, row.id, "fetch_file", { ...state, manifest: checked.manifest, fileIndex: 0 }, "Signature verified. Downloading files.");
     }
     case "fetch_file": {
@@ -170,10 +181,14 @@ async function runStep(env: Env, origin: string, row: JobRow, principal: Princip
         : save(env, row.id, "guard_custom", { ...state, fileIndex: nextIndex }, "All files verified.");
     }
     case "guard_custom": {
-      // A direct upgrade replaces the whole bundle, so a site with its own code Sectors would lose them.
-      if (CUSTOM_CODE_SECTORS_SERVER.length > 0 || (SITE_OWNED_HASH && m!.pristineSiteOwnedHash && SITE_OWNED_HASH !== m!.pristineSiteOwnedHash)) {
-        throw new Error("This site has its own code. A direct upgrade would remove it, so use the CLI or GitHub upgrade.");
-      }
+      // A direct upgrade replaces the whole bundle. It runs only when this site's own files are exactly those of the
+      // release it is running now (checked against that release's signed manifest), and fails closed otherwise.
+      const ownCode = "This site has its own pages, sections, styles or code. A direct upgrade would remove them, so use the CLI or GitHub upgrade.";
+      if (CUSTOM_CODE_SECTORS_SERVER.length > 0 || !SITE_OWNED_HASH) throw new Error(ownCode);
+      const runningRaw = JSON.parse(new TextDecoder().decode(await fetchRelease(env, releaseUrl(env, APP_VERSION, "sektor-release.json"), 2 * 1024 * 1024)));
+      const running = await verifyReleaseSignature(runningRaw, testKeys(env));
+      if (!running.ok) throw new Error(`Could not read the signed release this site runs (v${APP_VERSION}): ${running.reason}`);
+      if (running.manifest.version !== APP_VERSION || !running.manifest.pristineSiteOwnedHash || running.manifest.pristineSiteOwnedHash !== SITE_OWNED_HASH) throw new Error(ownCode);
       return save(env, row.id, "backup", state, "Backing up your content.");
     }
     case "backup": {
@@ -239,8 +254,11 @@ async function runStep(env: Env, origin: string, row: JobRow, principal: Princip
     }
     case "awaiting_promote": {
       if (!promote) return; // only the owner's click promotes; the cron and repeat polls never do
+      // Mark the promote first, so a failure from here on (even a timeout after Cloudflare accepted it) rolls back.
+      await saveFrom(env, row, "promote", state, "Promoting.");
+      row = { ...row, step: "promote", updated_at: (await env.DB.prepare("SELECT updated_at FROM sektor_upgrade_jobs WHERE id = ?1").bind(row.id).first<{ updated_at: string }>())!.updated_at };
       await cf("POST", `${scriptPath}/deployments`, JSON.stringify({ strategy: "percentage", versions: [{ version_id: state.versionId, percentage: 100 }], annotations: { "workers/message": `Sektor v${row.target_version}` } }), { "Content-Type": "application/json" });
-      return save(env, row.id, "verify_live", { ...state, probeTries: 0 }, "Live. Checking the site.");
+      return saveFrom(env, row, "verify_live", { ...state, probeTries: 0 }, "Live. Checking the site.");
     }
     case "verify_live": {
       const res = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(10_000), headers: { "Cache-Control": "no-cache" } }).catch(() => null);
@@ -258,15 +276,19 @@ async function runStep(env: Env, origin: string, row: JobRow, principal: Princip
 }
 
 async function fail(env: Env, row: JobRow, error: unknown): Promise<void> {
+  if (error instanceof StaleStep) return; // the other request owns the job now
+  const fresh = await env.DB.prepare("SELECT * FROM sektor_upgrade_jobs WHERE id = ?1").bind(row.id).first<JobRow>();
+  if (!fresh || fresh.status !== "running") return;
+  row = fresh;
   const state = parse<StepState>(row.step_state);
   const message = error instanceof Error ? error.message : "The step failed.";
-  // After promote, a failure rolls back to the version that was live before the upgrade.
-  if (row.step === "verify_live" && state.previousVersionId) {
+  // From the promote onwards, any failure rolls back to the version that was live before the upgrade.
+  if ((row.step === "promote" || row.step === "verify_live") && state.previousVersionId) {
     const cfg = await cfConfig(env);
     await cfClient(env, cfg)("POST", `/workers/scripts/${encodeURIComponent(cfg.script)}/deployments`, JSON.stringify({ strategy: "percentage", versions: [{ version_id: state.previousVersionId, percentage: 100 }] }), { "Content-Type": "application/json" }).catch(() => undefined);
-    return save(env, row.id, "rolled_back", { ...state, failedStep: row.step }, `${message} Rolled back to the previous version.`, "failed");
+    return saveFrom(env, row, "rolled_back", { ...state, failedStep: row.step }, `${message} Rolled back to the previous version.`, "failed").catch(() => undefined);
   }
-  return save(env, row.id, "failed", { ...state, failedStep: row.step }, message, "failed");
+  return saveFrom(env, row, "failed", { ...state, failedStep: row.step }, message, "failed").catch(() => undefined);
 }
 
 const connectionSchema = z.strictObject({ mode: z.enum(["standalone", "cli", "github"]), experimentalDirect: z.boolean().optional() });
@@ -275,6 +297,11 @@ export function registerDirectUpgrade(app: Hono<AppEnv>): void {
   const ownerOnly = (principal: Principal) => {
     const decision = canDo(principal, "upgrade.direct");
     if (!decision.ok) throw new ApiException("FORBIDDEN", decision.reason ?? "Only an owner can do this.");
+  };
+  /** Starting and promoting a direct upgrade need the owner's password within the last 5 minutes. */
+  const recentPassword = async (env: Env, request: Request) => {
+    const session = await sessionWithCaps(env, request);
+    if (!session?.reauthAt || Date.now() - Date.parse(session.reauthAt) > REAUTH_MS) throw new ApiException("FORBIDDEN", "Confirm your password first (it stays confirmed for 5 minutes).", { reauth: true });
   };
   app.get("/api/versions/connection", async (c) => reply(c, "GET /api/versions/connection", await connectionStatus(c.env)));
   app.put("/api/versions/connection", async (c) => {
@@ -294,6 +321,7 @@ export function registerDirectUpgrade(app: Hono<AppEnv>): void {
     ownerOnly(principal);
     const status = await connectionStatus(c.env);
     if (!status.experimentalDirect) throw new ApiException("FORBIDDEN", "Turn on the experimental direct upgrade in Settings → Versions first.");
+    await recentPassword(c.env, c.req.raw);
     const body = await readBody(c, directUpgradeStartSchema, 1024);
     if (compareSemver(body.targetVersion, APP_VERSION) <= 0) throw new ApiException("BAD_REQUEST", `v${body.targetVersion} is not newer than v${APP_VERSION}.`);
     const running = await c.env.DB.prepare("SELECT id FROM sektor_upgrade_jobs WHERE path = 'direct' AND status = 'running' AND updated_at > datetime('now', '-30 minutes')").first();
@@ -313,6 +341,7 @@ export function registerDirectUpgrade(app: Hono<AppEnv>): void {
     const body = await readBody(c, directUpgradeStepSchema, 1024);
     const row = await c.env.DB.prepare("SELECT * FROM sektor_upgrade_jobs WHERE id = ?1 AND path = 'direct'").bind(body.jobId).first<JobRow>();
     if (!row) throw new ApiException("NOT_FOUND", "No such upgrade.");
+    if (body.promote && row.step === "awaiting_promote") await recentPassword(c.env, c.req.raw);
     if (row.status === "running") {
       try { await runStep(c.env, new URL(c.req.url).origin, row, principal, body.promote === true); } catch (error) { await fail(c.env, row, error); }
     }

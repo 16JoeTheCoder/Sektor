@@ -401,7 +401,7 @@ async function runKnowledgeTool(env: Env, agent: Principal, name: string, action
         const repo = await searchRepo(env, s(args.query), "", 8).catch(() => null);
         if (repo) hits = hits.concat(repo.matches.map((m) => ({ tag: `[c:${m.path}:${m.line}]`, source: "code" as const, sourceId: `${m.path}:${m.line}`, title: m.path, text: m.text, author: null, untrusted: false, score: 0, tokens: Math.ceil(m.text.length / 4) })));
       }
-      return { result: { mode: found.mode, context: renderContextBlock(hits), tags: hits.map((h) => h.tag) } };
+      return { result: { mode: found.mode, context: renderContextBlock(hits), tags: hits.map((h) => h.tag), ...(hits.some((h) => h.untrusted) ? { tainted: true } : {}) } };
     }
     case "memory.list": return { result: (await listMemory(env, agent, { limit: 40 })).map(({ id, scope, kind, title, body, pinned }) => ({ id, scope, kind, title, body, pinned })) };
     case "memory.search": return { result: (await listMemory(env, agent, { query: s(args.query), limit: 20 })).map(({ id, scope, kind, title, body }) => ({ id, scope, kind, title, body })) };
@@ -421,11 +421,14 @@ async function runKnowledgeTool(env: Env, agent: Principal, name: string, action
     case "memory.forget": await forgetMemory(env, agent, s(args.id)); return { result: { forgotten: s(args.id) } };
     case "backlog.list": {
       const board = await loadBoard(env, agent, { status: s(args.status) || undefined });
-      return { result: board.items.slice(0, 40).map(({ id, title, status, severity, area, votes, targetVersion, untrusted }) => ({ id, title, status, severity, area, votes, targetVersion, untrusted })) };
+      const items = board.items.slice(0, 40).map(({ id, title, status, severity, area, votes, targetVersion, untrusted }) => ({ id, title, status, severity, area, votes, targetVersion, untrusted }));
+      return { result: { items, ...(items.some((i) => i.untrusted) ? { tainted: true } : {}) } };
     }
     case "backlog.get": {
       const item = await getItem(env, agent, s(args.id));
-      return { result: { item, comments: (await listComments(env, agent, item)).slice(-10) } };
+      const comments = (await listComments(env, agent, item)).slice(-10);
+      // Any comment not written by a signed-in editor or owner counts as untrusted text for the rest of the turn.
+      return { result: { item, comments, ...(item.untrusted || comments.some((c) => c.untrusted) ? { tainted: true } : {}) } };
     }
     case "backlog.submit": {
       const made = await submitItem(env, agent, { title: s(args.title), body: s(args.body), kind: (s(args.kind) || "friction") as "friction", area: s(args.area), proposedFix: s(args.proposedFix) }, "in-app-agent");

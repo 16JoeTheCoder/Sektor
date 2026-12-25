@@ -15,6 +15,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from "node:os";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { siteOwnedHash } from "../apps/sektor/site-owned-hash.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const flag = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -44,7 +45,9 @@ const out = resolve(flag("out", join(root, "release")));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const bundle = mkdtempSync(join(tmpdir(), "sektor-bundle-"));
-execFileSync("npx", ["wrangler", "deploy", "--dry-run", "--outdir", bundle], { cwd: app, stdio: "inherit", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+// The signing key never reaches wrangler or any dependency code: the child process gets an env without it.
+const { SEKTOR_RELEASE_KEY: _key, ...childEnv } = process.env;
+execFileSync("npx", ["wrangler", "deploy", "--dry-run", "--outdir", bundle], { cwd: app, stdio: "inherit", env: { ...childEnv, WRANGLER_SEND_METRICS: "false" } });
 
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const config = JSON.parse(readFileSync(join(app, "dist/server/wrangler.json"), "utf8"));
@@ -71,14 +74,11 @@ const assets = walk(clientDir).flatMap((path) => {
   const cfHash = sha(Buffer.from(buf.toString("base64") + extname(rel).slice(1))).slice(0, 32);
   return [{ path: `/${rel}`, file, sha256: digest, cfHash, size: buf.length }];
 });
-const customDir = join(app, "src/sectors/custom");
-const siteOwned = createHash("sha256");
-for (const n of readdirSync(customDir).filter((n) => /\.(ts|tsx)$/.test(n)).sort()) siteOwned.update(n).update(readFileSync(join(customDir, n)));
 const manifest = {
   format: 1, repo: process.env.GITHUB_REPOSITORY || "16JoeTheCoder/Sektor", version: pkg.version, minFrom: flag("min-from", "2.4.0"),
   schemaVersion: (readFileSync(join(app, "src/server/bootstrap.ts"), "utf8").match(/SCHEMA_VERSION = "(\d+)"/) ?? [])[1] ?? "0",
   mainModule: config.main ?? "entry.mjs", compatibilityDate: config.compatibility_date, compatibilityFlags: config.compatibility_flags ?? [],
-  pristineSiteOwnedHash: siteOwned.digest("hex"), modules, assets, ...(assetHeaders ? { assetHeaders } : {}), createdAt: new Date().toISOString(), keyId,
+  pristineSiteOwnedHash: siteOwnedHash(root), modules, assets, ...(assetHeaders ? { assetHeaders } : {}), createdAt: new Date().toISOString(), keyId,
 };
 if (assets.length > 900) { console.error(`${assets.length} assets: GitHub releases hold at most 1000 files.`); process.exit(1); }
 const signature = sign(null, Buffer.from(canonical(manifest)), createPrivateKey(pem)).toString("base64");

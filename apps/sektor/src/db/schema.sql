@@ -71,10 +71,16 @@ CREATE INDEX IF NOT EXISTS idx_sektor_memory_scope ON sektor_memory (scope_key, 
 -- Forgotten notes leave only their id, so a restore never brings one back. Excluded from backups.
 CREATE TABLE IF NOT EXISTS sektor_memory_tombstones (id TEXT PRIMARY KEY, forgotten_at TEXT NOT NULL);
 -- Knowledge index: rebuildable from source tables, so it is never backed up.
-CREATE TABLE IF NOT EXISTS sektor_kb_chunks (id TEXT PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL, scope_key TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, tag TEXT NOT NULL, hash TEXT NOT NULL, tokens INTEGER NOT NULL, author TEXT, untrusted INTEGER NOT NULL DEFAULT 0, vectorized INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sektor_kb_chunks (id TEXT PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL, scope_key TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, tag TEXT NOT NULL, hash TEXT NOT NULL, tokens INTEGER NOT NULL, author TEXT, untrusted INTEGER NOT NULL DEFAULT 0, vectorized INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, vec_id TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS idx_sektor_kb_source ON sektor_kb_chunks (source, source_id);
 CREATE INDEX IF NOT EXISTS idx_sektor_kb_scope ON sektor_kb_chunks (scope_key);
 CREATE INDEX IF NOT EXISTS idx_sektor_kb_vectorized ON sektor_kb_chunks (vectorized);
+CREATE INDEX IF NOT EXISTS idx_sektor_kb_vec ON sektor_kb_chunks (vec_id);
+-- The knowledge-index dirty scan reads "changed since"; these keep it from scanning whole tables.
+CREATE INDEX IF NOT EXISTS idx_sektor_pages_updated ON sektor_pages (updated_at);
+CREATE INDEX IF NOT EXISTS idx_sektor_blog_updated ON sektor_blog_posts (updated_at);
+CREATE INDEX IF NOT EXISTS idx_sektor_records_updated ON sektor_module_records (updated_at);
+CREATE INDEX IF NOT EXISTS idx_sektor_opsessions_updated ON sektor_operator_sessions (updated_at);
 CREATE VIRTUAL TABLE IF NOT EXISTS sektor_kb_fts USING fts5(chunk_id UNINDEXED, title, text, tokenize = 'unicode61 remove_diacritics 2');
 CREATE TABLE IF NOT EXISTS sektor_index_queue (chunk_ref TEXT PRIMARY KEY, op TEXT NOT NULL CHECK (op IN ('upsert','delete')), queued_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
 -- Next Pass (Tier 2 code Sector `next-pass`).
@@ -82,7 +88,7 @@ CREATE TABLE IF NOT EXISTS sektor_np_items (id TEXT PRIMARY KEY, seq INTEGER NOT
 CREATE INDEX IF NOT EXISTS idx_sektor_np_status ON sektor_np_items (status, target_version, rank);
 CREATE INDEX IF NOT EXISTS idx_sektor_np_author_day ON sektor_np_items (author_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS sektor_np_votes (item_id TEXT NOT NULL REFERENCES sektor_np_items(id) ON DELETE CASCADE, user_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (item_id, user_id)) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS sektor_np_comments (id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES sektor_np_items(id) ON DELETE CASCADE, author_id TEXT NOT NULL, body TEXT NOT NULL, private INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sektor_np_comments (id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES sektor_np_items(id) ON DELETE CASCADE, author_id TEXT NOT NULL, body TEXT NOT NULL, private INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, untrusted INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_sektor_np_comments_item ON sektor_np_comments (item_id, created_at);
 CREATE TABLE IF NOT EXISTS sektor_np_plans (target_version TEXT PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, updated_by TEXT NOT NULL, updated_at TEXT NOT NULL, proposal TEXT);
 CREATE TABLE IF NOT EXISTS sektor_np_plan_revisions (target_version TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL, updated_by TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (target_version, rev));

@@ -2,6 +2,7 @@
  * v2.4.0 persistent memory: short, sourced notes in four scopes (org, role, user; chats keep their own summary).
  * Every read is filtered by readableScopes, every write by canDo, and every body by the secret filter.
  */
+import { deleteVectors } from "./kb/index";
 import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import type { Hono } from "hono";
 import {
@@ -48,8 +49,10 @@ export async function listMemory(env: Env, principal: Principal, opts: { query?:
 /** Proposals a principal may see: curators see every shared one, everyone sees their own scope's. */
 export async function listProposals(env: Env, principal: Principal): Promise<MemoryNote[]> {
   const curator = canDo(principal, "mem.approve").ok;
-  const result = await env.DB.prepare(`SELECT * FROM sektor_memory WHERE status = 'proposed' AND (scope_key = ?1 ${curator ? "OR scope_key = 'org' OR scope_key LIKE 'role:%'" : ""}) ORDER BY created_at DESC LIMIT 100`)
-    .bind(`user:${principal.id}`).all<MemoryRow>();
+  // Curators see shared proposals only in scopes they can read; private (user:) proposals only reach their owner.
+  const shared = curator ? readableScopes(principal).filter((s) => s === "org" || s.startsWith("role:")) : [];
+  const result = await env.DB.prepare("SELECT * FROM sektor_memory WHERE status = 'proposed' AND (scope_key = ?1 OR scope_key IN (SELECT value FROM json_each(?2))) ORDER BY created_at DESC LIMIT 100")
+    .bind(`user:${principal.id}`, JSON.stringify(shared)).all<MemoryRow>();
   return rows<MemoryRow>(result).map(toNote);
 }
 
@@ -109,7 +112,8 @@ async function loadNote(env: Env, id: string): Promise<MemoryRow> {
 function canApprove(principal: Principal, row: MemoryRow): boolean {
   if (principal.actor === "agent" || principal.kind !== "user") return false;
   if (row.scope_key === `user:${principal.id}`) return true;
-  return canDo(principal, "mem.approve").ok;
+  if (row.scope_key.startsWith("user:")) return false;
+  return canDo(principal, "mem.approve").ok && canReadScope(principal, row.scope_key);
 }
 
 export async function patchMemory(env: Env, principal: Principal, id: string, raw: z.infer<typeof memoryPatchSchema>): Promise<MemoryNote> {
@@ -143,16 +147,20 @@ export async function forgetMemory(env: Env, principal: Principal, id: string): 
   const row = await loadNote(env, id);
   const visible = canReadScope(principal, row.scope_key) || (row.status === "proposed" && canApprove(principal, row));
   if (!visible) throw notFound("The note");
-  const ownProposal = row.status === "proposed" && row.scope_key === `user:${principal.id}`;
+  // A person's own proposals, and a token's own proposals, can always be withdrawn.
+  const ownerId = principal.kind === "token" ? principal.ownerUserId ?? principal.id : principal.id;
+  const ownProposal = row.status === "proposed" && (row.scope_key === `user:${principal.id}` || row.author_id === ownerId);
+  if (row.scope_key.startsWith("user:") && row.scope_key !== `user:${principal.id}` && !ownProposal) throw notFound("The note");
   const decision = ownProposal ? { ok: true } : canDo(principal, "mem.delete", { scope: row.scope_key, tainted: principal.tainted });
   if (!decision.ok || ("needsApproval" in decision && decision.needsApproval)) throw forbid(("reason" in decision ? decision.reason : undefined) ?? "Not allowed.");
+  const chunkIds = rows<{ id: string }>(await env.DB.prepare("SELECT id FROM sektor_kb_chunks WHERE source = 'memory' AND source_id = ?1").bind(id).all()).map((r) => r.id);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sektor_memory WHERE id = ?1").bind(id),
     env.DB.prepare("INSERT OR REPLACE INTO sektor_memory_tombstones (id, forgotten_at) VALUES (?1, ?2)").bind(id, now()),
     env.DB.prepare("DELETE FROM sektor_kb_fts WHERE chunk_id IN (SELECT id FROM sektor_kb_chunks WHERE source = 'memory' AND source_id = ?1)").bind(id),
     env.DB.prepare("DELETE FROM sektor_kb_chunks WHERE source = 'memory' AND source_id = ?1").bind(id),
-    queueStatement(env, kbRef("memory", id), "delete"),
   ]);
+  await deleteVectors(env, chunkIds);
 }
 
 /** Replaces a note with a newer one; the old one stays readable as history but drops out of the index. */

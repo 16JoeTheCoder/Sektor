@@ -1,4 +1,5 @@
 /** v2.4.0 knowledge routes: search, auto-context for agent turns, status, rebuild and vector settings. */
+import { kbBindings } from "./bindings";
 import type { Hono } from "hono";
 import { canDo, kbContextSchema, kbSearchSchema, type KbSource, type KbStatus } from "@sektor/core";
 import { rows } from "../db";
@@ -30,7 +31,7 @@ export async function kbStatus(env: Env): Promise<KbStatus> {
   return {
     enabled: metaMap.get("kb:enabled") !== "0",
     mode: backend ? "hybrid" : "keyword",
-    vectorsBound: mock || Boolean(env.AI && env.VECTORS),
+    vectorsBound: mock || Boolean(kbBindings(env).AI && kbBindings(env).VECTORS),
     model: backend?.model ?? (envString(env, "SEKTOR_EMBED_MODEL") ?? DEFAULT_EMBED_MODEL),
     dims: backend?.mock ? 64 : 768,
     chunks: Object.fromEntries(rows<{ source: KbSource; n: number }>(counts).map((row) => [row.source, row.n])),
@@ -86,7 +87,7 @@ export function registerKnowledge(app: Hono<AppEnv>): void {
     must(canDo(c.get("principal"), "kb.admin"));
     const body = (await c.req.json().catch(() => ({}))) as { vectors?: unknown };
     if (typeof body.vectors === "boolean") {
-      if (body.vectors && !envFlag(c.env, "SEKTOR_MOCK_AI") && !(c.env.AI && c.env.VECTORS)) {
+      if (body.vectors && !envFlag(c.env, "SEKTOR_MOCK_AI") && !(kbBindings(c.env).AI && kbBindings(c.env).VECTORS)) {
         throw new ApiException("BAD_REQUEST", "Vectors need the AI and VECTORS bindings. Add them (Settings → Knowledge shows the steps), deploy, then turn this on.");
       }
       await c.env.DB.batch([

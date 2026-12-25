@@ -74,14 +74,14 @@ export async function searchKnowledge(env: Env, principal: AccessPrincipal, opti
       const [vector] = await embed(backend, [options.query.slice(0, 2000)]);
       const filter: Record<string, unknown> = { scope_key: { $in: scopes } };
       const result = await backend.vectors.query(vector!, { topK: 20, filter, returnMetadata: "none" });
-      vectorIds = result.matches.map((m) => m.id);
       mode = "hybrid";
       if (!backend.mock) await recordQueriedDims(env, vector!.length);
-      const missing = vectorIds.filter((id) => !byId.has(id));
-      if (missing.length) {
-        const extra = await env.DB.prepare(`SELECT ${COLS} FROM sektor_kb_chunks c WHERE c.id IN (SELECT value FROM json_each(?1)) AND c.scope_key IN (SELECT value FROM json_each(?2))`)
-          .bind(JSON.stringify(missing), JSON.stringify(scopes)).all();
-        for (const row of rows<ChunkRow>(extra)) byId.set(row.id, row);
+      const vecIds = result.matches.map((m) => m.id);
+      if (vecIds.length) {
+        const found = rows<ChunkRow & { vec_id: string }>(await env.DB.prepare(`SELECT ${COLS}, c.vec_id FROM sektor_kb_chunks c WHERE c.vec_id IN (SELECT value FROM json_each(?1)) AND c.scope_key IN (SELECT value FROM json_each(?2))`)
+          .bind(JSON.stringify(vecIds), JSON.stringify(scopes)).all());
+        const byVec = new Map(found.map((row) => [row.vec_id, row]));
+        vectorIds = vecIds.flatMap((v) => { const row = byVec.get(v); if (!row) return []; if (!byId.has(row.id)) byId.set(row.id, row); return [row.id]; });
       }
       if (sources?.length) vectorIds = vectorIds.filter((id) => byId.get(id) && sources.includes(byId.get(id)!.source));
     } catch (error) {

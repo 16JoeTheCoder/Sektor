@@ -1,4 +1,5 @@
 /** Users, sessions, API tokens and request authentication. */
+import { deleteVectors } from "./kb/index";
 import type { Hono, MiddlewareHandler } from "hono";
 import {
   canDo, loginSchema, passwordResetSchema, personalTokenCreateSchema, reauthSchema, setupSchema, sha256Hex, tokenCreateSchema, USER_CAPS,
@@ -6,7 +7,7 @@ import {
   type ApiTokenInfo, type AuthUser, type Role, type TokenScope, type UserCap,
 } from "@sektor/core";
 import { ensureReady } from "./bootstrap";
-import { newId, now, parse, readCookie } from "./db";
+import { newId, now, parse, readCookie, rows } from "./db";
 import { ApiException, defer, isSameOrigin, notFound, readBody, reply, type AppContext, type AppEnv, type Principal } from "./http";
 import { base64Url, constantTimeEqual, randomBytes, toBase64 } from "./random";
 
@@ -298,10 +299,17 @@ export function registerAuth(app: Hono<AppEnv>): void {
     const principal = c.get("principal");
     if (principal.kind !== "user") throw new ApiException("FORBIDDEN", "Sign in to do this.");
     const body = await readBody(c, reauthSchema, 4096);
+    // Five wrong tries per 15 minutes, so this cannot be used to guess a password.
+    const tries = `reauth:${principal.id}`;
+    const failed = Number((await c.env.KV.get(tries)) ?? 0);
+    if (failed >= 5) throw new ApiException("RATE_LIMITED", "Too many wrong passwords. Try again in 15 minutes.");
     const row = await c.env.DB.prepare("SELECT pw_hash, pw_salt, pw_iters FROM sektor_users WHERE id = ?1").bind(principal.id).first<Pick<UserRow, "pw_hash" | "pw_salt" | "pw_iters">>();
     if (!row) throw new ApiException("UNAUTHORIZED", "Sign in to continue.");
     const derived = await deriveTimed(body.password, fromBase64(row.pw_salt), row.pw_iters);
-    if (!constantTimeEqual(derived.bytes, fromBase64(row.pw_hash))) throw new ApiException("UNAUTHORIZED", "That password is not right.");
+    if (!constantTimeEqual(derived.bytes, fromBase64(row.pw_hash))) {
+      await c.env.KV.put(tries, String(failed + 1), { expirationTtl: 900 });
+      throw new ApiException("UNAUTHORIZED", "That password is not right.");
+    }
     const session = await sessionWithCaps(c.env, c.req.raw);
     const at = now();
     if (session) await c.env.DB.prepare("UPDATE sektor_sessions SET reauth_at = ?1 WHERE token_hash = ?2").bind(at, session.tokenHash).run();
@@ -421,6 +429,7 @@ export function registerAuth(app: Hono<AppEnv>): void {
     const id = c.req.param("id");
     if (!(await c.env.DB.prepare("SELECT 1 AS found FROM sektor_users WHERE id = ?1").bind(id).first())) throw notFound("The user");
     const gone = "AND NOT EXISTS (SELECT 1 FROM sektor_users WHERE id = ?1)";
+    const privateChunks = rows<{ id: string }>(await c.env.DB.prepare("SELECT id FROM sektor_kb_chunks WHERE scope_key = 'user:' || ?1").bind(id).all()).map((r) => r.id);
     const [removed] = await c.env.DB.batch([
       c.env.DB.prepare("DELETE FROM sektor_users WHERE id = ?1 AND (role <> 'owner' OR (SELECT COUNT(*) FROM sektor_users WHERE role = 'owner') > 1)").bind(id),
       c.env.DB.prepare(`DELETE FROM sektor_sessions WHERE user_id = ?1 ${gone}`).bind(id),
@@ -432,6 +441,7 @@ export function registerAuth(app: Hono<AppEnv>): void {
       c.env.DB.prepare(`DELETE FROM sektor_operator_sessions WHERE created_by = ?1 ${gone}`).bind(id),
     ]);
     if (!removed?.meta.changes) throw new ApiException("CONFLICT", "The last owner cannot be deleted.");
+    await deleteVectors(c.env, privateChunks);
     c.set("audit", { action: "user.delete", target: `user:${id}` });
     return reply(c, "DELETE /api/settings/users/:id", { deleted: true });
   });

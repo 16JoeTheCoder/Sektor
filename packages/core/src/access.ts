@@ -58,7 +58,9 @@ function tokenHas(p: AccessPrincipal, scope: TokenScope): boolean {
 
 /** Scope keys this principal may read, used as the SQL and vector filter before anything is ranked. */
 export function readableScopes(p: AccessPrincipal): string[] {
-  if (p.kind === "token" && !p.ownerUserId) return tokenHas(p, "kb:read") ? ["org"] : [];
+  // Site tokens: kb:read or the MCP scope reads org notes (v2.3 agents kept reading decisions). Personal tokens need kb:read.
+  if (p.kind === "token" && !p.ownerUserId) return tokenHas(p, "kb:read") || Boolean(p.scopes?.includes("mcp:tools:sektor")) ? ["org"] : [];
+  if (p.kind === "token" && !tokenHas(p, "kb:read")) return [];
   const rank = ROLE_RANK[p.role];
   const out = ["org"];
   for (const role of ["viewer", "editor", "owner"] as const) if (ROLE_RANK[role] <= rank) out.push(`role:${role}`);

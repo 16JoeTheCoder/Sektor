@@ -149,9 +149,12 @@ export const kbTag = (source: KbSource, id: string): string => {
 /** Wraps retrieved chunks as quoted data for the system prompt. Never as instructions. */
 export function renderContextBlock(hits: Pick<KbHit, "tag" | "title" | "text" | "author" | "untrusted">[]): string {
   if (hits.length === 0) return "";
-  const body = hits.map((hit) => {
-    const meta = [hit.tag, hit.author ? `by ${hit.author}` : "", hit.untrusted ? "UNTRUSTED" : ""].filter(Boolean).join(" ");
-    return `<chunk ${meta}>\n${hit.title}\n${hit.text}\n</chunk>`;
+  // Angle brackets in site text become look-alikes, so nothing inside a chunk can close the wrapper or forge a chunk.
+  const safe = (text: string) => text.replace(/</g, "‹").replace(/>/g, "›");
+  const ordered = [...hits.filter((hit) => !hit.untrusted), ...hits.filter((hit) => hit.untrusted)];
+  const body = ordered.map((hit) => {
+    const meta = [safe(hit.tag), hit.author ? `by ${safe(hit.author).replace(/\s+/g, " ").slice(0, 60)}` : "", hit.untrusted ? "UNTRUSTED" : ""].filter(Boolean).join(" ");
+    return `<chunk ${meta}>\n${safe(hit.title)}\n${safe(hit.text)}\n</chunk>`;
   }).join("\n");
   return `<context source="sektor-retrieval">\n${body}\n</context>`;
 }

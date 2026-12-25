@@ -20,7 +20,8 @@
 | 4 | `corepack pnpm test:mcp` | 5/5, L0 375 tokens, 19 Sectors |
 | unit | `corepack pnpm test:unit` | 2/2 |
 | 5 | `SEKTOR_CHROMIUM_PATH=… corepack pnpm test:visual` | 92 screenshots clean |
-| 6 | `corepack pnpm test:v24` | 13/13 (policy, memory, retrieval, Next Pass, injection, tokens, direct upgrade) |
+| 6 | `corepack pnpm test:v24` | 14/14 (policy, memory, retrieval, lead-form privacy, Next Pass, injection, tokens, direct upgrade) |
+| upgrade | `node tests/upgrade-workflow.test.mjs <Sektor-Core checkout> v2.4.0 --typecheck` | PASS |
 | 7 | `SEKTOR_CHROMIUM_PATH=… corepack pnpm test:mobile` | 6/6 flows at 390x844 |
 
 ## Not verified

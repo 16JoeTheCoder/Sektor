@@ -1,5 +1,5 @@
 // Runs the core-path block of .github/workflows/sektor-upgrade.yml against a Sektor-Core copy.
-// Usage: node tests/upgrade-workflow.test.mjs <path-to-Sektor-Core-checkout> [tag=v2.3.0] [--typecheck]
+// Usage: node tests/upgrade-workflow.test.mjs <path-to-Sektor-Core-checkout> [tag=v2.4.0] [--typecheck]
 // Builds a throwaway "upstream" repo from this working tree, tags it, then upgrades a copy of Sektor-Core.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const corePath = resolve(process.argv[2] ?? "");
-const tag = process.argv[3]?.startsWith("v") ? process.argv[3] : "v2.3.0";
+const tag = process.argv[3]?.startsWith("v") ? process.argv[3] : "v2.4.0";
 const typecheck = process.argv.includes("--typecheck");
 if (!existsSync(join(corePath, "sektor.core-files.json"))) { console.error("Pass a Sektor-Core checkout."); process.exit(2); }
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

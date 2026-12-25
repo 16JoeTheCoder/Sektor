@@ -197,7 +197,7 @@ export function useOperator({ stage, profileId, model, locale, defaultLocale, br
       // The server returns {before, after} for update_section, so there is no pre-fetch of the page.
       const out = await api("POST /api/operator/tool", { body: { call: { name: call.name, args: call.args }, mode: live.current.mode, approved, branch, ...(turn.current ? { turnId: turn.current.id, userText: turn.current.userText.slice(0, 8000), tainted: turn.current.tainted } : {}) } });
       // A turn that has read untrusted text (viewer or outside-agent chunks) proposes instead of writing shared memory.
-      if (turn.current && call.name === "recall" && JSON.stringify(out.result).includes("UNTRUSTED")) turn.current.tainted = true;
+      if (turn.current && out.result && typeof out.result === "object" && (out.result as { tainted?: boolean }).tainted) turn.current.tainted = true;
       patch({ focus: out.focus });
       const key = touchedOf(call);
       if (key && out.risk !== "read") turn.current?.touched.add(key);
