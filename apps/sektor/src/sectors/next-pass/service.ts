@@ -171,6 +171,7 @@ export async function listComments(env: Env, principal: Principal, item: NpItem)
 
 export async function addComment(env: Env, principal: Principal, id: string, body: string, isPrivate = false): Promise<NpComment> {
   must(canDo(principal, "np.comment", { tainted: principal.tainted }));
+  if (isPrivate) must(canDo(principal, "np.comment_private_read"));
   assertNoSecret(body);
   await getItem(env, principal, id);
   const commentId = newId("npc");

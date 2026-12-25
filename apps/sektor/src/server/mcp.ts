@@ -242,12 +242,21 @@ const failure = (c: AppContext, id: Id, code: number, message: string, status: 2
 
 const toolCallSchema = z.object({ name: z.string(), arguments: z.record(z.string(), z.unknown()).optional() });
 
-async function handleToolCall(c: AppContext, id: Id, params: unknown, principal: Principal): Promise<Response> {
+/** Personal "Connect your own AI" tokens (backlog:write without mcp:tools:sektor) reach only these calls. */
+function narrowAllowed(name: string, args: Record<string, unknown>): boolean {
+  if (name === "site_brief") return true;
+  if (name === "cms_read") return args.target === "search";
+  if (name === "cms_memory") return args.action === "backlog_submit" || args.action === "backlog_list";
+  return false;
+}
+
+async function handleToolCall(c: AppContext, id: Id, params: unknown, principal: Principal, narrow = false): Promise<Response> {
   const call = toolCallSchema.safeParse(params);
   if (!call.success) return failure(c, id, -32602, "tools/call needs a tool name and an arguments object.");
   const name = MCP_TOOLS.find((tool) => tool === call.data.name);
   if (!name) return failure(c, id, -32602, `Unknown tool. Available: ${MCP_TOOLS.join(", ")}.`);
   const args = call.data.arguments ?? {};
+  if (narrow && !narrowAllowed(name, args)) return result(c, id, { content: [{ type: "text", text: JSON.stringify({ error: { code: "FORBIDDEN", message: "Personal tokens can read the brief, search, and file or list Next Pass items." } }) }], isError: true });
   const started = Date.now();
   let answer: ToolReply = { content: {} };
   let status = 200;
@@ -268,9 +277,14 @@ async function handleToolCall(c: AppContext, id: Id, params: unknown, principal:
 
 async function handle(c: AppContext): Promise<Response> {
   let principal: Principal;
+  let narrow = false;
   try {
-    principal = await authenticate(c, "mcp:tools:sektor");
-    if (principal.role === "viewer") throw new ApiException("FORBIDDEN", "Viewers cannot use the agent tools.");
+    principal = await authenticate(c, "mcp:tools:sektor").catch(async (error: unknown) => {
+      if (toApiException(error).code !== "FORBIDDEN") throw error;
+      narrow = true;
+      return authenticate(c, "backlog:write");
+    });
+    if (principal.role === "viewer" && !narrow) throw new ApiException("FORBIDDEN", "Viewers cannot use the agent tools.");
   } catch (error) {
     const problem = toApiException(error);
     if (problem.status === 401) c.header("WWW-Authenticate", 'Bearer realm="sektor"');
@@ -307,7 +321,7 @@ async function handle(c: AppContext): Promise<Response> {
     case "tools/list":
       return result(c, id, { tools: getToolDefinitions() });
     case "tools/call":
-      return handleToolCall(c, id, params, principal);
+      return handleToolCall(c, id, params, principal, narrow);
     default:
       return failure(c, id, -32601, "Method not found");
   }

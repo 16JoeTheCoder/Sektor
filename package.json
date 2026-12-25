@@ -3,7 +3,7 @@
   "version": "2.4.0",
   "private": true,
   "type": "module",
-  "description": "Sektor — a one-Worker-per-site modular CMS for Cloudflare: Hono, Astro 7, React 19, D1, KV, R2 and a 5-tool MCP server.",
+  "description": "Sektor \u2014 a one-Worker-per-site modular CMS for Cloudflare: Hono, Astro 7, React 19, D1, KV, R2 and a 5-tool MCP server.",
   "license": "MIT OR Apache-2.0",
   "packageManager": "pnpm@10.34.10",
   "engines": {
@@ -19,7 +19,8 @@
     "test:visual": "node tests/visual-audit.mjs",
     "test:upgrade": "node tests/upgrade-workflow.test.mjs",
     "test:unit": "node tests/net-and-compact.test.mjs",
-    "deploy": "corepack pnpm -r build && corepack pnpm --filter @sektor/app run deploy"
+    "deploy": "corepack pnpm -r build && corepack pnpm --filter @sektor/app run deploy",
+    "test:v24": "node tests/v24-features.smoke.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

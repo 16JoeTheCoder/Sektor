@@ -93,7 +93,8 @@ export function canDo(p: AccessPrincipal, action: AccessAction, res: AccessResou
       if (action === "np.upload_evidence" && p.kind === "token") return deny("Screenshots come from signed-in users only.");
       return tainted ? { ok: true, needsApproval: true } : allow();
     case "np.comment_private_read":
-      return hasCap(p, "backlog.review") || (res.authorId !== undefined && res.authorId === principalUserId(p)) ? allow() : deny("Private comments are for the author and reviewers.");
+      // Reviewer-only notes: the item's author does not see them, so reviewers can discuss a report frankly.
+      return hasCap(p, "backlog.review") && !agent ? allow() : deny("Private comments are for reviewers.");
     case "np.triage": case "np.rank": case "np.edit_plan":
       if (agent) return deny("The agent can propose but never triages, ranks or edits the plan directly.");
       return isHumanUser(p) && hasCap(p, "backlog.review") ? allow() : deny("Only reviewers can do this.");

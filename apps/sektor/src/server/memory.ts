@@ -31,7 +31,7 @@ const LIVE = "status = 'active' AND (expires_at IS NULL OR expires_at > ?2)";
 export function assertNoSecret(...texts: (string | undefined)[]): void {
   for (const text of texts) {
     const found = text ? findSecret(text) : null;
-    if (found) throw new ApiException("BAD_REQUEST", `That looks like a ${found}. Sektor never stores secrets in memory or the backlog.`);
+    if (found) throw new ApiException("BAD_REQUEST", `That looks like ${/^[aeiouAEIOU]/.test(found) ? "an" : "a"} ${found}. Sektor never stores secrets in memory or the backlog.`);
   }
 }
 
