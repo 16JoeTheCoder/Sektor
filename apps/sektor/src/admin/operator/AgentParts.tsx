@@ -55,7 +55,6 @@ export const ThinkingBlock = memo(function ThinkingBlock({ message, visibility }
   if (visibility === "low") {
     return <p className="flex items-center gap-1.5 text-xs text-dim" data-testid="thinking"><Brain size={13} aria-hidden />{live ? <span className="agent-shimmer">Thinking</span> : `Thought for ${took}`}</p>;
   }
-  const tail = message.thinking.split(/(?<=[.!?])\s+/).slice(-2).join(" ");
   return (
     <div className="text-xs" data-testid="thinking">
       <button type="button" className="flex items-center gap-1.5 text-dim hover:text-ink" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -63,8 +62,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({ message, visibility }
         {live ? <span className="agent-shimmer">Thinking {took}</span> : <span>Thought for {took}</span>}
         <ChevronRight size={12} className={cx("transition-transform", open && "rotate-90")} aria-hidden />
       </button>
-      {open ? <p className="mt-1.5 border-l-2 border-line pl-3 leading-5 whitespace-pre-wrap text-soft" data-testid="thinking-full">{message.thinking}</p>
-        : live && <p className="mt-1 truncate pl-5 text-dim italic">{tail}</p>}
+      {open && <p className="mt-1.5 max-h-60 overflow-y-auto border-l-2 border-line pl-3 leading-5 whitespace-pre-wrap text-soft" data-testid="thinking-full">{message.thinking}</p>}
     </div>
   );
 });
@@ -79,18 +77,18 @@ export const ToolCard = memo(function ToolCard({ message, visibility, onJump }: 
   const changed = message.diff ? Object.keys(message.diff.after as object).filter((k) => JSON.stringify((message.diff!.before as Record<string, unknown>)[k]) !== JSON.stringify((message.diff!.after as Record<string, unknown>)[k])).slice(0, 4) : [];
   return (
     <div className={cx("agent-tool", message.isError && "is-error", message.rewound && "opacity-50")} data-testid="tool-card" data-state={message.pending ? "running" : message.isError ? "error" : "done"}>
-      <div className="flex min-w-0 items-center gap-2 px-3 py-2">
+      <div className="group flex min-w-0 items-center gap-2 py-0.5">
         <span className="grid size-4 shrink-0 place-items-center" aria-hidden>
           {message.pending ? <LoaderCircle size={14} className="animate-spin text-accent" /> : message.isError ? <CircleX size={14} className="text-bad" /> : <Check size={14} className="text-ok" />}
         </span>
-        <span className="num shrink-0 text-xs font-semibold text-ink">{message.toolName}{action && <span className="text-dim">.{action}</span>}</span>
+        <span className="num shrink-0 text-xs text-soft">{message.toolName}{action && <span className="text-dim">.{action}</span>}</span>
         <span className="num min-w-0 flex-1 truncate text-2xs text-dim">{visibility === "low" ? message.focus?.label : argLine(args) || message.focus?.label}</span>
-        <span className="num shrink-0 text-2xs text-dim">{took}</span>
-        {message.focus && !message.pending && <button type="button" className="chip h-6 min-h-0 shrink-0 px-2 text-2xs" data-testid="jump-to-tab" onClick={() => onJump(message.focus!)}>Show</button>}
+        <span className="num shrink-0 text-2xs text-dim opacity-0 group-hover:opacity-100 max-md:opacity-100">{took}</span>
+        {message.focus && !message.pending && <button type="button" className="chip h-6 min-h-0 shrink-0 px-2 text-2xs opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100" data-testid="jump-to-tab" onClick={() => onJump(message.focus!)}>Show</button>}
         {!message.pending && <button type="button" className="icon-btn size-6!" aria-expanded={expanded} aria-label="Show call and result" onClick={() => setOpen(!open)}><ChevronRight size={13} className={cx("transition-transform", expanded && "rotate-90")} aria-hidden /></button>}
       </div>
-      {visibility !== "low" && changed.length > 0 && (
-        <div className="grid gap-1 border-t border-line px-3 py-2" data-testid="tool-diff">
+      {expanded && changed.length > 0 && (
+        <div className="grid gap-1 py-1 pl-6" data-testid="tool-diff">
           {changed.map((k) => (
             <div key={k} className="num grid gap-0.5 text-2xs"><span className="text-dim">{k}</span>
               <span className="agent-del">- {show((message.diff!.before as Record<string, unknown>)[k])}</span>
@@ -100,7 +98,7 @@ export const ToolCard = memo(function ToolCard({ message, visibility, onJump }: 
         </div>
       )}
       {expanded && !message.pending && (
-        <div className="grid gap-2 border-t border-line p-3" data-testid="tool-detail">
+        <div className="my-1 grid gap-2 rounded-lg border border-line bg-well p-3" data-testid="tool-detail">
           <p className="text-2xs font-semibold tracking-wide text-dim uppercase">Call</p>
           <pre className="num max-h-48 overflow-auto text-2xs whitespace-pre-wrap text-soft">{JSON.stringify(args, null, 2)}</pre>
           <p className="text-2xs font-semibold tracking-wide text-dim uppercase">Result</p>
@@ -200,23 +198,5 @@ export function PlanCard({ state, running, onApprove, onReject }: { state: PlanS
         </footer>
       )}
     </section>
-  );
-}
-
-/** Slow code field behind the chat: muted glyphs, with an accent glow drifting through the same text. */
-const CODE = [
-  "await cms_patch({ slug: \"home\", ops, _rev })", "const brief = site_brief({ level: 0 }) // 374 tok", "sections.add({ type: \"hero-core\", after: \"marquee\" })",
-  "stock.adjust({ sku: \"TRK-90\", delta: +24 })", "seo.audit() → score 92, 3 fixes", "blog.create({ slug, body: md, tags })", "export default { fetch: app.fetch }",
-  "D1 ▸ sektor_pages ▸ draft_sections", "R2.put(`media/${id}.avif`, bytes)", "verify({ scope: \"site\" }) ✓", "plan.propose({ steps, affected })",
-  "redirect 301 /old → /new", "KV.get(\"brief:L0\")", "i18n.set(\"id\", \"Situs Anda, satu Worker.\")", "repo_code.commit({ target: \"branch\" })",
-  "theme.tokens.accent = oklch(64% .2 33)", "sectors.install(\"product-catalogue\")", "checkpoint.rewind(turnId)", "<script type=\"application/ld+json\">",
-];
-const FIELD = Array.from({ length: 64 }, (_, i) => CODE[(i * 7) % CODE.length]).join("\n");
-export function CodeBackdrop() {
-  return (
-    <div className="agent-bg" aria-hidden>
-      <pre className="agent-glyphs">{FIELD}{"\n"}{FIELD}</pre>
-      <pre className="agent-glyphs is-hot">{FIELD}{"\n"}{FIELD}</pre>
-    </div>
   );
 }

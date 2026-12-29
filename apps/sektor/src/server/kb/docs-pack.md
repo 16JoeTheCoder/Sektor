@@ -39,7 +39,8 @@ language.
 
 - **Destructive:** `sections.remove`, `pages.publish`, `pages.delete`, `blog.publish`, `blog.delete`,
   `sectors.delete_record`, `seo.autoconfig`, `sectors.apply_template`, `stock.set`,
-  `ops.delete_redirect`, `ops.create_webhook`, `ops.toggle_webhook`, `repo_code.commit`.
+  `ops.delete_redirect`, `ops.create_webhook`, `ops.toggle_webhook`, `repo_code.commit`, and every
+  `host.call` that writes (it changes the host site's own data, which Rewind cannot undo).
 - **Protected (never runs, any mode):** anything touching sign-in, sessions, tokens or users;
   purge without backup; core-path commits unless enabled in Settings; direct commits to `main`
   unless enabled.

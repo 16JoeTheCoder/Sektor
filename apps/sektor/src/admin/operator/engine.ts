@@ -166,7 +166,16 @@ export function useOperator({ stage, profileId, model, locale, defaultLocale, br
   const runTool = async (call: OperatorToolCall, signal: AbortSignal): Promise<{ text: string; isError: boolean; focus: AgentFocusTarget; diff: StreamMessage["diff"] }> => {
     const reading = deriveAgentFocusTarget(call.name, call.args, "reading");
     patch({ focus: reading });
-    const decision = evaluateOperatorPermission(live.current.mode, call, policy());
+    let decision = evaluateOperatorPermission(live.current.mode, call, policy());
+    if (call.name === "host" && call.args.action === "call") {
+      // Only the server knows whether a host action reads or writes.
+      try {
+        const checked = await api("POST /api/operator/tool", { body: { call: { name: call.name, args: call.args }, mode: live.current.mode, check: true } });
+        decision = checked.permission ?? decision;
+      } catch (error) {
+        return { text: `Error: ${errorMessage(error)}`, isError: true, focus: reading, diff: null };
+      }
+    }
     if (decision.decision === "deny") return { text: `Not allowed: ${decision.reason}`, isError: true, focus: reading, diff: null };
     let approved = decision.decision === "allow";
     if (decision.decision === "ask") {

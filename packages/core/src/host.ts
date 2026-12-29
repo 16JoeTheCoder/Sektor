@@ -19,6 +19,17 @@ export interface HostAdminPanel {
   order?: number;
 }
 
+/** Who is running a host action, so the host can apply its own permissions. Never trust an action run without one. */
+export interface HostActor {
+  kind: "user" | "token";
+  role: Role;
+  label: string;
+  /** Signed-in people only. */
+  email?: string;
+  /** Tokens only: the user a personal token acts as, or null for a site token an owner minted. */
+  ownerUserId?: string | null;
+}
+
 export interface HostMcpAction {
   namespace: string;            // e.g. "abbayouth"
   name: string;                 // e.g. "shop_catalog"
@@ -26,10 +37,12 @@ export interface HostMcpAction {
   kind: "read" | "write";       // "read" -> cms_read, "write" -> cms_patch
   inputSchema: Record<string, unknown>;
   requiredRole?: Role;
+  /** For "write" actions that also list or look things up: true when these args change nothing, so the Agent runs them without asking. */
+  isReadCall?: (args: Record<string, unknown>) => boolean;
   handler: (
     args: Record<string, unknown>,
     env: Record<string, unknown>,
-    ctx: { waitUntil(p: Promise<unknown>): void },
+    ctx: { waitUntil(p: Promise<unknown>): void; actor?: HostActor },
   ) => Promise<unknown>;
 }
 
@@ -65,6 +78,33 @@ export interface HostDoctorReport {
   backupTablesCount: number;
   d1Collisions: string[];
   hostChecks: HostDoctorCheck[];
+}
+
+export interface HostMediaItem {
+  /** Opaque, URL-safe ([A-Za-z0-9_-]). */
+  id: string;
+  name: string;
+  group: string;
+  url: string;
+  bytes?: number;
+  /** Responsive copies behind this one entry; replacing updates them all. */
+  sizes?: number;
+  replaceable: boolean;
+  restorable?: boolean;
+  /** Shown before replacing, e.g. how long visitors may still see the old file. */
+  note?: string;
+}
+
+/** The site's real images. Refuse with an Error carrying a 4xx `status`; apply your own permissions from ctx.actor. */
+export interface HostMediaAdapter {
+  list: (env: Record<string, unknown>, ctx: { waitUntil(p: Promise<unknown>): void; actor?: HostActor }) => Promise<HostMediaItem[]>;
+  replace: (
+    env: Record<string, unknown>,
+    id: string,
+    file: { bytes: Uint8Array; mime: string; width: number; height: number },
+    ctx: { waitUntil(p: Promise<unknown>): void; actor?: HostActor },
+  ) => Promise<HostMediaItem>;
+  restore?: (env: Record<string, unknown>, id: string, ctx: { waitUntil(p: Promise<unknown>): void; actor?: HostActor }) => Promise<HostMediaItem>;
 }
 
 export interface HostAdapter {
@@ -110,6 +150,10 @@ export interface HostAdapter {
   adminPanels?: HostAdminPanel[];
   /** Register host actions into Sektor's cms_read / cms_patch L1/L2 dispatcher. */
   mcpActions?: HostMcpAction[];
+  /** The site's own pages. Redirect rules may not take them over. A trailing slash covers everything below it. */
+  protectedPaths?: string[];
+  /** Show the site's own images in Media, and let them be replaced there. */
+  media?: HostMediaAdapter;
   /** Extra non-sektor D1 table names to include in unified R2 snapshots. */
   backupTables?: string[];
   /** Opt-in edge HTML cache rules for host routes. */

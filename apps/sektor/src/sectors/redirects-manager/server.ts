@@ -23,8 +23,15 @@ type Cached = { active: false } | { active: true; rules: Record<string, { id: st
 
 const normalize = (path: string) => (path.length > 1 ? path.replace(/\/+$/, "") : path).toLowerCase();
 
-function checkRule(input: { from: string; to: string }): void {
+/** "/x" covers that path only; "/x/" covers it and everything below; "/" is the home page alone. */
+const isProtected = (path: string, list: readonly string[] | undefined) => {
+  const wanted = normalize(path);
+  return (list ?? []).some((entry) => (entry.length > 1 && entry.endsWith("/") ? `${wanted}/`.startsWith(entry.toLowerCase()) : wanted === normalize(entry)));
+};
+
+function checkRule(input: { from: string; to: string }, protectedPaths?: readonly string[]): void {
   if (RESERVED.test(input.from)) throw new ApiException("BAD_REQUEST", `${input.from} belongs to Sektor and cannot be redirected.`);
+  if (isProtected(input.from, protectedPaths)) throw new ApiException("BAD_REQUEST", `${input.from} is one of this site's own pages and cannot be redirected.`);
   const to = input.to.trim();
   // A backslash reads as a slash in browsers, so `/\evil.com` would leave the site.
   const sitePath = /^\/(?![\/\\])[^\s\\]*$/.test(to);
@@ -54,7 +61,8 @@ export async function refreshRedirectCache(env: Env): Promise<Cached> {
 /** Runs before Astro for GET/HEAD page requests. */
 const redirectMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   const { pathname } = new URL(c.req.url);
-  if ((c.req.method !== "GET" && c.req.method !== "HEAD") || RESERVED.test(pathname)) return next();
+  // Also skips rules saved before a page was protected.
+  if ((c.req.method !== "GET" && c.req.method !== "HEAD") || RESERVED.test(pathname) || isProtected(pathname, c.get("host")?.protectedPaths)) return next();
   let cached: Cached | null = memo && Date.now() - memo.fetchedAt < MEMO_MS ? memo.value : null;
   if (!cached) {
     try {
@@ -93,7 +101,7 @@ export const redirectsManagerCodeSector = defineCodeSectorServer<Hono<AppEnv>, C
 
     app.post(`${BASE}/rules`, ...guard, async (c) => {
       const body = await readBody(c, redirectRuleInputSchema, 8192);
-      checkRule(body);
+      checkRule(body, c.get("host")?.protectedPaths);
       const exists = await c.env.DB.prepare("SELECT id FROM sektor_redirects WHERE lower(from_path) = ?1").bind(normalize(body.from)).first();
       if (exists) throw new ApiException("CONFLICT", `A rule for ${body.from} already exists.`);
       const id = newId("rdr");
@@ -111,7 +119,7 @@ export const redirectsManagerCodeSector = defineCodeSectorServer<Hono<AppEnv>, C
       const row = await c.env.DB.prepare("SELECT * FROM sektor_redirects WHERE id = ?1").bind(c.req.param("id")).first<RuleRow>();
       if (!row) throw notFound("The redirect");
       const next = { from: body.from ?? row.from_path, to: body.to ?? row.to_url, status: body.status ?? row.status, enabled: body.enabled ?? row.enabled === 1 };
-      checkRule(next);
+      checkRule(next, c.get("host")?.protectedPaths);
       await c.env.DB.prepare("UPDATE sektor_redirects SET from_path = ?2, to_url = ?3, status = ?4, enabled = ?5, updated_at = ?6 WHERE id = ?1")
         .bind(row.id, normalize(next.from), next.to.trim(), next.status, next.enabled ? 1 : 0, now()).run();
       await refreshRedirectCache(c.env);

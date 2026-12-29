@@ -35,9 +35,12 @@ await check("permission gates: plan reads only, manual asks, auto asks on destru
   assert.deepEqual(core.OPERATOR_MODES.map((m) => d(m, destructive)), ["deny", "ask", "ask", "allow"]);
   for (const call of [mainCommit, coreCommit, auth]) for (const mode of core.OPERATOR_MODES) assert.equal(d(mode, call), "deny", `${call.name} in ${mode}`);
   assert.equal(d("bypass", mainCommit, { ...ctx, allowDirectMainCommit: true }), "allow");
+  const hostCall = { name: "host", args: { action: "call", name: "shop.delete_product", args: {} } };
+  assert.deepEqual(core.OPERATOR_MODES.map((m) => d(m, hostCall)), ["deny", "ask", "ask", "allow"], "host writes ask in Auto");
+  for (const mode of core.OPERATOR_MODES) assert.equal(d(mode, hostCall, { ...ctx, isHostReadAction: () => true }), "allow");
   // Shift+Tab cycles Plan → Auto → Bypass; Manual stays in the API for stricter callers.
   assert.deepEqual(["plan", "auto", "bypass"].map(core.nextOperatorMode), ["auto", "bypass", "plan"]);
-  assert.equal(core.OPERATOR_TOOLS.length, 15);
+  assert.equal(core.OPERATOR_TOOLS.length, 16);
   assert.ok(core.OPERATOR_TOOLS.includes("seo") && core.OPERATOR_TOOLS.includes("plan"));
   assert.equal(d("plan", { name: "plan", args: { action: "propose", steps: [] } }), "allow", "plan.propose is allowed in Plan mode");
   assert.equal(d("auto", { name: "seo", args: { action: "autoconfig" } }), "ask", "seo autoconfig is destructive in Auto");
@@ -90,7 +93,7 @@ await withWorker(async ({ base, log }) => {
     assert.equal(preview.url, "https://opencode.ai/inference/go/v1/chat/completions");
     assert.equal(preview.headers["x-opencode-session"], session.id);
     assert.ok(Object.values(preview.headers).every((v) => !String(v).includes(key)));
-    assert.equal(preview.toolCount, 15);
+    assert.equal(preview.toolCount, 16);
     const sse = await call("POST", "/api/operator/stream", { ...body, messages: [{ role: "user", text: 'Go [[tool:{"name":"stock","args":{"action":"adjust","sku":"KALA-01","delta":3}}]]' }] });
     assert.match(sse.res.headers.get("content-type"), /text\/event-stream/);
     const events = sse.text.split("\n\n").filter(Boolean).map((f) => JSON.parse(f.split("\n").find((l) => l.startsWith("data: ")).slice(6)));

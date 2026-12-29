@@ -18,7 +18,7 @@ import { loadContext, parse, type SiteContext } from "../db";
 import { emitAfter } from "../events";
 import { ApiException, readBody, reply, safeExecutionCtx, validate, type AppContext, type AppEnv } from "../http";
 import { verify } from "../mcp";
-import { canRunHostAction, findHostAction, listVisibleHostActions } from "../mcp-extended";
+import { canRunHostAction, findHostAction, hostActionContext, listVisibleHostActions } from "../mcp-extended";
 import { hostAdapter } from "../../host/adapter";
 import { assertNewSlug, assertRev, deletePageStatements, draftOf, getPage, reportFor, savePage } from "../pages";
 import { cmsPatch } from "../patching";
@@ -41,6 +41,8 @@ const toolRequestSchema = z.strictObject({
   mode: z.enum(OPERATOR_MODES),
   /** Set by the UI after the user pressed Approve on an "ask" card. */
   approved: z.boolean().optional(),
+  /** Only report the permission decision; nothing runs. */
+  check: z.boolean().optional(),
   /** Worktree mode: page edits go to this content branch until Merge & Publish. */
   branch: z.string().regex(/^[a-z0-9-]{1,48}$/).nullable().optional(),
   /** The open turn checkpoint; the first mutating call per scope captures only the rows it touches. */
@@ -116,10 +118,13 @@ export function registerTools(app: Hono<AppEnv>): void {
       isHostReadAction: (callArgs) => {
         const target = s(callArgs.name) || s(callArgs.hostAction);
         const found = findHostAction(activeHost, target);
-        return found?.kind === "read";
+        if (!found) return false;
+        return found.kind === "read" || found.isReadCall?.(obj(callArgs.args)) === true;
       },
     };
     const permission = evaluateOperatorPermission(body.mode, { name, args }, policy);
+    // The browser cannot run a host's isReadCall, so it asks here before deciding whether to show the approval card.
+    if (body.check) return reply(c, "POST /api/operator/tool", { result: null, focus: deriveAgentFocusTarget(name, args, "reading"), risk: permission.risk, permission });
     if (permission.decision === "deny") throw new ApiException("FORBIDDEN", permission.reason);
     if (permission.decision === "ask" && !body.approved) throw new ApiException("FORBIDDEN", "This action waits for your approval.");
     if (permission.risk !== "read") {
@@ -416,7 +421,7 @@ async function runTool(app: Hono<AppEnv>, c: AppContext, name: string, action: s
       if (!canRunHostAction(principal.role, found)) {
         throw new ApiException("FORBIDDEN", `Role "${principal.role}" cannot run "${found.namespace}.${found.name}".`);
       }
-      const res = await found.handler(obj(args.args), env as unknown as Record<string, unknown>, safeExecutionCtx(c));
+      const res = await found.handler(obj(args.args), env as unknown as Record<string, unknown>, hostActionContext(safeExecutionCtx(c), principal));
       return {
         result: { action: `${found.namespace}.${found.name}`, kind: found.kind, result: res },
         status: found.kind === "read" ? "reading" : "applied",

@@ -488,21 +488,6 @@ dialog::backdrop { background: var(--adm-overlay); }
 }
 
 /* ---------- Agent chat (v2.2.1) ---------- */
-.agent-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0;
-  background:
-    radial-gradient(40rem 26rem at 12% -6%, color-mix(in oklab, var(--adm-accent) 16%, transparent), transparent 70%),
-    radial-gradient(36rem 30rem at 104% 108%, color-mix(in oklab, var(--adm-accent) 11%, transparent), transparent 70%); }
-.agent-glyphs { position: absolute; inset: -2rem -2rem auto; margin: 0; font: 500 12px/1.9 ui-monospace, "JetBrains Mono", Menlo, monospace;
-  color: var(--adm-ink); opacity: .06; white-space: pre; columns: 3 26rem; column-gap: 3rem;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 35%, #000 10%, transparent 78%); }
-.agent-glyphs.is-hot { color: var(--adm-accent); opacity: .5;
-  mask-image: radial-gradient(circle 15rem at 50% 50%, #000, transparent 70%); mask-size: 200% 200%; mask-repeat: no-repeat; }
-@media (prefers-reduced-motion: no-preference) {
-  .agent-glyphs { animation: agent-drift 140s linear infinite; }
-  .agent-glyphs.is-hot { animation: agent-drift 140s linear infinite, agent-glow 26s ease-in-out infinite alternate; }
-}
-@keyframes agent-drift { to { transform: translateY(-50%); } }
-@keyframes agent-glow { 0% { mask-position: 0% 0%; } 50% { mask-position: 100% 30%; } 100% { mask-position: 30% 100%; } }
 .agent-user { border-radius: 1.1rem 1.1rem .3rem 1.1rem; background: var(--adm-card-alt); border: 1px solid var(--adm-border); padding: .6rem .95rem; font-size: .9rem; line-height: 1.6; white-space: pre-wrap; }
 .agent-turn { padding-left: 1.75rem; position: relative; }
 .agent-turn::before { content: "✦"; position: absolute; left: 0; top: .05rem; color: var(--adm-accent); font-size: .9rem; }
@@ -513,9 +498,8 @@ dialog::backdrop { background: var(--adm-overlay); }
 .agent-caret { display: inline-block; width: .5rem; height: 1rem; background: var(--adm-accent); border-radius: 1px; animation: pulse-soft .7s steps(2) infinite alternate; }
 .agent-shimmer { background: linear-gradient(90deg, var(--adm-muted) 0%, var(--adm-ink) 50%, var(--adm-muted) 100%) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
 @media (prefers-reduced-motion: no-preference) { .agent-shimmer { animation: boot 1.6s linear infinite; } }
-.agent-tool { margin-left: 1.75rem; border: 1px solid var(--adm-border); border-radius: var(--adm-radius); background: color-mix(in oklab, var(--adm-card) 88%, transparent); backdrop-filter: blur(6px); }
-.agent-tool[data-state="running"] { border-color: color-mix(in oklab, var(--adm-accent) 55%, var(--adm-border)); }
-.agent-tool.is-error { border-color: color-mix(in oklab, var(--adm-danger) 50%, var(--adm-border)); }
+.agent-tool { margin-left: 1.75rem; }
+.agent-tool + .agent-tool { margin-top: -.5rem; }
 .agent-del { color: var(--adm-danger); background: color-mix(in oklab, var(--adm-danger) 11%, transparent); border-radius: 3px; padding: 0 .35rem; text-decoration: line-through; }
 .agent-add { color: var(--adm-success); background: color-mix(in oklab, var(--adm-success) 11%, transparent); border-radius: 3px; padding: 0 .35rem; }
 .agent-plan { margin-left: 1.75rem; border: 1px solid color-mix(in oklab, var(--adm-accent) 45%, var(--adm-border)); border-radius: calc(var(--adm-radius) + 4px); background: color-mix(in oklab, var(--adm-card) 92%, transparent); box-shadow: var(--adm-shadow-card); backdrop-filter: blur(8px); }

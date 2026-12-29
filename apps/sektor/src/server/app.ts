@@ -10,6 +10,7 @@ import { ensureReady } from "./bootstrap";
 import { registerDashboard } from "./dashboard";
 import { now } from "./db";
 import { registerHostDoctor } from "./host-doctor";
+import { registerHostMedia } from "./host-media";
 import { ApiException, defer, errorResponse, safeExecutionCtx, toApiException, type AppEnv } from "./http";
 import { registerMcp } from "./mcp";
 import { registerMedia, registerMediaFiles } from "./media";
@@ -109,6 +110,7 @@ export function createSektorApp(opts?: SektorAppOptions): Hono<AppEnv> {
   api.use("/api/*", onlyKnownApi(requireAuth), onlyKnownApi(audited), onlyKnownApi(kbKick));
   registerAuth(api);
   registerHostDoctor(api);
+  registerHostMedia(api);
   registerDashboard(api);
   registerModules(api);
   registerSectorExtensions(api, codeSectorSlugs);

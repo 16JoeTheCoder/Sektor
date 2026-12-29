@@ -3,7 +3,7 @@
  * Schemas are Zod 4; every type is inferred from its schema or declared next to it.
  */
 import { z } from "zod";
-import type { HostAdminPanel, HostDoctorReport } from "./host";
+import type { HostAdminPanel, HostDoctorReport, HostMediaItem } from "./host";
 
 /* ------------------------------------------------------------------ */
 /* 1. Field, section, page and site schema                             */
@@ -1612,11 +1612,17 @@ export interface OperatorToolRequest {
   call: { name: string; args: Record<string, unknown> };
   mode: OperatorMode;
   approved?: boolean;
+  /** Report the permission decision without running the call. */
+  check?: boolean;
   branch?: string | null;
   /** The open turn checkpoint (lazy copy-on-write). */
   turnId?: string;
 }
-export interface OperatorToolResult { result: unknown; focus: AgentFocusTarget; risk: OperatorRisk }
+export interface OperatorToolResult {
+  result: unknown; focus: AgentFocusTarget; risk: OperatorRisk;
+  /** Present only on a `check` request. */
+  permission?: { decision: "allow" | "ask" | "deny"; risk: OperatorRisk; reason: string };
+}
 export const SLASH_PLAYBOOK_SEEDS = ["translate-id", "seo-audit", "new-promo", "build-sector", "restock-check", "write-post", "new-page", "new-product", "launch-check"] as const;
 export interface SlashPlaybook { id: string; command: string; title: string; description: string; prompt: string; mode: OperatorMode; builtIn: boolean; createdAt: string }
 export const playbookInputSchema = z.strictObject({
@@ -1724,6 +1730,9 @@ export interface ApiRoutes {
   /** text/event-stream of OperatorStreamEvent; one model turn, the browser runs the tool loop. */
   "POST /api/operator/stream": { body: z.input<typeof operatorStreamSchema>; res: never };
   "POST /api/operator/tool": { body: OperatorToolRequest; res: OperatorToolResult };
+  "GET /api/host/media": { res: { hostName: string; items: HostMediaItem[] } };
+  "POST /api/host/media/:id": { res: HostMediaItem };
+  "DELETE /api/host/media/:id": { res: HostMediaItem };
   "GET /api/operator/sessions": { res: OperatorSessionSummary[] };
   "POST /api/operator/sessions": { body: z.input<typeof operatorSessionInputSchema>; res: OperatorSession };
   "GET /api/operator/sessions/:id": { res: OperatorSession };

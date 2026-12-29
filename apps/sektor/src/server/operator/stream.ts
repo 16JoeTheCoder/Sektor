@@ -14,6 +14,7 @@ import { ApiException, readBody, type AppEnv } from "../http";
 import { safeFetch } from "../net";
 import { envFlag } from "../secrets";
 import { loadProfile, profileModels, type ProfileRow } from "./profiles";
+import { hostAdapter } from "../../host/adapter";
 
 type StreamBody = z.output<typeof operatorStreamSchema>;
 type Msg = StreamBody["messages"][number];
@@ -294,6 +295,11 @@ export function registerStream(app: Hono<AppEnv>): void {
     if (body.model && !enabledModels.includes(body.model)) throw new ApiException("BAD_REQUEST", `"${body.model}" is not enabled for ${stored.name}. Enable it in Settings → AI Providers.`);
     const row: ProfileRow = { ...stored, model: body.model ?? defaultModel };
     const toolList = operatorToolsFor(await codeAccess(c.env));
+    // Without this the model only looks at Sektor's own records and reports that the attached site has none.
+    const attached = c.get("host") ?? hostAdapter;
+    if (attached.mcpActions?.length) {
+      body.system += `\n\nThis Sektor is attached to "${attached.name}". That site's real products, orders, stock, people and page copy are reached through the host tool (action "list", then "call"), not through pages, sectors or stock. Check the host tool before saying something does not exist.`;
+    }
     const request = buildProviderRequest(row, body, key, toolList);
     if (preview) {
       // Lets the admin (and Gate 3) inspect the outbound request with the key redacted.

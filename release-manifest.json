@@ -1,8 +1,24 @@
 {
   "schemaVersion": 1,
-  "latest": "2.5.0",
-  "latestBeta": "2.5.0",
+  "latest": "2.5.1",
+  "latestBeta": "2.5.1",
   "releases": [
+    {
+      "version": "2.5.1",
+      "channel": "stable",
+      "tag": "v2.5.1",
+      "releasedAt": "2026-12-29T00:00:00Z",
+      "minCompatVersion": "2.0.0",
+      "breaking": false,
+      "notes": [
+        "The Agent asks before an attached site's writes, and Rewind is no longer implied for them.",
+        "Host actions receive who is asking, so a site can apply its own permissions.",
+        "Media shows an attached site's real images, with replace and restore.",
+        "The model is told when a site is attached and where its records live.",
+        "Agent chat no longer pulls a reader back down while it streams; tool calls and thinking are quieter.",
+        "A site can protect its own pages from redirect rules."
+      ]
+    },
     {
       "version": "2.5.0",
       "channel": "stable",

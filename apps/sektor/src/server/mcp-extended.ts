@@ -21,6 +21,15 @@ export const EXTENDED_PATCH_MODES: ReadonlySet<string> = new Set([
 const ROLE_RANK: Record<Role, number> = { viewer: 0, editor: 1, owner: 2 };
 const FALLBACK_CTX = { waitUntil(p: Promise<unknown>) { void p.catch((err: unknown) => console.error(err)); } };
 
+export function hostActionContext(ctx: { waitUntil(p: Promise<unknown>): void }, principal: Principal) {
+  return {
+    waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p),
+    actor: principal.kind === "user"
+      ? { kind: principal.kind, role: principal.role, label: principal.label, email: principal.user.email }
+      : { kind: principal.kind, role: principal.role, label: principal.label, ownerUserId: principal.ownerUserId },
+  };
+}
+
 export function canRunHostAction(principalRole: Role, action: HostMcpAction): boolean {
   const required: Role = action.requiredRole ?? (action.kind === "read" ? "viewer" : "editor");
   return ROLE_RANK[principalRole] >= ROLE_RANK[required];
@@ -93,7 +102,7 @@ export async function extendedRead(
       if (!canRunHostAction(principal.role, action)) {
         throw new ApiException("FORBIDDEN", `Role "${principal.role}" cannot run "${action.namespace}.${action.name}".`);
       }
-      const result = await action.handler(args.args ?? {}, env as unknown as Record<string, unknown>, ctx);
+      const result = await action.handler(args.args ?? {}, env as unknown as Record<string, unknown>, hostActionContext(ctx, principal));
       return {
         content: { action: `${action.namespace}.${action.name}`, kind: action.kind, result },
         target: `host:${action.namespace}.${action.name}`,
@@ -153,7 +162,7 @@ export async function extendedPatch(
           target: `host:${action.namespace}.${action.name}`,
         };
       }
-      const result = await action.handler(args.args ?? {}, env as unknown as Record<string, unknown>, ctx);
+      const result = await action.handler(args.args ?? {}, env as unknown as Record<string, unknown>, hostActionContext(ctx, principal));
       return {
         content: { action: `${action.namespace}.${action.name}`, kind: action.kind, result },
         target: `host:${action.namespace}.${action.name}`,

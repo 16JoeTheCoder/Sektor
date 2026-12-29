@@ -186,6 +186,8 @@ export function classifyOperatorCall(call: Pick<OperatorToolCall, "name" | "args
       .filter((path) => path && ctx.isCorePath?.(path));
     if (core.length && !ctx.allowCorePathEdits) return { risk: "protected", reason: `Core paths are locked: ${core.slice(0, 3).join(", ")}.` };
   }
+  // Host actions change the attached site's own tables, which turn checkpoints never capture.
+  if (call.name === "host" && action === "call") return { risk: "destructive", reason: "Changes live data in the host site. Rewind cannot undo it." };
   if (DESTRUCTIVE[`${call.name}.${action}`]) return { risk: "destructive", reason: "Publishes, removes or overwrites live data." };
   return { risk: "write", reason: "Changes site data (draft or record)." };
 }

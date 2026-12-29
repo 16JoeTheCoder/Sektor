@@ -1,13 +1,13 @@
 import {
   type AgentFocusTarget, type InspectResultMessage, type LlmProfileInfo, type OperatorLaunchContext, type OperatorSessionSummary, type OperatorVisibility, type SlashPlaybook, type TargetPickedMessage,
 } from "@sektor/core";
-import { ClipboardList, Download, Eye, GitBranch, GitMerge, MonitorPlay, PanelLeft, Plus, RotateCcw, ScanSearch, Send, Trash2, X } from "lucide-react";
+import { ArrowDown, ClipboardList, Download, Eye, GitBranch, GitMerge, MonitorPlay, PanelLeft, Plus, RotateCcw, ScanSearch, Send, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, uploadMedia } from "../lib/api";
 import { useAdmin } from "../lib/context";
 import { toast } from "../lib/dialog";
 import { Button, cx } from "../ui/kit";
-import { AssistantBlock, CodeBackdrop, PlanCard, ToolCard } from "./AgentParts";
+import { AssistantBlock, PlanCard, ToolCard } from "./AgentParts";
 import { useOperator, type StageBridge } from "./engine";
 import { LiveFollowStage, type StageHandle } from "./LiveFollowStage";
 import { MODE_LABEL, OperatorComposer, modelKey, type ComposerHandle } from "./OperatorComposer";
@@ -47,7 +47,17 @@ export function OperatorWorkspace({ launch, onClose }: { launch?: OperatorLaunch
   const toggleStage = (open: boolean) => { localStorage.setItem(STAGE_KEY, open ? "1" : "0"); setStageOpen(open); };
   const stageHandle = useRef<StageHandle | null>(null);
   const composer = useRef<ComposerHandle>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  /** True while the reader is at the end: only then does new output move the view. */
+  const stuck = useRef(true);
+  const [away, setAway] = useState(false);
+  const toBottom = useCallback(() => {
+    const el = scroller.current;
+    stuck.current = true;
+    setAway(false);
+    if (el) el.scrollTop = el.scrollHeight;
+  }, []);
 
   const bridge = useMemo<StageBridge>(() => ({
     scroll: (slug, sectionId) => stageHandle.current?.scroll(slug, sectionId),
@@ -79,9 +89,30 @@ export function OperatorWorkspace({ launch, onClose }: { launch?: OperatorLaunch
     wasRunning.current = state.running;
   }, [state.running, loadSessions]);
   useEffect(() => { if (state.focus?.status === "applied" || state.focus?.status === "editing") setRefresh((r) => r + 1); }, [state.focus]);
-  const lastText = state.messages.at(-1)?.text.length ?? 0;
-  // Only follow the bottom once there is a conversation; an empty chat keeps its welcome text in view on phones.
-  useEffect(() => { if (state.messages.length || diagnostic || inspecting) bottom.current?.scrollIntoView({ block: "end" }); }, [state.messages.length, lastText, state.approval, state.plan?.status, diagnostic, inspecting]);
+  // Follow streaming output without pulling a reader back down. Sizes are watched, so text, tool rows and cards all count.
+  const talking = state.messages.length > 0 || Boolean(diagnostic) || inspecting;
+  useEffect(() => {
+    const el = scroller.current;
+    const inner = content.current;
+    // An empty chat keeps its welcome text in view on phones.
+    if (!el || !inner || !talking) return;
+    const follow = () => { if (stuck.current) el.scrollTop = el.scrollHeight; };
+    follow();
+    const observer = new ResizeObserver(follow);
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, [talking]);
+  // Sending, opening a chat, or being asked to approve something brings the end back into view.
+  const turns = state.messages.filter((m) => m.role === "user").length;
+  useEffect(() => { if (turns) toBottom(); }, [turns, state.session?.id, toBottom]);
+  useEffect(() => { if (state.approval) toBottom(); }, [state.approval, toBottom]);
+  const onScroll = () => {
+    const el = scroller.current;
+    if (!el) return;
+    const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+    stuck.current = atEnd;
+    setAway(!atEnd);
+  };
   useEffect(() => { if (launch) { setTarget(launch.targetRef); setManualFocus(launch.focusTarget); composer.current?.set(launch.suggestedPrompt ?? ""); composer.current?.focus(); } }, [launch]);
 
   const mentionables = useMemo(() => [
@@ -217,7 +248,6 @@ export function OperatorWorkspace({ launch, onClose }: { launch?: OperatorLaunch
 
       {/* Center: the chat */}
       <section className={cx("relative min-h-0 flex-col overflow-hidden lg:flex", pane === "chat" ? "flex" : "hidden")} aria-label="Conversation">
-        <CodeBackdrop />
         <header className="relative z-10 flex items-center gap-2 border-b border-line bg-[color-mix(in_oklab,var(--adm-bg)_82%,transparent)] px-3 py-2 backdrop-blur">
           <button type="button" className="icon-btn hidden xl:grid" aria-label={railOpen ? "Hide chats" : "Show chats"} aria-pressed={railOpen} onClick={() => setRailOpen(!railOpen)}><PanelLeft size={16} aria-hidden /></button>
           <span className="text-accent" aria-hidden>✦</span>
@@ -239,8 +269,9 @@ export function OperatorWorkspace({ launch, onClose }: { launch?: OperatorLaunch
           </div>
         </header>
 
-        <div className="relative z-10 min-h-0 flex-1 overflow-y-auto" data-testid="operator-stream">
-          <div className="mx-auto grid w-full max-w-[46rem] gap-5 px-4 pt-6 pb-8">
+        <div ref={scroller} onScroll={onScroll} onWheel={(e) => { if (e.deltaY < 0) stuck.current = false; }} onTouchMove={() => { stuck.current = false; }}
+          className="relative z-10 min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]" data-testid="operator-stream">
+          <div ref={content} className="mx-auto grid w-full max-w-[46rem] gap-3 px-4 pt-6 pb-8">
             {state.messages.length === 0 && (
               <div className="grid gap-6 pt-[8vh]" data-testid="agent-empty">
                 <div className="grid gap-2">
@@ -317,9 +348,16 @@ export function OperatorWorkspace({ launch, onClose }: { launch?: OperatorLaunch
               </div>
             )}
             {state.error && <p role="alert" className="rounded-[var(--adm-r)] bg-[var(--adm-danger-soft)] px-3 py-2 text-xs text-bad">{state.error}</p>}
-            <div ref={bottom} />
           </div>
         </div>
+
+        {away && talking && (
+          <div className="relative z-10 h-0">
+            <button type="button" className="chip absolute bottom-2 left-1/2 h-7 min-h-0 -translate-x-1/2 bg-card px-3 text-2xs shadow-lg" data-testid="jump-latest" onClick={toBottom}>
+              <ArrowDown size={12} aria-hidden />Latest
+            </button>
+          </div>
+        )}
 
         <OperatorComposer ref={composer} initialText={launch?.suggestedPrompt ?? ""} mode={state.mode} running={state.running} profiles={profiles}
           selectedModel={profileId && model ? modelKey(profileId, model) : ""} onSelectModel={selectModel} locales={i18n.locales} locale={locale} onLocale={setLocale}

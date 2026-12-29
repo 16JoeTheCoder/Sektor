@@ -1,6 +1,6 @@
 {
   "name": "@sektor/app",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "private": true,
   "type": "module",
   "license": "MIT OR Apache-2.0",

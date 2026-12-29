@@ -9,6 +9,7 @@ import { formatBytes, formatDateTime, formatNumber, pageUrl, plural } from "../l
 import { Link, navigate, useRoute } from "../lib/router";
 import { useApi } from "../lib/use-api";
 import { AgentButton } from "../ui/AgentButton";
+import { HostMedia } from "./HostMedia";
 import { MediaLightbox } from "../ui/MediaLightbox";
 import { Badge, Button, CopyButton, cx, Empty, ErrorState, Field, PageHeader, Ring, SearchInput, SkeletonGrid, SlideOver } from "../ui/kit";
 
@@ -117,7 +118,26 @@ function Inspector({ asset, onClose, onChange, onDelete }: { asset: MediaAsset; 
   );
 }
 
+/** Sektor's uploads, plus the attached site's own images when it has any. */
 export default function Media() {
+  const site = useApi("GET /api/host/media");
+  const [tab, setTab] = useState<"site" | "uploads">("site");
+  const items = site.data?.items ?? [];
+  if (items.length === 0) return <Uploads />;
+  return (
+    <div className="grid gap-4">
+      <div role="tablist" aria-label="Media source" className="inline-flex justify-self-start rounded-lg border border-line bg-well p-0.5">
+        {([["site", `Site images (${items.length})`], ["uploads", "Sektor uploads"]] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} data-testid={`media-tab-${id}`} onClick={() => setTab(id)}
+            className={cx("rounded-md px-3 py-1 text-xs font-semibold", tab === id ? "bg-accent text-accent-ink" : "text-dim hover:text-ink")}>{label}</button>
+        ))}
+      </div>
+      {tab === "site" ? <HostMedia hostName={site.data!.hostName} items={items} onChange={() => void site.reload()} /> : <Uploads />}
+    </div>
+  );
+}
+
+function Uploads() {
   const { canEdit } = useAdmin();
   const route = useRoute();
   const media = useApi("GET /api/media");

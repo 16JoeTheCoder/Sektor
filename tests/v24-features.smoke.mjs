@@ -110,7 +110,7 @@ await check("signed releases: valid passes; tampered, unknown key, revoked, down
   assert.equal(core.releaseHostAllowed("https://evil.example/x"), false);
   assert.equal(core.releaseHostAllowed("http://github.com/x"), false);
   assert.equal(core.operatorToolsFor(false).some((t) => t.name === "repo_code"), false);
-  assert.equal(core.operatorToolsFor(true).length, 15);
+  assert.equal(core.operatorToolsFor(true).length, 16);
 });
 
 /* ---------------- fixture release server ---------------- */
@@ -171,7 +171,7 @@ try {
     console.log("Gate 6 — v2.4.0 live Worker");
     await check("schema 6 health; probe mode never migrates; standalone is the default connection mode", async () => {
       const h = await good("owner", "GET", "/api/health");
-      assert.equal(h.version, "2.4.0");
+      assert.equal(h.version, core.APP_VERSION);
       assert.equal(Number(h.schemaVersion), 6);
       const probe = await good("owner", "GET", "/api/health?probe=1");
       assert.equal(probe.probe, true);
