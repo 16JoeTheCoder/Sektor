@@ -9,6 +9,8 @@ import { Link, navigate, useRoute } from "../lib/router";
 import { useApi } from "../lib/use-api";
 import { Button, Empty, ErrorState, Field, IconButton, Modal, PageHeader, Ring, SearchInput, Segmented, SkeletonGrid, StatusBadge } from "../ui/kit";
 
+import { HostPages } from "./HostSite";
+
 const Studio = lazy(() => import("./studio/Studio"));
 
 /** Small drawing of the page built from its section types, so pages can be told apart at a glance. */
@@ -63,6 +65,21 @@ function NewPage({ pages, onClose }: { pages: PageSummary[]; onClose: () => void
   );
 }
 
+/** The attached site's real pages first; pages made with Sektor's builder behind a second tab. */
+function Sources() {
+  const site = useApi("GET /api/host/site");
+  const [tab, setTab] = useState<"site" | "builder">("site");
+  const list = site.data?.pages ?? [];
+  if (!site.data && !site.error) return <SkeletonGrid className="h-64" />;
+  if (list.length === 0) return <Directory />;
+  return (
+    <>
+      <div className="mb-5"><Segmented label="Page source" value={tab} onChange={setTab} options={[{ value: "site", label: `${site.data!.hostName} (${list.length})` }, { value: "builder", label: "Sektor builder" }]} /></div>
+      {tab === "site" ? <HostPages pages={list} /> : <Directory />}
+    </>
+  );
+}
+
 function Directory() {
   const { canEdit, reloadStatus } = useAdmin();
   const route = useRoute();
@@ -114,6 +131,6 @@ function Directory() {
 export default function Pages() {
   const { segments } = useRoute();
   const slug = segments[1];
-  if (!slug) return <Directory />;
+  if (!slug) return <Sources />;
   return <Suspense fallback={<div className="p-6"><SkeletonGrid /></div>}><Studio key={slug} slug={slug} /></Suspense>;
 }

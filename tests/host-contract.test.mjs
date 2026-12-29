@@ -494,7 +494,7 @@ test("6. Auth Bridge, Role union filtering (/api/auth/me, /api/host/panels, /api
   const doctorRes = await app.fetch(new Request("https://host.test/api/host/doctor"), env);
   assert.equal(doctorRes.status, 200);
   const doctorJson = await doctorRes.json();
-  assert.equal(doctorJson.data.version, "2.5.1");
+  assert.equal(doctorJson.data.version, "2.5.2");
   assert.equal(doctorJson.data.hostId, "abbayouth-mock");
   assert.equal(doctorJson.data.mcpToolCount, 5);
   assert.equal(doctorJson.data.briefTokenBudget, 380);

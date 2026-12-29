@@ -4,13 +4,27 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../lib/api";
 import { toast } from "../lib/dialog";
 import { AgentButton } from "../ui/AgentButton";
+import { useApi } from "../lib/use-api";
+import { HostSeo } from "./HostSite";
 import { Badge, Button, cx, ErrorState, Field, PageHeader, Panel, Ring, Skeleton } from "../ui/kit";
 
 const tone = (score: number) => (score >= 90 ? "ok" : score >= 70 ? "warn" : "bad");
 const IssueIcon = ({ issue }: { issue: SeoIssue }) => issue.severity === "error" ? <AlertTriangle size={14} className="text-bad" aria-hidden /> : issue.severity === "warn" ? <AlertTriangle size={14} className="text-warn" aria-hidden /> : <Info size={14} className="text-dim" aria-hidden />;
 
 /** SEO: one-click auto-config, site settings, structured data, robots/sitemap and per-page audits with fixes. */
+/** Search listings of the attached site's real pages sit above the builder's own SEO settings. */
 export default function Seo() {
+  const site = useApi("GET /api/host/site");
+  const listed = site.data?.pages.filter((page) => page.seo) ?? [];
+  return (
+    <div className="grid gap-5">
+      {listed.length > 0 && <HostSeo hostName={site.data!.hostName} pages={listed} />}
+      <BuilderSeo />
+    </div>
+  );
+}
+
+function BuilderSeo() {
   const [config, setConfig] = useState<SeoConfig | null>(null);
   const [audit, setAudit] = useState<SeoAudit | null>(null);
   const [error, setError] = useState<string | null>(null);

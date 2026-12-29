@@ -1,8 +1,22 @@
 {
   "schemaVersion": 1,
-  "latest": "2.5.1",
-  "latestBeta": "2.5.1",
+  "latest": "2.5.2",
+  "latestBeta": "2.5.2",
   "releases": [
+    {
+      "version": "2.5.2",
+      "channel": "stable",
+      "tag": "v2.5.2",
+      "releasedAt": "2026-12-29T00:00:00Z",
+      "minCompatVersion": "2.0.0",
+      "breaking": false,
+      "notes": [
+        "An attached site's real pages appear in Pages, with live previews and the site's own editor.",
+        "SEO lists the site's real search titles and descriptions and lets editors change them.",
+        "The Dashboard shows figures the attached site provides.",
+        "All optional: a standalone Sektor site looks and behaves as before."
+      ]
+    },
     {
       "version": "2.5.1",
       "channel": "stable",

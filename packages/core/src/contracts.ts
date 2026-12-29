@@ -3,7 +3,7 @@
  * Schemas are Zod 4; every type is inferred from its schema or declared next to it.
  */
 import { z } from "zod";
-import type { HostAdminPanel, HostDoctorReport, HostMediaItem } from "./host";
+import type { HostAdminPanel, HostDoctorReport, HostMediaItem, HostPage, HostStat } from "./host";
 
 /* ------------------------------------------------------------------ */
 /* 1. Field, section, page and site schema                             */
@@ -1730,6 +1730,8 @@ export interface ApiRoutes {
   /** text/event-stream of OperatorStreamEvent; one model turn, the browser runs the tool loop. */
   "POST /api/operator/stream": { body: z.input<typeof operatorStreamSchema>; res: never };
   "POST /api/operator/tool": { body: OperatorToolRequest; res: OperatorToolResult };
+  "GET /api/host/site": { res: { hostName: string; pages: HostPage[]; stats: HostStat[] } };
+  "PUT /api/host/site/pages/:id/seo": { body: { title: string; description: string }; res: { saved: true } };
   "GET /api/host/media": { res: { hostName: string; items: HostMediaItem[] } };
   "POST /api/host/media/:id": { res: HostMediaItem };
   "DELETE /api/host/media/:id": { res: HostMediaItem };

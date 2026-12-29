@@ -107,6 +107,29 @@ export interface HostMediaAdapter {
   restore?: (env: Record<string, unknown>, id: string, ctx: { waitUntil(p: Promise<unknown>): void; actor?: HostActor }) => Promise<HostMediaItem>;
 }
 
+export interface HostPage {
+  /** URL-safe ([A-Za-z0-9_-]). */
+  id: string;
+  title: string;
+  /** Public address, same origin. */
+  path: string;
+  /** Framable preview (drafts allowed) and the site's own editor. */
+  previewUrl?: string;
+  editUrl?: string;
+  drafts?: number;
+  /** Listed in SEO; "editable" when updateSeo accepts it. */
+  seo?: "listed" | "editable";
+}
+
+export interface HostStat { label: string; value: string; hint?: string; href?: string }
+
+/** The site's real pages and figures, shown in Pages, SEO and the Dashboard. Apply your own permissions from ctx.actor. */
+export interface HostSiteAdapter {
+  pages: (env: Record<string, unknown>, ctx: { waitUntil(p: Promise<unknown>): void; actor?: HostActor }) => Promise<HostPage[]>;
+  stats?: (env: Record<string, unknown>, ctx: { waitUntil(p: Promise<unknown>): void; actor?: HostActor }) => Promise<HostStat[]>;
+  updateSeo?: (env: Record<string, unknown>, id: string, seo: { title: string; description: string }, ctx: { waitUntil(p: Promise<unknown>): void; actor?: HostActor }) => Promise<void>;
+}
+
 export interface HostAdapter {
   id: string;
   name: string;
@@ -152,6 +175,8 @@ export interface HostAdapter {
   mcpActions?: HostMcpAction[];
   /** The site's own pages. Redirect rules may not take them over. A trailing slash covers everything below it. */
   protectedPaths?: string[];
+  /** Link the site's real pages, search listings and figures into the admin. */
+  site?: HostSiteAdapter;
   /** Show the site's own images in Media, and let them be replaced there. */
   media?: HostMediaAdapter;
   /** Extra non-sektor D1 table names to include in unified R2 snapshots. */

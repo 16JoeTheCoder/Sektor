@@ -27,6 +27,7 @@ import { useMediaQuery } from "../lib/media-query";
 import { Link } from "../lib/router";
 import { useApi } from "../lib/use-api";
 import { ChartBox, ChartTip, Legend, SampleBadge, Sparkline, useChartTheme } from "../ui/charts";
+import { HostStats } from "./HostSite";
 import { Badge, Button, cx, Empty, ErrorState, Modal, PageHeader, Panel, Segmented, Skeleton } from "../ui/kit";
 import { UpgradeDrawer } from "../versions/UpgradeDrawer";
 
@@ -527,6 +528,7 @@ const VIEW_DOCK: { label: string; href: string; icon: LucideIcon }[] = [
 ];
 
 export default function Dashboard() {
+  const site = useApi("GET /api/host/site");
   const overview = useApi("GET /api/dashboard/overview");
   const { reloadStatus, modules, canEdit, siteBrand } = useAdmin();
   const [versions, setVersions] = useState<VersionsStatus | null>(null);
@@ -583,6 +585,8 @@ export default function Dashboard() {
           ))}
         </nav>
       </PageHeader>
+
+      {site.data && <HostStats hostName={site.data.hostName} stats={site.data.stats} />}
 
       {versions?.updateAvailable && (
         <UpdateBanner
