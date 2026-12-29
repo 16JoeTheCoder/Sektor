@@ -1,8 +1,21 @@
 {
   "schemaVersion": 1,
-  "latest": "2.4.0",
-  "latestBeta": "2.4.0",
+  "latest": "2.5.0",
+  "latestBeta": "2.5.0",
   "releases": [
+    {
+      "version": "2.5.0",
+      "channel": "stable",
+      "tag": "v2.5.0",
+      "releasedAt": "2026-12-29T00:00:00Z",
+      "minCompatVersion": "2.0.0",
+      "breaking": false,
+      "notes": [
+        "HostAdapter contract: host-provided admin panels, MCP actions, Cloudflare Access auth bridge, API/media/fetch fallbacks, edge cache policy, health checks and extra backup tables.",
+        "Non-clobbering security headers and high-frequency cron helper so Sektor can run inside an existing host Worker without overwriting host headers or routes.",
+        "Site-owned src/host/adapter.ts scaffold seeded on upgrade, plus a build-time host asset merger and host contract smoke tests."
+      ]
+    },
     {
       "version": "2.4.0",
       "channel": "stable",
