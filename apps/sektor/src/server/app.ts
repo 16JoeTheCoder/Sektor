@@ -1,14 +1,16 @@
 /** Assembles the Sektor API. Anything it does not own falls through to the next middleware. */
 import { Hono } from "hono";
-import { PREVIEW_PARAM, type CodeSectorServerDef } from "@sektor/core";
+import { PREVIEW_PARAM, type CodeSectorServerDef, type HostAdapter } from "@sektor/core";
+import { hostAdapter } from "../host/adapter";
 import { registerAgents } from "./agents";
 import { audited } from "./audit";
-import { bootstrapped, registerAuth, registerLogout, registerPublicAuth, requireAuth } from "./auth";
+import { bootstrapped, KNOWN_API, registerAuth, registerLogout, registerPublicAuth, requireAuth } from "./auth";
 import { registerBlog } from "./blog";
 import { ensureReady } from "./bootstrap";
 import { registerDashboard } from "./dashboard";
 import { now } from "./db";
-import { ApiException, errorResponse, toApiException, type AppEnv } from "./http";
+import { registerHostDoctor } from "./host-doctor";
+import { ApiException, defer, errorResponse, safeExecutionCtx, toApiException, type AppEnv } from "./http";
 import { registerMcp } from "./mcp";
 import { registerMedia, registerMediaFiles } from "./media";
 import { registerModules } from "./modules";
@@ -26,7 +28,6 @@ import { registerHealth, registerVersions } from "./versions";
 import { registerMemory } from "./memory";
 import { registerKnowledge } from "./kb/routes";
 import { drainQueue } from "./kb/index";
-import { defer } from "./http";
 import type { MiddlewareHandler } from "hono";
 import { registerDirectUpgrade } from "./upgrade-direct";
 
@@ -35,6 +36,7 @@ export { recordTelemetry };
 export interface SektorAppOptions {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   codeSectors?: CodeSectorServerDef<any, any>[];
+  host?: HostAdapter;
 }
 
 /**
@@ -49,10 +51,11 @@ const kbKick: MiddlewareHandler<AppEnv> = async (c, next) => {
   defer(c, drainQueue(c.env, 6));
 };
 
-export function createSektorApp(opts?: SektorAppOptions): Hono<{ Bindings: Env }> {
+export function createSektorApp(opts?: SektorAppOptions): Hono<AppEnv> {
   const api = new Hono<AppEnv>();
   const codeSectors = opts?.codeSectors ?? [];
   const codeSectorSlugs = new Set(codeSectors.map((sector) => sector.slug));
+  const host = opts?.host ?? hostAdapter;
 
   // Scoped to this sub-app: errors thrown by pages keep their own handling.
   api.onError((error, c) => {
@@ -61,7 +64,24 @@ export function createSektorApp(opts?: SektorAppOptions): Hono<{ Bindings: Env }
     return errorResponse(c, problem);
   });
 
-  for (const path of ["/api/*", "/mcp", "/llms.txt", "/llms-full.txt", "/robots.txt", "/sitemap.xml"]) api.use(path, bootstrapped);
+  api.use("*", async (c, next) => {
+    if (!c.get("host")) c.set("host", host);
+    return next();
+  });
+
+  // Only Sektor's KNOWN_API routes run bootstrap, auth, audit and KB indexing; unknown /api/* fall through to host.apiFallback.
+  api.use("/api/*", async (c, next) => {
+    if (!KNOWN_API.test(c.req.path)) return next();
+    return bootstrapped(c, next);
+  });
+  for (const path of ["/mcp", "/llms.txt", "/llms-full.txt"]) api.use(path, bootstrapped);
+  for (const path of ["/robots.txt", "/sitemap.xml"]) {
+    api.use(path, async (c, next) => {
+      const activeHost = c.get("host") ?? host;
+      if (activeHost.ownsSeo && activeHost.fetch) return next();
+      return bootstrapped(c, next);
+    });
+  }
   registerMediaFiles(api);
   registerTelemetry(api);
   registerHealth(api);
@@ -81,9 +101,14 @@ export function createSektorApp(opts?: SektorAppOptions): Hono<{ Bindings: Env }
   // Tier C repo routes accept repo:read / repo:write tokens instead of admin:write.
   registerRepo(api);
 
-  // Everything below needs a session or an admin:write token.
-  api.use("/api/*", requireAuth, audited, kbKick);
+  // Everything below needs a session, authBridge identity, or token — strictly gated to KNOWN_API so host public APIs bypass requireAuth.
+  const onlyKnownApi = (mw: MiddlewareHandler<AppEnv>): MiddlewareHandler<AppEnv> => async (c, next) => {
+    if (!KNOWN_API.test(c.req.path)) return next();
+    return mw(c, next);
+  };
+  api.use("/api/*", onlyKnownApi(requireAuth), onlyKnownApi(audited), onlyKnownApi(kbKick));
   registerAuth(api);
+  registerHostDoctor(api);
   registerDashboard(api);
   registerModules(api);
   registerSectorExtensions(api, codeSectorSlugs);
@@ -103,9 +128,20 @@ export function createSektorApp(opts?: SektorAppOptions): Hono<{ Bindings: Env }
   registerSentinel(api);
   registerMemory(api);
   registerKnowledge(api);
-  api.all("/api/*", (c) => errorResponse(c, new ApiException("NOT_FOUND", "There is no such endpoint.")));
+  api.all("/api/*", async (c) => {
+    const activeHost = c.get("host") ?? host;
+    if (activeHost.apiFallback) {
+      const res = await activeHost.apiFallback(c.req.raw, c.env as unknown as Record<string, unknown>, safeExecutionCtx(c));
+      if (res) return res;
+    }
+    return errorResponse(c, new ApiException("NOT_FOUND", "There is no such endpoint."));
+  });
 
-  const app = new Hono<{ Bindings: Env }>();
+  const app = new Hono<AppEnv>();
+  app.use("*", async (c, next) => {
+    if (!c.get("host")) c.set("host", host);
+    return next();
+  });
   // Draft, branch and live-preview pages must never be indexed or cached, whoever renders them.
   app.use(async (c, next) => {
     await next();

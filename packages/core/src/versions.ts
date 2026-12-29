@@ -5,7 +5,7 @@ import {
 } from "./contracts";
 import { zodIssues } from "./schema";
 
-export const APP_VERSION = "2.4.0";
+export const APP_VERSION = "2.5.0";
 
 export interface Semver {
   major: number;
@@ -121,8 +121,10 @@ export type BackupBundleValidation =
   | { ok: false; reason: string; issues?: ValidationIssue[] };
 
 const EXCLUDED_SET = new Set<string>(BACKUP_EXCLUDED_TABLES);
+const SQL_TABLE_IDENT_RE = /^[a-zA-Z_][a-zA-Z0-9_]{0,127}$/;
+const FORBIDDEN_BACKUP_TABLE_RE = /^(?:sqlite_|.*_fts(?:_data|_idx|_content|_docsize|_config)?$)/i;
 
-/** Enforces schemaVersion === 1 and rejects any excluded auth/session/token tables. */
+/** Enforces schemaVersion === 1, rejects excluded auth/FTS5 tables, and accepts extra host tables cleanly. */
 export function validateBackupBundle(input: unknown): BackupBundleValidation {
   const parsed = backupBundleSchema.safeParse(input);
   if (!parsed.success) {
@@ -144,7 +146,7 @@ export function validateBackupBundle(input: unknown): BackupBundleValidation {
         reason: `Backup bundle contains forbidden auth table "${tableName}". Auth tables are never backed up or restored.`,
       };
     }
-    if (!/^sektor_[a-z0-9_]+$/.test(tableName)) {
+    if (!SQL_TABLE_IDENT_RE.test(tableName) || FORBIDDEN_BACKUP_TABLE_RE.test(tableName)) {
       return {
         ok: false,
         reason: `Backup bundle contains unexpected table "${tableName}".`,

@@ -4,8 +4,9 @@ import type { Hono, MiddlewareHandler } from "hono";
 import {
   canDo, loginSchema, passwordResetSchema, personalTokenCreateSchema, reauthSchema, setupSchema, sha256Hex, tokenCreateSchema, USER_CAPS,
   userCapsSchema, userCreateSchema,
-  type ApiTokenInfo, type AuthUser, type Role, type TokenScope, type UserCap,
+  type ApiTokenInfo, type AuthUser, type HostAdapter, type Role, type TokenScope, type UserCap,
 } from "@sektor/core";
+import { hostAdapter } from "../host/adapter";
 import { ensureReady } from "./bootstrap";
 import { newId, now, parse, readCookie, rows } from "./db";
 import { ApiException, defer, isSameOrigin, notFound, readBody, reply, type AppContext, type AppEnv, type Principal } from "./http";
@@ -122,12 +123,68 @@ export function tokenHasScope(scopes: readonly TokenScope[], scope: TokenScope):
 
 const isMutation = (method: string) => !["GET", "HEAD", "OPTIONS"].includes(method);
 
-function requireSameOrigin(request: Request, strict: boolean): void {
+function isCsrfBypassed(request: Request, host: HostAdapter): boolean {
+  const prefixes = host.csrfBypassPrefixes;
+  if (!prefixes?.length) return false;
+  const pathname = new URL(request.url).pathname;
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
+}
+
+function requireSameOrigin(request: Request, strict: boolean, host: HostAdapter = hostAdapter): void {
+  if (isCsrfBypassed(request, host)) return;
   const same = isSameOrigin(request);
   const crossSite = request.headers.get("Sec-Fetch-Site") === "cross-site";
   if (same === false || crossSite || (strict && same === null)) {
     throw new ApiException("CSRF", "This request did not come from your own site.");
   }
+}
+
+async function resolveAuthBridge(c: AppContext, host: HostAdapter): Promise<Principal | null> {
+  if (!host.authBridge) return null;
+  const identity = await host.authBridge(c.req.raw, c.env as unknown as Record<string, unknown>);
+  if (!identity) return null;
+  const email = identity.email.trim().toLowerCase();
+  if (!email) return null;
+
+  const existing = await c.env.DB.prepare(
+    `SELECT u.id, u.email, u.name, u.role, u.created_at, u.last_login_at,
+       (SELECT group_concat(cap) FROM sektor_user_caps WHERE user_id = u.id) AS caps
+     FROM sektor_users u WHERE lower(u.email) = ?1 LIMIT 1`,
+  ).bind(email).first<UserRow & { caps: string | null }>().catch(() => null);
+
+  if (existing) {
+    const user: AuthUser = { ...toUser(existing), hostRoles: identity.hostRoles };
+    return {
+      kind: "user",
+      id: existing.id,
+      role: existing.role,
+      label: user.name,
+      user,
+      caps: parseCaps(existing.caps),
+      actor: "human",
+    };
+  }
+
+  const syntheticId = `cf:${(await sha256Hex(email)).slice(0, 16)}`;
+  const displayName = identity.name?.trim() || email.split("@")[0] || email;
+  const user: AuthUser = {
+    id: syntheticId,
+    email,
+    name: displayName,
+    role: identity.sektorRole,
+    createdAt: now(),
+    lastLoginAt: null,
+    hostRoles: identity.hostRoles,
+  };
+  return {
+    kind: "user",
+    id: syntheticId,
+    role: identity.sektorRole,
+    label: displayName,
+    user,
+    caps: [],
+    actor: "human",
+  };
 }
 
 /**
@@ -142,7 +199,7 @@ export function internalRequest(url: string, init: RequestInit, principal: Princ
   return request;
 }
 
-/** Resolves the caller for a scope. A Bearer header always wins over a cookie. */
+/** Resolves the caller for a scope. A Bearer header always wins over a cookie or authBridge. */
 export async function authenticate(c: AppContext, scope: TokenScope): Promise<Principal> {
   const internal = internalPrincipals.get(c.req.raw);
   if (internal) {
@@ -156,15 +213,23 @@ export async function authenticate(c: AppContext, scope: TokenScope): Promise<Pr
     if (principal.kind === "token" && !tokenHasScope(principal.scopes, scope)) throw new ApiException("FORBIDDEN", `This token needs the ${scope} scope.`);
     return principal;
   }
+  const host = c.get("host") ?? hostAdapter;
   const session = await sessionWithCaps(c.env, c.req.raw);
-  if (!session) throw new ApiException("UNAUTHORIZED", "Sign in to continue.");
-  const { user, caps } = session;
-  if (isMutation(c.req.method)) requireSameOrigin(c.req.raw, true);
-  return { kind: "user", id: user.id, role: user.role, label: user.name, user, caps, actor: "human" };
+  if (session) {
+    const { user, caps } = session;
+    if (isMutation(c.req.method)) requireSameOrigin(c.req.raw, true, host);
+    return { kind: "user", id: user.id, role: user.role, label: user.name, user, caps, actor: "human" };
+  }
+  const bridged = await resolveAuthBridge(c, host);
+  if (bridged) {
+    if (isMutation(c.req.method)) requireSameOrigin(c.req.raw, true, host);
+    return bridged;
+  }
+  throw new ApiException("UNAUTHORIZED", "Sign in to continue.");
 }
 
-/** Addresses outside this list are 404 for everyone, signed in or not. */
-const KNOWN_API = /^\/api\/(?:auth|tokens|dashboard|modules|pages|schemas|media|blog|settings|agents|public|sectors|versions|health|operator|alerts|repo|seo|memory|kb|next-pass|me)(?:\/|$)/;
+/** Addresses outside this list bypass Sektor auth and fall through to hostAdapter.apiFallback (or 404). */
+export const KNOWN_API = /^\/api\/(?:auth|tokens|dashboard|modules|pages|schemas|media|blog|settings|agents|public|sectors|versions|health|operator|alerts|repo|seo|memory|kb|next-pass|me|host)(?:\/|$)/;
 
 /** v2.4.0: routes that accept a narrow token scope instead of admin:write. Everything else needs admin:write. */
 const ROUTE_SCOPES: [RegExp, TokenScope][] = [
@@ -186,7 +251,7 @@ const VIEWER_WRITES = /^(?:POST \/api\/next-pass\/(?:items|items\/NP-\d+\/(?:com
 const SESSION_OWNER_ONLY = /^\/api\/(?:tokens|settings\/users)(?:\/|$)/;
 
 /** Endpoints restricted to owners (or admin:write CLI tokens); editors and viewers receive 403 FORBIDDEN. */
-const ROLE_OWNER_ONLY = /^\/api\/versions\/(?:config|backups|upgrade|revert|github)(?:\/|$)/;
+const ROLE_OWNER_ONLY = /^\/api\/(?:versions\/(?:config|backups|upgrade|revert|github)|host\/doctor)(?:\/|$)/;
 
 /** Guards every /api route registered after it. */
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -216,12 +281,14 @@ const USER_COLUMNS = "id, email, name, role, created_at, last_login_at";
 /** Routes that answer before sign-in. */
 export function registerPublicAuth(app: Hono<AppEnv>): void {
   app.get("/api/auth/status", async (c) => {
+    const host = c.get("host") ?? hostAdapter;
     const [user, existing] = await Promise.all([sessionUser(c.env, c.req.raw), c.env.DB.prepare("SELECT 1 AS found FROM sektor_users LIMIT 1").first()]);
-    return reply(c, "GET /api/auth/status", { needsSetup: !existing, authenticated: user !== null });
+    const bridged = user ? null : await resolveAuthBridge(c, host);
+    return reply(c, "GET /api/auth/status", { needsSetup: !existing && !bridged, authenticated: user !== null || bridged !== null });
   });
 
   app.post("/api/auth/setup", async (c) => {
-    requireSameOrigin(c.req.raw, false);
+    requireSameOrigin(c.req.raw, false, c.get("host") ?? hostAdapter);
     const done = new ApiException("SETUP_DONE", "This site already has an owner. Sign in instead.");
     if (await c.env.DB.prepare("SELECT 1 AS found FROM sektor_users LIMIT 1").first()) throw done;
     const body = await readBody(c, setupSchema, 8192);
@@ -240,7 +307,7 @@ export function registerPublicAuth(app: Hono<AppEnv>): void {
   });
 
   app.post("/api/auth/login", async (c) => {
-    requireSameOrigin(c.req.raw, false);
+    requireSameOrigin(c.req.raw, false, c.get("host") ?? hostAdapter);
     const body = await readBody(c, loginSchema, 8192);
     const at = now();
     // Counting the attempt before checking the password stops parallel guesses from slipping past the limit.
@@ -450,7 +517,7 @@ export function registerAuth(app: Hono<AppEnv>): void {
 /** Signing out works for every role and even when the session has already expired. */
 export function registerLogout(app: Hono<AppEnv>): void {
   app.post("/api/auth/logout", async (c) => {
-    requireSameOrigin(c.req.raw, true);
+    requireSameOrigin(c.req.raw, true, c.get("host") ?? hostAdapter);
     const token = readCookie(c.req.raw, COOKIE);
     if (token) await c.env.DB.prepare("DELETE FROM sektor_sessions WHERE token_hash = ?1").bind(await sha256Hex(token)).run();
     setCookie(c, "", 0);

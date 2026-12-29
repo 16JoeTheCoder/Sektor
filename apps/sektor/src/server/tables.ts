@@ -2,7 +2,8 @@
  * Static allowlist of content tables and columns, shared by R2 backups, atomic revert and Operator turn checkpoints.
  * Auth tables (sektor_users, sektor_sessions, sektor_api_tokens) are never listed, so they are never restored.
  */
-import type { D1PreparedStatement } from "@cloudflare/workers-types";
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
+import { BACKUP_EXCLUDED_TABLES } from "@sektor/core";
 import { ApiException } from "./http";
 import { rows } from "./db";
 
@@ -58,7 +59,69 @@ export const CHECKPOINT_TABLES: Record<string, readonly ContentTable[]> = {
 };
 
 const SQL_IDENT_RE = /^[a-z_][a-z0-9_]*$/;
+const HOST_SQL_IDENT_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const FTS_OR_SYSTEM_RE = /^(?:sqlite_|.*_fts(?:_data|_idx|_content|_docsize|_config)?$)/i;
+const EXCLUDED_BACKUP_SET = new Set<string>(BACKUP_EXCLUDED_TABLES);
 const isContentTable = (name: string): name is ContentTable => Object.hasOwn(TABLE_COLUMNS, name);
+
+/**
+ * Merges Sektor core backup tables with optional host backup tables while excluding
+ * SQLite internal tables, FTS5 virtual/shadow tables, and Sektor auth-excluded tables.
+ */
+export function backupTableNames(hostTables?: readonly string[]): string[] {
+  const out: string[] = [...BACKUP_TABLES];
+  const seen = new Set<string>(out);
+  for (const raw of hostTables ?? []) {
+    const name = raw.trim();
+    if (!name || seen.has(name)) continue;
+    if (!HOST_SQL_IDENT_RE.test(name)) continue;
+    if (EXCLUDED_BACKUP_SET.has(name) || FTS_OR_SYSTEM_RE.test(name)) continue;
+    seen.add(name);
+    out.push(name);
+  }
+  return out;
+}
+
+/**
+ * Detects collisions between host-declared tables and Sektor's reserved `sektor_*` namespace,
+ * plus any case-insensitive table-name collisions present in D1's `sqlite_master`.
+ */
+export async function checkD1TableCollisions(db: D1Database, hostTables?: readonly string[]): Promise<string[]> {
+  const collisions = new Set<string>();
+  const sektorLower = new Set<string>([
+    ...Object.keys(TABLE_COLUMNS).map((t) => t.toLowerCase()),
+    ...BACKUP_EXCLUDED_TABLES.map((t) => t.toLowerCase()),
+  ]);
+
+  for (const raw of hostTables ?? []) {
+    const name = raw.trim();
+    if (!name) continue;
+    const lower = name.toLowerCase();
+    if (lower.startsWith("sektor_") || sektorLower.has(lower)) {
+      collisions.add(name);
+    }
+  }
+
+  try {
+    const master = await db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all<{ name: string }>();
+    const byLower = new Map<string, string[]>();
+    for (const row of rows<{ name: string }>(master)) {
+      const lower = row.name.toLowerCase();
+      byLower.set(lower, [...(byLower.get(lower) ?? []), row.name]);
+    }
+    for (const names of byLower.values()) {
+      if (names.length > 1) {
+        for (const name of names) collisions.add(name);
+      }
+    }
+  } catch {
+    // Ignore sqlite_master query errors in minimal mock DBs.
+  }
+
+  return [...collisions].sort();
+}
 
 /** Reads whole tables in one batch. */
 export async function snapshotTables(env: Env, tables: readonly ContentTable[]): Promise<Record<string, Record<string, unknown>[]>> {

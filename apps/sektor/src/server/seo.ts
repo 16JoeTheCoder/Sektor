@@ -9,8 +9,10 @@ import {
 } from "@sektor/core";
 import { z } from "zod";
 import { PLUGINS } from "../components/sektor-blocks/plugins";
+import { hostAdapter } from "../host/adapter";
+import { ensureReady } from "./bootstrap";
 import { loadContext, now, rows, type PageRow, type PostRow } from "./db";
-import { ApiException, readBody, reply, type AppContext, type AppEnv } from "./http";
+import { ApiException, readBody, reply, safeExecutionCtx, type AppContext, type AppEnv } from "./http";
 import { draftOf } from "./pages";
 
 const DEFAULTS = seoConfigSchema.parse({});
@@ -136,6 +138,12 @@ async function fixPage(app: Hono<AppEnv>, c: AppContext, slug: string, page: Seo
 export function registerPublicSeo(app: Hono<AppEnv>): void {
   const text = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=600" };
   app.get("/robots.txt", async (c) => {
+    const host = c.get("host") ?? hostAdapter;
+    if (host.ownsSeo && host.fetch) {
+      const res = await host.fetch(c.req.raw, c.env as unknown as Record<string, unknown>, safeExecutionCtx(c));
+      if (res) return res;
+      await ensureReady(c.env);
+    }
     const config = await loadSeoConfig(c.env);
     const origin = new URL(c.req.url).origin;
     const lines = ["User-agent: *", config.robots.indexSite ? config.robots.disallow.map((path) => `Disallow: ${path}`).join("\n") || "Allow: /" : "Disallow: /"];
@@ -144,6 +152,12 @@ export function registerPublicSeo(app: Hono<AppEnv>): void {
     return c.body(`${lines.join("\n")}\n`, 200, text);
   });
   app.get("/sitemap.xml", async (c) => {
+    const host = c.get("host") ?? hostAdapter;
+    if (host.ownsSeo && host.fetch) {
+      const res = await host.fetch(c.req.raw, c.env as unknown as Record<string, unknown>, safeExecutionCtx(c));
+      if (res) return res;
+      await ensureReady(c.env);
+    }
     const config = await loadSeoConfig(c.env);
     if (!config.sitemap.enabled) throw new ApiException("NOT_FOUND", "The sitemap is turned off.");
     const origin = new URL(c.req.url).origin;

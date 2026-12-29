@@ -16,8 +16,10 @@ import { internalRequest } from "../auth";
 import { ensureEntry } from "../branches";
 import { loadContext, parse, type SiteContext } from "../db";
 import { emitAfter } from "../events";
-import { ApiException, readBody, reply, validate, type AppContext, type AppEnv } from "../http";
+import { ApiException, readBody, reply, safeExecutionCtx, validate, type AppContext, type AppEnv } from "../http";
 import { verify } from "../mcp";
+import { canRunHostAction, findHostAction, listVisibleHostActions } from "../mcp-extended";
+import { hostAdapter } from "../../host/adapter";
 import { assertNewSlug, assertRev, deletePageStatements, draftOf, getPage, reportFor, savePage } from "../pages";
 import { cmsPatch } from "../patching";
 import { CORE_MANIFEST, assertRepoAccess, commitRepo, loadRepoTree, readRepoFile, repoConfig, searchRepo } from "../repo";
@@ -107,9 +109,15 @@ export function registerTools(app: Hono<AppEnv>): void {
     // The GitHub token is decrypted only for repo calls; every other tool skips that D1 read and AES decrypt.
     if (name === "repo_code" && (await connectionMode(c.env)) !== "github") throw new ApiException("FORBIDDEN", "Code tools need the GitHub connection mode. File the change in Next Pass instead.");
     const repo = name === "repo_code" ? await repoConfig(c.env) : null;
+    const activeHost = c.get("host") ?? hostAdapter;
     const policy: PolicyContext = {
       allowDirectMainCommit: repo?.allowDirectMainCommit ?? false, allowCorePathEdits: repo?.allowCorePathEdits ?? false,
       isCorePath: (path: string) => classifyRepoPath(path, CORE_MANIFEST) === "core",
+      isHostReadAction: (callArgs) => {
+        const target = s(callArgs.name) || s(callArgs.hostAction);
+        const found = findHostAction(activeHost, target);
+        return found?.kind === "read";
+      },
     };
     const permission = evaluateOperatorPermission(body.mode, { name, args }, policy);
     if (permission.decision === "deny") throw new ApiException("FORBIDDEN", permission.reason);
@@ -380,6 +388,39 @@ async function runTool(app: Hono<AppEnv>, c: AppContext, name: string, action: s
       assertRepoAccess(principal, "repo:write");
       const input = validate(repoCommitRequestSchema, { message: s(args.message) || "Operator change", files: args.files ?? [], target: s(args.target) === "direct_main" ? "direct_main" : "branch" });
       return { result: await commitRepo(env, input, author) };
+    }
+
+    /* ---------------- host actions (v2.5.0) ---------------- */
+    case "host.list": {
+      const activeHost = c.get("host") ?? hostAdapter;
+      const visible = listVisibleHostActions(activeHost, principal.role);
+      return {
+        result: {
+          hostId: activeHost.id,
+          hostName: activeHost.name,
+          actions: visible.map((act) => ({
+            name: `${act.namespace}.${act.name}`,
+            kind: act.kind,
+            description: act.description.slice(0, 120),
+            inputSchema: act.inputSchema,
+          })),
+        },
+      };
+    }
+    case "host.call": {
+      const activeHost = c.get("host") ?? hostAdapter;
+      const targetName = s(args.name) || s(args.hostAction);
+      if (!targetName) throw new ApiException("BAD_REQUEST", '"name" is required for host.call.');
+      const found = findHostAction(activeHost, targetName);
+      if (!found) throw new ApiException("NOT_FOUND", `Host action "${targetName}" was not found.`);
+      if (!canRunHostAction(principal.role, found)) {
+        throw new ApiException("FORBIDDEN", `Role "${principal.role}" cannot run "${found.namespace}.${found.name}".`);
+      }
+      const res = await found.handler(obj(args.args), env as unknown as Record<string, unknown>, safeExecutionCtx(c));
+      return {
+        result: { action: `${found.namespace}.${found.name}`, kind: found.kind, result: res },
+        status: found.kind === "read" ? "reading" : "applied",
+      };
     }
     default:
       throw new ApiException("BAD_REQUEST", `${name} has no action "${action}". preview_inspect and plan run in your browser.`);

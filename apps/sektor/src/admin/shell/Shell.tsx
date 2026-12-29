@@ -1,4 +1,4 @@
-import { DEFAULT_I18N_CONFIG, DEFAULT_SIDEBAR_PREFS, type OperatorLaunchContext, type SiteI18nConfig, type AuthUser, type FactRecord, type InstalledSectorState, type ModuleManifest, type SectorCatalogItem, type SidebarPrefs, type SidebarUrgentAlerts } from "@sektor/core";
+import { DEFAULT_I18N_CONFIG, DEFAULT_SIDEBAR_PREFS, type HostAdminPanel, type OperatorLaunchContext, type SiteI18nConfig, type AuthUser, type FactRecord, type InstalledSectorState, type ModuleManifest, type SectorCatalogItem, type SidebarPrefs, type SidebarUrgentAlerts } from "@sektor/core";
 import {
   ClipboardList,
   ExternalLink,
@@ -29,6 +29,7 @@ import { ThemeSwitcher } from "../themes/ThemeSwitcher";
 import { ICON_MAP, NamedIcon } from "../ui/icons";
 import { Badge, cx, Empty, ErrorState, IconButton, Skeleton } from "../ui/kit";
 import { CommandPalette } from "./CommandPalette";
+import { HostPanelFrame } from "./HostPanelFrame";
 import { ModuleBoundary } from "./ModuleBoundary";
 const FrictionSheet = lazy(() => import("../../sectors/next-pass/AdminPanel").then((m) => ({ default: m.FileSheet })));
 
@@ -121,6 +122,7 @@ function ordered(entries: NavEntry[], order: string[]): NavEntry[] {
 function Nav({
   modules,
   installedSectors,
+  hostPanels,
   active,
   folded,
   inDrawer,
@@ -131,6 +133,7 @@ function Nav({
 }: {
   modules: ModuleManifest[];
   installedSectors: InstalledSectorState[];
+  hostPanels: HostAdminPanel[];
   active: string;
   folded: boolean;
   inDrawer: boolean;
@@ -228,12 +231,48 @@ function Nav({
   };
 
   const hasSectors = sorted.some((entry) => entry.group === "sectors");
+  const hostGroups = useMemo(() => {
+    const map = new Map<string, HostAdminPanel[]>();
+    for (const panel of hostPanels) {
+      const groupName = panel.group || "Host";
+      map.set(groupName, [...(map.get(groupName) ?? []), panel]);
+    }
+    return [...map.entries()];
+  }, [hostPanels]);
+
   return (
     <nav aria-label="Primary navigation" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4">
       <div className="mb-5">
         <p className={cx("mb-1.5 px-2.5 text-2xs font-semibold tracking-wider text-dim uppercase", folded && "sr-only")}>Workspace</p>
         {renderGroup("core")}
       </div>
+      {hostGroups.map(([groupName, panels]) => (
+        <div key={groupName} className="mb-5" data-testid="nav-host-panels">
+          <p className={cx("mb-1.5 px-2.5 text-2xs font-semibold tracking-wider text-dim uppercase", folded && "sr-only")}>{groupName}</p>
+          <ul className="grid gap-0.5">
+            {panels.map((panel) => {
+              const current = active === `host/${panel.id}`;
+              return (
+                <li key={panel.id} className="rounded-lg">
+                  <Link
+                    href={`/admin/host/${encodeURIComponent(panel.id)}`}
+                    onClick={onPick}
+                    data-testid={`nav-host-${panel.id}`}
+                    aria-current={current ? "page" : undefined}
+                    title={folded ? panel.label : undefined}
+                    className={linkClass(current)}
+                  >
+                    <span className="relative shrink-0">
+                      <NamedIcon name={panel.icon ?? "PanelTop"} size={17} className={current ? "text-accent" : "text-dim"} />
+                    </span>
+                    <span className={cx("min-w-0 flex-1 truncate", folded && "sr-only")}>{panel.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
       <div className="mb-5" data-testid="nav-installed-sectors">
         <p className={cx("mb-1.5 px-2.5 text-2xs font-semibold tracking-wider text-dim uppercase", folded && "sr-only")}>Sectors</p>
         {hasSectors ? renderGroup("sectors") : !folded && (
@@ -292,6 +331,7 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
   const modules = useApi("GET /api/modules");
   const registry = useApi("GET /api/sectors/registry");
   const facts = useApi("GET /api/settings/facts");
+  const hostPanelsApi = useApi("GET /api/host/panels");
   const [foldPreference, setFoldPreference] = useState(readFold);
   const [focusMode, setFocusModeState] = useState(false);
   const [focusFold, setFocusFold] = useState(true);
@@ -373,8 +413,9 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
   const list = modules.data;
   const sectors: SectorCatalogItem[] = registry.data?.sectors ?? [];
   const installedSectors: InstalledSectorState[] = registry.data?.installed ?? [];
+  const hostPanels: HostAdminPanel[] = hostPanelsApi.data ?? [];
   const registrySource = registry.data?.source ?? "bundled";
-  const appVersion = registry.data?.appVersion ?? "2.4.0";
+  const appVersion = registry.data?.appVersion ?? "2.5.0";
   const nextPass = installedSectors.some((s) => s.slug === "next-pass" && s.enabled && !s.archived);
 
   const siteBrand = useMemo(() => resolveSiteBrand(facts.data, overviewSiteName), [facts.data, overviewSiteName]);
@@ -387,16 +428,20 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
   const isStore = first === "store";
   const isStoreDetail = isStore && Boolean(second);
   const isSectorRoute = first === "sector" || first === "module";
+  const isHostRoute = first === "host" && Boolean(second);
   const isLegacyCustom = first === "m";
   const legacyMatchesSector = isLegacyCustom && installedSectors.some((s) => s.slug === second && !s.archived);
+  const currentHostPanel = isHostRoute ? hostPanels.find((p) => p.id === second) : undefined;
 
   const active = isStore
     ? "store"
-    : isSectorRoute
-      ? `sector/${second}`
-      : isLegacyCustom
-        ? `m/${second}`
-        : first === "agent" || first === "operator" ? "agents" : first;
+    : isHostRoute
+      ? `host/${second}`
+      : isSectorRoute
+        ? `sector/${second}`
+        : isLegacyCustom
+          ? `m/${second}`
+          : first === "agent" || first === "operator" ? "agents" : first;
 
   const currentModule = list?.find((mod) =>
     isLegacyCustom ? !mod.builtIn && mod.slug === second : mod.builtIn && mod.slug === first,
@@ -407,9 +452,11 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
     ? (currentSector?.name ?? "Sector Details")
     : isStore
       ? "Sectors Store"
-      : isSectorRoute || legacyMatchesSector
-        ? (currentSector?.name ?? second)
-        : (currentModule?.label ?? "Admin");
+      : isHostRoute
+        ? (currentHostPanel?.label ?? "Host Panel")
+        : isSectorRoute || legacyMatchesSector
+          ? (currentSector?.name ?? second)
+          : (currentModule?.label ?? "Admin");
 
   useEffect(() => {
     document.title = `${title} | ${siteBrand.name} admin`;
@@ -450,6 +497,8 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
         : isLegacyCustom
           ? CustomModule
           : BUILT_IN[first];
+
+  const fullBleed = focusMode || (isHostRoute && currentHostPanel?.mode === "iframe");
 
   const statusText = { unknown: "Checking", ok: "Nominal", bad: `${health.count} open`, offline: "Offline" }[health.state];
   const statusColor = { unknown: "bg-dim", ok: "bg-ok", bad: "bg-bad", offline: "bg-warn" }[health.state];
@@ -494,6 +543,7 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
           <Nav
             modules={list}
             installedSectors={installedSectors}
+            hostPanels={hostPanels}
             active={active}
             folded={slim}
             inDrawer={inDrawer}
@@ -594,14 +644,34 @@ export function Shell({ me, onSignOut }: { me: AuthUser; onSignOut: () => void }
             tabIndex={-1}
             className={cx(
               "min-w-0 flex-1 outline-none",
-              !focusMode && "mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8",
-              !focusMode && "max-lg:pb-[calc(5rem+env(safe-area-inset-bottom))]",
+              !fullBleed && "mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8",
+              !fullBleed && "max-lg:pb-[calc(5rem+env(safe-area-inset-bottom))]",
             )}
           >
             {modules.error && !list ? (
               <ErrorState message={modules.error.message} onRetry={() => void modules.reload()} />
             ) : !list ? (
               <ModuleLoading />
+            ) : isHostRoute ? (
+              currentHostPanel ? (
+                <ModuleBoundary key={`host-${currentHostPanel.id}`}>
+                  <Suspense fallback={<ModuleLoading />}>
+                    <HostPanelFrame panel={currentHostPanel} />
+                  </Suspense>
+                </ModuleBoundary>
+              ) : hostPanelsApi.loading ? (
+                <ModuleLoading />
+              ) : (
+                <Empty
+                  icon={ICON_MAP.CircleHelp ?? Search}
+                  title="This host panel is unavailable"
+                  body="You may not have permission to view it, or it has been removed."
+                >
+                  <Link href="/admin" className="btn btn-plain">
+                    Go to the dashboard
+                  </Link>
+                </Empty>
+              )
             ) : !Screen || (isLegacyCustom && !legacyMatchesSector && !currentModule) ? (
               <Empty
                 icon={ICON_MAP.CircleHelp ?? Search}

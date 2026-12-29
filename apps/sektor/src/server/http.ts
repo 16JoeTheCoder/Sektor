@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import type { z } from "zod";
 import {
   assertSafeValue, isPlainObject, PatchError, zodIssues,
-  type ApiError, type ApiFail, type AuthUser, type ErrorCode, type Role, type RouteKey, type RouteRes, type TokenScope, type UserCap,
+  type ApiError, type ApiFail, type AuthUser, type ErrorCode, type HostAdapter, type Role, type RouteKey, type RouteRes, type TokenScope, type UserCap,
 } from "@sektor/core";
 
 /**
@@ -15,7 +15,7 @@ export type Principal =
   | { kind: "token"; id: string; role: Role; label: string; scopes: TokenScope[]; caps: UserCap[]; ownerUserId: string | null; actor?: "human" | "agent"; tainted?: boolean };
 
 export interface AuditNote { action: string; target: string; keys?: unknown }
-export type AppEnv = { Bindings: Env; Variables: { principal: Principal; audit: AuditNote | undefined } };
+export type AppEnv = { Bindings: Env; Variables: { principal: Principal; audit: AuditNote | undefined; host?: HostAdapter; hostHandled?: boolean } };
 export type AppContext = Context<AppEnv>;
 
 const STATUS = {
@@ -139,6 +139,21 @@ export function defer(c: AppContext, work: Promise<unknown>): void {
   } catch {
     // No execution context outside a Worker request; the promise still runs.
   }
+}
+
+/** Safe executionCtx wrapper that also works outside Worker runtimes (e.g. unit tests). */
+export function safeExecutionCtx(c: { executionCtx?: { waitUntil(p: Promise<unknown>): void } }): { waitUntil(p: Promise<unknown>): void } {
+  try {
+    const ctx = c.executionCtx;
+    if (ctx && typeof ctx.waitUntil === "function") return ctx;
+  } catch {
+    // No execution context outside a Worker request.
+  }
+  return {
+    waitUntil(p: Promise<unknown>) {
+      void p.catch((error: unknown) => console.error(error));
+    },
+  };
 }
 
 /** Key paths of an argument object, e.g. `ops[].path`. Values never leave this function. */

@@ -5,7 +5,8 @@ import {
   type MediaAsset, type RouteRes,
 } from "@sektor/core";
 import { newId, now, parse } from "./db";
-import { ApiException, notFound, readBody, readBytes, reply, type AppContext, type AppEnv } from "./http";
+import { ApiException, notFound, readBody, readBytes, reply, safeExecutionCtx, type AppContext, type AppEnv } from "./http";
+import { hostAdapter } from "../host/adapter";
 
 interface MediaRow {
   id: string; r2_key: string; content_hash: string; filename: string; mime: string; bytes: number; width: number; height: number; focal_x: number; focal_y: number;
@@ -73,12 +74,18 @@ async function readUpload(c: AppContext): Promise<{ bytes: Uint8Array<ArrayBuffe
 
 const immutable = "public, max-age=31536000, immutable";
 
-/** GET /media/:key, open to everyone. */
+/** GET /media/:key (and /media/* fallback), open to everyone. */
 export function registerMediaFiles(app: Hono<AppEnv>): void {
+  const missing = (c: AppContext) => c.text("Not found", 404, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+  const tryFallback = async (c: AppContext): Promise<Response | null> => {
+    const host = c.get("host") ?? hostAdapter;
+    if (!host.mediaFallback) return null;
+    return host.mediaFallback(c.req.raw, c.env as unknown as Record<string, unknown>, safeExecutionCtx(c));
+  };
+
   app.get("/media/:key", async (c) => {
     const key = c.req.param("key");
-    const missing = () => c.text("Not found", 404, { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-    if (!isMediaKey(key)) return missing();
+    if (!isMediaKey(key)) return (await tryFallback(c)) ?? missing(c);
     const etag = `"${key.slice(0, 32)}"`;
     const headers: Record<string, string> = { ETag: etag, "Cache-Control": immutable, "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-site" };
     const mime = mimeFromKey(key);
@@ -86,9 +93,11 @@ export function registerMediaFiles(app: Hono<AppEnv>): void {
     const known = (c.req.header("If-None-Match") ?? "").split(",").map((tag) => tag.trim().replace(/^W\//, ""));
     if (known.includes(etag)) return new Response(null, { status: 304, headers });
     const object = await c.env.MEDIA.get(key);
-    if (!object) return missing();
+    if (!object) return (await tryFallback(c)) ?? missing(c);
     return new Response(object.body as unknown as ReadableStream, { headers: { ...headers, "Content-Type": mime, "Content-Length": String(object.size) } });
   });
+
+  app.get("/media/*", async (c) => (await tryFallback(c)) ?? missing(c));
 }
 
 export function registerMedia(app: Hono<AppEnv>): void {

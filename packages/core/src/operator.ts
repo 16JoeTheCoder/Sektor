@@ -71,6 +71,9 @@ export const OPERATOR_TOOL_SCHEMAS = [
   tool("backlog", "Next Pass, the shared backlog for the next version. File friction or a fix the site cannot make without code, comment, or propose an edit to the version plan. You never triage, rank, accept, export or ship.",
     ["list", "get", "submit", "comment", "propose_plan_edit"],
     { id: str("Item id, e.g. NP-0042"), title: str("Item title"), body: str("What happened and what the user was trying to do"), kind: str("friction, bug, idea or upgrade", { enum: ["friction", "bug", "idea", "upgrade"] }), area: str("Admin area or file"), proposedFix: str("The fix you propose, concrete"), comment: str("Comment text"), targetVersion: str("Target version, e.g. 2.5.0"), plan: str("Full new plan body for propose_plan_edit"), summary: str("One line on what the plan edit changes"), status: str("Filter for list") }),
+  tool("host", "Host site actions registered by the attached HostAdapter: list available actions or call one by name.",
+    ["list", "call"],
+    { name: str("Host action id (namespace.name) for call"), hostAction: str("Alias for name"), args: obj("Input arguments for the host action") }),
 ] as const;
 
 export function isOperatorTool(name: string): name is OperatorToolName {
@@ -147,7 +150,7 @@ const READ_ACTIONS: Record<OperatorToolName, string[]> = {
   pages: ["list", "get"], sections: ["types"], sectors: ["list", "records"], stock: ["list", "low"], media: ["list", "get"],
   blog: ["list", "get"], site_config: ["facts", "theme", "i18n"], ops: ["verify", "alerts", "redirects", "webhooks"],
   seo: ["config", "audit"], repo_code: ["tree", "search", "read"], preview_inspect: ["inspect", "scroll", "run_flow"], plan: ["propose"],
-  recall: ["search", "get"], memory: ["list", "search"], backlog: ["list", "get"],
+  recall: ["search", "get"], memory: ["list", "search"], backlog: ["list", "get"], host: ["list"],
 };
 const DESTRUCTIVE: Record<string, true> = {
   "sections.remove": true, "pages.publish": true, "blog.publish": true, "seo.autoconfig": true, "sectors.apply_template": true, "stock.set": true, "repo_code.commit": true,
@@ -159,12 +162,17 @@ export interface PolicyContext {
   allowCorePathEdits: boolean;
   /** Returns true when a repo path is a core path (see repo.ts classifyRepoPath). */
   isCorePath?: (path: string) => boolean;
+  /** Returns true when a `host.call` invocation targets a read-only HostMcpAction. */
+  isHostReadAction?: (args: Record<string, unknown>) => boolean;
 }
 
 /** Read, write, destructive, or protected (never runs without an explicit setting and a human). */
 export function classifyOperatorCall(call: Pick<OperatorToolCall, "name" | "args">, ctx: PolicyContext): { risk: OperatorRisk; reason: string } {
   const action = typeof call.args.action === "string" ? call.args.action : "";
   if (READ_ACTIONS[call.name]?.includes(action)) return { risk: "read", reason: "Read only." };
+  if (call.name === "host" && action === "call" && ctx.isHostReadAction?.(call.args)) {
+    return { risk: "read", reason: "Host read action." };
+  }
   const text = JSON.stringify(call.args).toLowerCase();
   if (/sektor_(?:users|sessions|api_tokens)|\/api\/(?:auth|tokens|settings\/users)/.test(text)) {
     return { risk: "protected", reason: "Touches sign-in, sessions or tokens (auth lockout risk)." };
@@ -298,6 +306,10 @@ export function deriveAgentFocusTarget(name: OperatorToolName, args: Record<stri
     case "recall": return { kind: "settings", slug: "memory", label: `Knowledge → ${s(args.query) ?? s(args.tag) ?? "search"}`, status };
     case "memory": return { kind: "settings", slug: "memory", recordId: s(args.id), label: `Memory${s(args.title) ? ` → ${s(args.title)}` : ""}`, status };
     case "backlog": return { kind: "sector", slug: "next-pass", recordId: s(args.id), label: `Next Pass${s(args.id) ? ` → ${s(args.id)}` : s(args.title) ? ` → ${s(args.title)}` : ""}`, status };
+    case "host": {
+      const targetName = s(args.name) ?? s(args.hostAction);
+      return { kind: "host", slug: targetName, label: targetName ? `Host → ${targetName}` : "Host actions", status };
+    }
   }
 }
 

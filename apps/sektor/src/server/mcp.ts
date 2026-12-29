@@ -4,9 +4,10 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import {
   APP_VERSION, checkTheme, estimateTokens, factValueSchema, BRIEF_TOKEN_BUDGET, isPlainObject, keySchema, MCP_TOOLS, mcpInputs, pageToMarkdown, postToMarkdown, resolveSections, resolveSeo, slugSchema,
-  type McpToolName,
+  type HostAdapter, type McpToolName,
 } from "@sektor/core";
 import { canDo } from "@sektor/core";
+import { hostAdapter } from "../host/adapter";
 import { writeAudit } from "./audit";
 import { forgetMemory, listMemory, writeMemory } from "./memory";
 import { searchKnowledge } from "./kb/search";
@@ -16,7 +17,7 @@ import { getPost, listPosts, toPost } from "./blog";
 import { createBranch, discardBranch, listBranches, mergeBranch } from "./branches";
 import { siteBrief } from "./dashboard";
 import { loadContext, newId, now, rows } from "./db";
-import { ApiException, defer, errorResponse, notFound, readJson, toApiException, validate, type AppContext, type AppEnv, type Principal } from "./http";
+import { ApiException, defer, errorResponse, notFound, readJson, safeExecutionCtx, toApiException, validate, type AppContext, type AppEnv, type Principal } from "./http";
 import { EXTENDED_PATCH_MODES, extendedPatch, extendedRead } from "./mcp-extended";
 import { getToolDefinitions } from "./mcp-tools";
 import { listMedia } from "./media";
@@ -38,7 +39,14 @@ function need(value: string | undefined, name: string): string {
   return value;
 }
 
-async function read(env: Env, args: Args<"cms_read">, origin: string, principal: Principal): Promise<ToolReply> {
+async function read(
+  env: Env,
+  args: Args<"cms_read">,
+  origin: string,
+  principal: Principal,
+  host: HostAdapter,
+  ctx: { waitUntil(p: Promise<unknown>): void },
+): Promise<ToolReply> {
   const limit = args.limit ?? 20;
   switch (args.target) {
     case "pages": {
@@ -101,7 +109,9 @@ async function read(env: Env, args: Args<"cms_read">, origin: string, principal:
     case "repo_tree":
     case "repo_file":
     case "stock":
-      return extendedRead(env, args, principal);
+    case "host_actions":
+    case "host_call":
+      return extendedRead(env, args, principal, host, ctx);
     case "search": {
       const decision = canDo(principal, "kb.read");
       if (!decision.ok) throw new ApiException("FORBIDDEN", decision.reason ?? "Not allowed.");
@@ -214,18 +224,20 @@ async function memory(env: Env, args: Args<"cms_memory">, principal: Principal):
 
 async function callTool(c: AppContext, name: McpToolName, raw: unknown, principal: Principal): Promise<ToolReply> {
   const { env } = c;
+  const host = c.get("host") ?? hostAdapter;
+  const ctx = safeExecutionCtx(c);
   switch (name) {
     case "site_brief": {
       const args = validate(mcpInputs.site_brief, raw);
-      const ctx = await loadContext(env);
-      const brief = await siteBrief(env, ctx, args.refresh);
+      const ctxData = await loadContext(env);
+      const brief = await siteBrief(env, ctxData, args.refresh);
       return { content: { brief, tokens: estimateTokens(brief), budget: BRIEF_TOKEN_BUDGET } };
     }
     case "cms_read":
-      return read(env, validate(mcpInputs.cms_read, raw), new URL(c.req.url).origin, principal);
+      return read(env, validate(mcpInputs.cms_read, raw), new URL(c.req.url).origin, principal, host, ctx);
     case "cms_patch": {
       const args = validate(mcpInputs.cms_patch, raw);
-      if (EXTENDED_PATCH_MODES.has(args.mode)) return extendedPatch(env, args, principal);
+      if (EXTENDED_PATCH_MODES.has(args.mode)) return extendedPatch(env, args, principal, host, ctx);
       const { result, saved, target } = await cmsPatch(env, args, principal.label);
       return { content: { ...result }, saved, target };
     }

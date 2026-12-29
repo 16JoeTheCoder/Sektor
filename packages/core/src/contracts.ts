@@ -3,6 +3,7 @@
  * Schemas are Zod 4; every type is inferred from its schema or declared next to it.
  */
 import { z } from "zod";
+import type { HostAdminPanel, HostDoctorReport } from "./host";
 
 /* ------------------------------------------------------------------ */
 /* 1. Field, section, page and site schema                             */
@@ -380,7 +381,7 @@ export const THEME_CONTRAST_PAIRS: readonly { id: string; label: string; fg: key
 /** owner: everything. editor: content, media, agents. viewer: read only. */
 export const roleSchema = z.enum(["owner", "editor", "viewer"]);
 export type Role = z.infer<typeof roleSchema>;
-export interface AuthUser { id: string; email: string; name: string; role: Role; createdAt: string; lastLoginAt: string | null }
+export interface AuthUser { id: string; email: string; name: string; role: Role; createdAt: string; lastLoginAt: string | null; hostRoles?: string[] }
 const emailSchema = z.email().max(254);
 const passwordSchema = z.string().min(10).max(200);
 export const setupSchema = z.strictObject({ email: emailSchema, password: passwordSchema, name: z.string().min(1).max(80) });
@@ -508,7 +509,7 @@ export const BRIEF_TOKEN_BUDGET = 380;
 export const mcpInputs = {
   site_brief: z.strictObject({ refresh: z.boolean().optional() }),
   cms_read: z.strictObject({
-    target: z.enum(["pages", "page", "section", "facts", "theme", "schema", "media", "blog", "post", "modules", "records", "repo_tree", "repo_file", "stock", "search"]),
+    target: z.enum(["pages", "page", "section", "facts", "theme", "schema", "media", "blog", "post", "modules", "records", "repo_tree", "repo_file", "stock", "search", "host_actions", "host_call"]),
     /** v2.4.0 search: hybrid keyword + meaning search over the knowledge index, limited to what the token may read. */
     query: z.string().max(500).optional(),
     /** v2.2: repository path for repo_file, or a sub-tree prefix for repo_tree. */
@@ -520,11 +521,14 @@ export const mcpInputs = {
     slug: z.string().max(64).optional(),
     /** Section id, or section type when target is "schema". */
     id: z.string().max(64).optional(),
+    /** v2.5.0 host_call: host action id (namespace.name) and input arguments. */
+    action: z.string().max(120).optional(),
+    args: z.record(z.string(), z.unknown()).optional(),
     draft: z.boolean().optional(), format: z.enum(["json", "markdown"]).optional(), limit: z.number().int().min(1).max(50).optional(),
   }),
   cms_patch: z.strictObject({
     /** Ops apply to: page → {title, seo, sections}; theme → ThemeTokens; post → BlogInput; record → data. */
-    mode: z.enum(["page", "theme", "post", "record", "repo_commit", "create_sector", "add_section", "stock_adjust"]),
+    mode: z.enum(["page", "theme", "post", "record", "repo_commit", "create_sector", "add_section", "stock_adjust", "host_call"]),
     slug: z.string().max(64).optional(),
     /** Record id for mode "record". Omit it (with an `add` at path "") to create one. */
     id: z.string().max(64).optional(),
@@ -545,6 +549,9 @@ export const mcpInputs = {
     sku: z.string().max(64).optional(),
     delta: z.number().int().min(-1_000_000).max(1_000_000).optional(),
     reason: z.string().max(160).optional(),
+    /** v2.5.0 host_call: host action id (namespace.name) and input arguments. */
+    action: z.string().max(120).optional(),
+    args: z.record(z.string(), z.unknown()).optional(),
     dryRun: z.boolean().optional(),
     publish: z.boolean().optional(),
     /** Write to this open branch instead of the draft. */
@@ -1521,13 +1528,13 @@ export const llmFetchModelsSchema = z.union([
 export interface LlmModelInfo { id: string; name: string; contextWindow?: number; reasoning?: boolean }
 export const OPERATOR_MODES = ["plan", "manual", "auto", "bypass"] as const;
 export type OperatorMode = (typeof OPERATOR_MODES)[number];
-/** Fifteen internal Operator tools (separate from the five public MCP tools). `plan` runs in the browser. v2.4.0 adds recall, memory and backlog. */
-export const OPERATOR_TOOLS = ["pages", "sections", "sectors", "stock", "media", "blog", "site_config", "ops", "seo", "repo_code", "preview_inspect", "plan", "recall", "memory", "backlog"] as const;
+/** Sixteen internal Operator tools (separate from the five public MCP tools). `plan` runs in the browser. v2.5.0 adds host. */
+export const OPERATOR_TOOLS = ["pages", "sections", "sectors", "stock", "media", "blog", "site_config", "ops", "seo", "repo_code", "preview_inspect", "plan", "recall", "memory", "backlog", "host"] as const;
 export type OperatorToolName = (typeof OPERATOR_TOOLS)[number];
 export type OperatorRisk = "read" | "write" | "destructive" | "protected";
 export interface OperatorToolCall { id: string; name: OperatorToolName; args: Record<string, unknown> }
 
-export const AGENT_FOCUS_KINDS = ["page", "blog", "media", "sector", "stock", "settings", "repo", "redirects", "webhooks"] as const;
+export const AGENT_FOCUS_KINDS = ["page", "blog", "media", "sector", "stock", "settings", "repo", "redirects", "webhooks", "host"] as const;
 export type AgentFocusKind = (typeof AGENT_FOCUS_KINDS)[number];
 /** Emitted on every Operator tool call so the Live Follow-Along stage opens the exact tab the agent touches. */
 export interface AgentFocusTarget {
@@ -2032,4 +2039,8 @@ export interface ApiRoutes {
   "POST /api/versions/upgrade/direct": { body: z.infer<typeof directUpgradeStartSchema>; res: DirectUpgradeJob };
   "POST /api/versions/upgrade/step": { body: z.infer<typeof directUpgradeStepSchema>; res: DirectUpgradeJob };
   "GET /api/versions/upgrade/direct/:id": { res: DirectUpgradeJob };
+
+  /* v2.5.0 — Universal Host Adapter panels & diagnostics */
+  "GET /api/host/panels": { res: HostAdminPanel[] };
+  "GET /api/host/doctor": { res: HostDoctorReport };
 }

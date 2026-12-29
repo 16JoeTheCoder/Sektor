@@ -23,6 +23,7 @@ export * from "./templates";
 export * from "./access";
 export * from "./secret-filter";
 export * from "./kb";
+export * from "./host";
 
 /** Compile-time proof that the module exports match the frozen CoreEngine contract. */
 export const core = {

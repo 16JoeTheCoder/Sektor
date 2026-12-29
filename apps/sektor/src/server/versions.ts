@@ -5,9 +5,10 @@ import { z } from "zod";
 import {
   APP_VERSION, backupTriggerSchema, compareSemver, findAvailableUpdate, releaseManifestSchema,
   revertRequestSchema, sha256Hex, updaterConfigInputSchema, upgradeRequestSchema, validateBackupBundle,
-  type BackupBundle, type BackupRecord, type BackupTrigger, type ReleaseChannel, type ReleaseManifest,
+  type BackupBundle, type BackupRecord, type BackupTrigger, type HostAdapter, type ReleaseChannel, type ReleaseManifest,
   type RevertResult, type UpdaterConfigStatus, type UpgradeJobStatus, type UpgradePreflight, type UpgradePreflightCheck, type UpgradeJobStep, type VersionsStatus,
 } from "@sektor/core";
+import { hostAdapter } from "../host/adapter";
 import { iterations } from "./auth";
 import { SCHEMA_VERSION } from "./bootstrap";
 import { queueFullIndexStatements } from "./kb/queue";
@@ -15,7 +16,7 @@ import { bumpVersion, newId, now, parse, rows } from "./db";
 import { ApiException, notFound, readBody, reply, type AppEnv } from "./http";
 import { randomBytes, toBase64 } from "./random";
 import { invalidateBriefCache } from "./sectors";
-import { BACKUP_TABLES, restoreStatements } from "./tables";
+import { BACKUP_TABLES, backupTableNames, restoreStatements } from "./tables";
 import { decryptSecret, encryptSecret, envFlag, envString } from "./secrets";
 
 
@@ -163,15 +164,21 @@ const toJobStatus = (row: UpgradeJobRow): UpgradeJobStatus => ({
   updatedAt: row.updated_at,
 });
 
-/** Snapshots all allowed content/sector/theme/config tables (NEVER auth tables) to R2 and records metadata in D1. */
-export async function createBackup(env: Env, trigger: BackupTrigger, createdBy: string): Promise<BackupRecord> {
+/** Snapshots all allowed content/sector/theme/config + host tables (NEVER auth or FTS5 tables) to R2 and records metadata in D1. */
+export async function createBackup(
+  env: Env,
+  trigger: BackupTrigger,
+  createdBy: string,
+  host: HostAdapter = hostAdapter,
+): Promise<BackupRecord> {
+  const tableNames = backupTableNames(host.backupTables);
   const results = await env.DB.batch(
-    RESTORE_ORDER.map((table) => env.DB.prepare(`SELECT * FROM ${table}`)),
+    tableNames.map((table) => env.DB.prepare(`SELECT * FROM ${table}`)),
   );
   const tables: Record<string, Record<string, unknown>[]> = {};
   const tableCounts: Record<string, number> = {};
-  for (let i = 0; i < RESTORE_ORDER.length; i++) {
-    const table = RESTORE_ORDER[i]!;
+  for (let i = 0; i < tableNames.length; i++) {
+    const table = tableNames[i]!;
     const tableRows = rows<Record<string, unknown>>(results[i]);
     tables[table] = tableRows;
     tableCounts[table] = tableRows.length;
@@ -491,7 +498,7 @@ export function registerVersions(app: Hono<AppEnv>): void {
   app.post("/api/versions/backups", async (c) => {
     const body = await readBody(c, backupCreateBodySchema, 4096);
     const trigger: BackupTrigger = body.trigger ?? "manual";
-    const record = await createBackup(c.env, trigger, c.get("principal").label);
+    const record = await createBackup(c.env, trigger, c.get("principal").label, c.get("host") ?? hostAdapter);
     c.set("audit", { action: "versions.backup.create", target: `backup:${record.id}`, keys: { trigger } });
     return reply(c, "POST /api/versions/backups", record, 201);
   });
@@ -555,7 +562,7 @@ export function registerVersions(app: Hono<AppEnv>): void {
     // Step 1: Pre-upgrade R2 backup
     let backupId: string | null = null;
     if (!body.skipBackup) {
-      const backup = await createBackup(c.env, "pre-upgrade", c.get("principal").label);
+      const backup = await createBackup(c.env, "pre-upgrade", c.get("principal").label, c.get("host") ?? hostAdapter);
       backupId = backup.id;
     }
 
@@ -663,7 +670,7 @@ export function registerVersions(app: Hono<AppEnv>): void {
     const { bundle } = await readAndVerifyBackupBundle(c.env, body.backupId);
 
     // Always create a safety pre-revert snapshot first before modifying any table.
-    const preRevert = await createBackup(c.env, "pre-revert", c.get("principal").label);
+    const preRevert = await createBackup(c.env, "pre-revert", c.get("principal").label, c.get("host") ?? hostAdapter);
 
     const { statements, restoredTables } = buildRestoreStatements(c.env, bundle);
     await c.env.DB.batch(statements);
